@@ -3,7 +3,9 @@ import csv
 from io import StringIO
 from types import SimpleNamespace
 
-from jobs import market_digest_scheduler, send_intraday_digest as midday, send_market_digest as delivery
+from workflows.market import digest_scheduler as market_digest_scheduler
+from workflows.market import send_midday_digest as midday
+from workflows.market import send_close_digest as delivery
 from tools.notifications.email import SmtpSettings
 
 

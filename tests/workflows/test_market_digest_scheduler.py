@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from jobs import market_digest_scheduler as module
+from workflows.market import digest_scheduler as module
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -209,8 +209,8 @@ def test_repeated_start_owns_one_loop_and_stop_wakes_long_wait(monkeypatch):
 
 
 def test_lifespan_starts_and_stops_mail_even_when_quotes_are_disabled(monkeypatch):
-    import jobs.lifecycle as lifespan_module
-    from jobs import quant_worker
+    import workflows.runtime.lifecycle as lifespan_module
+    from workflows.quant import worker as quant_worker
     from tests.conftest import lifespan_scheduler_factories
     from tools.auth import users as accounts
 

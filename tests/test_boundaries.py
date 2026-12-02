@@ -14,7 +14,7 @@ def test_no_new_upward_imports_sql_or_stale_baseline_entries():
 
 
 def test_sql_runs_in_the_storage_layer_only(tmp_path):
-    for layer in ("storage", "tools", "jobs"):
+    for layer in ("storage", "tools", "workflows"):
         (tmp_path / layer).mkdir()
     (tmp_path / "storage" / "repo.py").write_text(
         "def rows(pg):\n    return pg.fetch_all('SELECT 1')\n", encoding="utf-8")
@@ -24,8 +24,8 @@ def test_sql_runs_in_the_storage_layer_only(tmp_path):
         "    pg.cursor.execute(sql)\n"
         "    execute('DELETE FROM t')\n"
         "    queue.execute_batch(items)\n", encoding="utf-8")
-    (tmp_path / "jobs" / "tests").mkdir()
-    (tmp_path / "jobs" / "tests" / "test_x.py").write_text("pg.execute('SELECT 1')\n", encoding="utf-8")
+    (tmp_path / "workflows" / "tests").mkdir()
+    (tmp_path / "workflows" / "tests" / "test_x.py").write_text("pg.execute('SELECT 1')\n", encoding="utf-8")
     assert violations(tmp_path) == Counter({
         "tools/adapter.py -> fetch_all()": 1,
         "tools/adapter.py -> execute()": 2,      # attribute or bare name, whatever the text passed

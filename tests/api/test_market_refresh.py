@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from jobs import refresh_market as job
+from workflows.market import refresh as job
 from tools.market import refresh_state
 
 

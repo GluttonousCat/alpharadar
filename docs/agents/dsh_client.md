@@ -38,7 +38,7 @@ dsh 处于 developer preview, MCP 客户端配置的具体文件位置/格式以
 ## 三、验证记录(2026-09-14)
 
 ```bash
-.venv\Scripts\python.exe jobs\smoke_mcp_stdio.py
+.venv\Scripts\python.exe -m workflows.diagnostics.smoke_mcp_stdio
 ```
 
 脚本模拟外部客户端走完整线级握手: initialize → notifications/initialized →

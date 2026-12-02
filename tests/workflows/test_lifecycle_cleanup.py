@@ -3,7 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from jobs import lifecycle, quant_worker
+from workflows.runtime import lifecycle
+from workflows.quant import worker as quant_worker
 from tests.conftest import lifespan_scheduler_factories
 from tools.auth import users
 

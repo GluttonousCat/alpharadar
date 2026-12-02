@@ -20,7 +20,6 @@ skills/      行情、量化、财务查询、研报与研究方法
 tools/       行情及文档数据源、查询和解析工具
 storage/     PostgreSQL、SQLite、仓储查询与 DDL
 workflows/   market 行情、reports 研报、runtime 服务、quant 量化、diagnostics 自检
-jobs/        旧版命令兼容入口
 tests/       Python 离线回归与真实库集成测试
 evals/       Agent 评测语料、基准和评测命令
 web/         React 前端及其 Node 测试
@@ -28,7 +27,19 @@ web/         React 前端及其 Node 测试
 
 分层调用：`api → harness(引擎)+skills(领域) → tools → storage`。新 Agent 请先读 [AGENTS.md](AGENTS.md)。
 
-量化命令在 [workflows/quant](workflows/quant)。`inputs` 准备数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口，威科夫系列归在 `studies/wyckoff`。例如，`python -m workflows.quant.backtests.mtf --help` 可查看多周期回测参数。旧版 `python -m jobs.*` 命令仍可使用。
+量化命令在 [workflows/quant](workflows/quant)。`inputs` 准备数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口，威科夫系列归在 `studies/wyckoff`。例如，`python -m workflows.quant.backtests.mtf --help` 可查看多周期回测参数。
+
+原先通过 `jobs/<脚本>.py` 启动的命令，现从项目根目录用 `python -m <模块>` 执行，参数沿用原命令。
+
+| 旧脚本名 | 现用模块 |
+| --- | --- |
+| `agent_trace_demo.py` | `workflows.diagnostics.agent_trace` |
+| `check_boundaries.py` | `workflows.diagnostics.check_boundaries` |
+| `daily_fetch_zxsq.py` | `workflows.reports.fetch` |
+| `merge_report_duplicates.py` | `workflows.reports.deduplicate` |
+| `smoke_mcp_stdio.py` | `workflows.diagnostics.smoke_mcp_stdio` |
+| `smoke_mcp_tools.py` | `workflows.diagnostics.smoke_mcp_tools` |
+| `sync_zxsq_to_pg.py` | `workflows.reports.sync` |
 
 ## 快速开始
 

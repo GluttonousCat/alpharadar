@@ -33,7 +33,7 @@ def lifespan_scheduler_factories():
     production jobs from a test. The names come from its source, which keeps a
     factory added later covered; one that cannot be located fails here, before
     the lifespan runs."""
-    from jobs import lifecycle
+    from workflows.runtime import lifecycle
 
     tree = ast.parse(Path(lifecycle.__file__).read_text(encoding="utf-8"))
     function = next(
