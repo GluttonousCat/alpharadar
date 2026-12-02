@@ -3,7 +3,7 @@ import asyncio
 from types import SimpleNamespace
 import pytest
 
-from jobs import quant_worker
+from workflows.quant import worker as quant_worker
 from skills.quant.workspace_models import StrategyDraft
 from storage.repositories import quant_workspace as store
 

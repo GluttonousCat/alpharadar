@@ -5,8 +5,8 @@ import threading
 import pytest
 
 from core.local_state import read_json, write_json
-from jobs import intraday_scheduler as m
-from jobs.cache_intraday_prefix import session_manifest
+from workflows.market import intraday_scheduler as m
+from workflows.market.collect_intraday import session_manifest
 from storage.repositories import intraday_watch as repo
 
 
@@ -170,7 +170,7 @@ def test_publication_check_reads_unchanged_reports_once_and_observes_replacement
 
 
 def test_all_four_slots_keep_the_morning_source_even_after_eod_refresh(tmp_path, monkeypatch):
-    from jobs import cache_intraday_prefix as collector
+    from workflows.market import collect_intraday as collector
     seed = {"day": "2026-11-17", "snapshot_run_id": "prior", "universe": [{"ts_code": "600000.SH"}]}
     write_json(tmp_path / "2026-11-17_1130" / "collection.json", seed)
     monkeypatch.setattr(collector, "load_dashboard", lambda run, rows: {"as_of": "2026-11-16 15:00:00", "metadata": {}})
@@ -180,7 +180,7 @@ def test_all_four_slots_keep_the_morning_source_even_after_eod_refresh(tmp_path,
 
 
 def test_after_eod_start_selects_prior_daily_snapshot(tmp_path, monkeypatch):
-    from jobs import cache_intraday_prefix as collector
+    from workflows.market import collect_intraday as collector
     from unittest.mock import Mock
     monkeypatch.setattr(collector, "datetime", Mock(now=lambda tz: at(9, day=18)))
     seen = []

@@ -1,7 +1,7 @@
 from datetime import datetime, date, timedelta, timezone
 import asyncio
 import pytest
-from jobs import scheduler
+from workflows.market import daily_scheduler as scheduler
 from tools.market import refresh_clock, sync_index
 
 
@@ -49,7 +49,7 @@ def test_startup_before_17_does_not_claim_today_is_due(monkeypatch):
 
 def test_startup_database_read_is_off_event_loop(monkeypatch):
     import threading
-    from jobs import refresh_market
+    from workflows.market import refresh as refresh_market
 
     main = threading.get_ident()
     seen = []
@@ -69,7 +69,7 @@ def test_startup_database_read_is_off_event_loop(monkeypatch):
 
 
 def test_unexpected_sync_failure_does_not_kill_the_schedule(monkeypatch):
-    monkeypatch.setattr("jobs.refresh_market.needs_refresh", lambda target: True)
+    monkeypatch.setattr("workflows.market.refresh.needs_refresh", lambda target: True)
     job = scheduler.DailySyncScheduler()
     calls = []
 
@@ -90,7 +90,7 @@ def test_unexpected_sync_failure_does_not_kill_the_schedule(monkeypatch):
 
 
 def test_startup_repairs_minutes_or_snapshot_even_when_daily_is_current(monkeypatch):
-    from jobs import refresh_market
+    from workflows.market import refresh as refresh_market
     monkeypatch.setattr(refresh_market, "needs_refresh", lambda target: True)
     monkeypatch.setattr(scheduler.DailySyncScheduler, "_expected_latest_trade_date",
                         staticmethod(lambda: date(2026, 11, 13)))
@@ -107,12 +107,12 @@ def test_startup_repairs_minutes_or_snapshot_even_when_daily_is_current(monkeypa
 
 def test_startup_repairs_only_stale_index_and_keeps_retry_armed(monkeypatch):
     target = date(2026, 11, 18)
-    monkeypatch.setattr("jobs.refresh_market.needs_refresh", lambda _: False)
+    monkeypatch.setattr("workflows.market.refresh.needs_refresh", lambda _: False)
 
     def forbidden(*args, **kwargs):
         pytest.fail("an index gap must not rebuild the stock snapshot")
 
-    monkeypatch.setattr("jobs.refresh_market.refresh", forbidden)
+    monkeypatch.setattr("workflows.market.refresh.refresh", forbidden)
     monkeypatch.setattr(sync_index, "pending_index_days", lambda _: {"000905.SH": [target]})
     monkeypatch.setattr(scheduler, "_run_index_incremental", lambda _: {"status": "partial"})
     monkeypatch.setattr(scheduler.DailySyncScheduler, "_expected_latest_trade_date",
@@ -125,12 +125,12 @@ def test_startup_repairs_only_stale_index_and_keeps_retry_armed(monkeypatch):
 
 def test_startup_repairs_stale_index_15f_without_rebuilding_stock_snapshot(monkeypatch):
     target = date(2026, 11, 18)
-    monkeypatch.setattr("jobs.refresh_market.needs_refresh", lambda _: False)
+    monkeypatch.setattr("workflows.market.refresh.needs_refresh", lambda _: False)
 
     def forbidden(*args, **kwargs):
         pytest.fail("a stale 15F index must not rebuild the stock snapshot")
 
-    monkeypatch.setattr("jobs.refresh_market.refresh", forbidden)
+    monkeypatch.setattr("workflows.market.refresh.refresh", forbidden)
     monkeypatch.setattr("workflows.market.sync_intraday_15f_index.needs_sync", lambda day: day == target)
     monkeypatch.setattr(scheduler.DailySyncScheduler, "_expected_latest_trade_date",
                         staticmethod(lambda: target))
@@ -196,7 +196,7 @@ def test_manual_trigger_queues_instead_of_waiting_for_provider_io():
 
 def test_market_pipeline_runs_off_loop_before_financials(monkeypatch):
     import threading
-    from jobs import refresh_market
+    from workflows.market import refresh as refresh_market
     main = threading.get_ident()
     seen = []
 
@@ -219,7 +219,7 @@ def test_market_pipeline_runs_off_loop_before_financials(monkeypatch):
 
 
 def test_failed_market_refresh_does_not_start_slow_financial_tail(monkeypatch):
-    from jobs import refresh_market
+    from workflows.market import refresh as refresh_market
     monkeypatch.setattr(refresh_market, "refresh", lambda *a, **kw: {"status": "error"})
     def forbidden(*args):
         raise AssertionError("financial work must not delay market retries")
@@ -249,7 +249,7 @@ def test_retry_skips_a_pipeline_already_completed_by_another_process(monkeypatch
     async def unexpected(**kwargs):
         raise AssertionError("completed CLI work must not rescan")
 
-    monkeypatch.setattr("jobs.refresh_market.needs_refresh", no_longer_missing)
+    monkeypatch.setattr("workflows.market.refresh.needs_refresh", no_longer_missing)
     job._catchup_if_missed = skip
     job._seconds_until = lambda target: 0
     job._run_sync = unexpected
@@ -257,7 +257,7 @@ def test_retry_skips_a_pipeline_already_completed_by_another_process(monkeypatch
 
 
 def test_long_catchup_crossing_today_slot_does_not_skip_today(monkeypatch):
-    monkeypatch.setattr("jobs.refresh_market.refresh", lambda *a, **kw: {"status": "complete"})
+    monkeypatch.setattr("workflows.market.refresh.refresh", lambda *a, **kw: {"status": "complete"})
     monkeypatch.setattr(scheduler.DailySyncScheduler, "_expected_latest_trade_date",
                         staticmethod(lambda: date(2026, 11, 16)))
     job = scheduler.DailySyncScheduler()

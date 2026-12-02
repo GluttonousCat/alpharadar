@@ -3,7 +3,7 @@ from datetime import datetime
 import pandas as pd
 import pytest
 
-from jobs.cache_intraday_prefix import closed_prefix
+from workflows.market.collect_intraday import closed_prefix
 
 
 def frames(times):

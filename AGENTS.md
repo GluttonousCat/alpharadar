@@ -50,7 +50,6 @@ workflows/   常驻服务、数据流程、离线研究与自检，按职责分�
                      全池60F研究由 inputs/v4_universe 冻结三周期，studies/v4_opportunity_mix 合并反转与回调订单；v4_exit_windows 比较盘前预留与分批止盈，v4_exit_replay 按冻结规则重放全池、主板和五指数，v4_portfolio_audit 独立核账。
                      正式规则与验证记录见 docs/agents/quant_release.md，个人工作台见 docs/agents/quant_backtesting.md
              diagnostics/：check_boundaries 检查分层，agent_trace 跟踪问答，smoke_mcp_* 验证 MCP
-jobs/        旧版导入、python -m 命令和已发布的直接脚本入口统一转发到 workflows
 tests/       Python 回归按 api、core、harness/mcp、workflows、skills、tools、storage 分组；
              test_boundaries.py 检查生产代码依赖，真实数据库用例标记 integration
 tools/       pdf(通用PDF工具: 文本/渲染/OCR/表格/版面检测与分块解析) / zsxq爬虫 / market行情同步 /

@@ -2,7 +2,7 @@
 """mcp/ unit tests: registry integrity and envelope contracts (no DB dependency, seconds).
 
 Run: .venv\\Scripts\\python.exe -m pytest tests/harness/mcp -q
-For data-dependent end-to-end verification use jobs/smoke_mcp_tools.py (requires PG).
+For data-dependent end-to-end verification use python -m workflows.diagnostics.smoke_mcp_tools (requires PG).
 """
 from __future__ import annotations
 

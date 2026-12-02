@@ -66,7 +66,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["app", "run_server"]
 
 [tool.setuptools.packages.find]
-include = ["api*", "core*", "harness*", "skills*", "tools*", "storage*", "workflows*", "jobs*", "evals*"]
+include = ["api*", "core*", "harness*", "skills*", "tools*", "storage*", "workflows*", "evals*"]
 
 [tool.setuptools.package-data]
 "skills.beta_alpha" = ["chains/*.yaml"]

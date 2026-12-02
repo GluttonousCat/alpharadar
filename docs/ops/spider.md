@@ -255,13 +255,12 @@ PY
 
 ### 7.3 外部定时 (备选: 不用后端常驻时)
 
-**Windows schtasks** (按需设定时段, 如 6/12/18/24):
+**Windows 任务计划程序**（PowerShell 示例，每天 06:00）：
 
-```bat
-schtasks /Create /TN "ZSXQ_0600" /SC DAILY /ST 06:00 /TR "C:\path\.venv\Scripts\python.exe C:\path\jobs\daily_fetch_zxsq.py --max-fetch 10"
-schtasks /Create /TN "ZSXQ_1200" /SC DAILY /ST 12:00 /TR "... 同上 ..."
-schtasks /Create /TN "ZSXQ_1800" /SC DAILY /ST 18:00 /TR "... 同上 ..."
-schtasks /Create /TN "ZSXQ_2400" /SC DAILY /ST 00:00 /TR "... 同上 ..."
+```powershell
+$project = (Get-Location).Path  # 在项目根目录执行
+$action = New-ScheduledTaskAction -Execute "$project\.venv\Scripts\python.exe" -Argument '-m workflows.reports.fetch --max-fetch 10' -WorkingDirectory $project
+Register-ScheduledTask -TaskName 'ZSXQ_0600' -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At '06:00')
 ```
 
 **Linux cron**:

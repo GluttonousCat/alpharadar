@@ -1,11 +1,11 @@
 import pytest
 from psycopg2 import OperationalError, InterfaceError
-from jobs.backtest_quant import _database_unit
+from workflows.quant.backtests.quant import _database_unit
 
 
 @pytest.mark.parametrize("error", [OperationalError, InterfaceError])
 def test_database_work_unit_retries_transient_disconnect(monkeypatch, error):
-    monkeypatch.setattr("jobs.backtest_quant.time.sleep", lambda _: None)
+    monkeypatch.setattr("workflows.quant.backtests.quant.time.sleep", lambda _: None)
     calls = []
 
     def action():

@@ -6,7 +6,7 @@ import smtplib
 import pytest
 
 from core.local_state import write_json
-from jobs import send_market_digest as job
+from workflows.market import send_close_digest as job
 from skills.trend.digest import stock_notes
 from tests.skills.trend.test_digest import row
 from tools.notifications.email import SmtpSettings, DeliveryUncertain

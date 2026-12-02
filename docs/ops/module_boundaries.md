@@ -40,7 +40,7 @@ MCP 与 HTTP 只做协议、校验、鉴权和结果转换，不能成为另一�
 
 | 工程整理中发现的问题 | 处理 |
 |---|---|
-| 生产调度、一次性研究和回测共用平铺的 jobs 目录 | 流程实现在 workflows 下按职责分包；quant 再分为 inputs、backtests 和 studies，自检在 diagnostics。旧导入和模块命令共用同一实现及调度实例。历史研究的源码指纹兼容规则见[量化回测](../agents/quant_backtesting.md) |
+| 生产调度、一次性研究和回测共用平铺的 jobs 目录 | 流程实现在 workflows 下按职责分包；quant 再分为 inputs、backtests 和 studies，自检在 diagnostics。Python 导入及模块命令直接使用 workflows。历史研究的源码指纹兼容规则见[量化回测](../agents/quant_backtesting.md) |
 | 测试散落在生产包，默认发现规则漏掉 MCP 测试 | Python 用例和数据样本集中到 tests，统一发现。原来收集的 887 项全部保留，另外收集到 49 项原有 MCP 用例 |
 | CLI 入口误指向 ASGI 实例，配置、日志与报告存储各自寻找项目根目录 | Windows 启动脚本与安装后的控制台命令共用 run_server.main。三个基础设施模块共用项目根定位 |
 | 两份财务指标映射和一套旧 SQL 生成器增加维护成本 | 共用指标词表，删除现有查询流程无法到达的生成器。已核对 75 个规则别名与 38 个有序指标标签 |
@@ -202,7 +202,7 @@ pytest与ruff缓存移到output目录；用户原有未跟踪资料目录保留�
 - 新增 `query_intraday` 只读工具，全部工具33个，其中30个只读；分钟请求绕过日线快车道。
 
 2026-11-30 分层棘轮收口：`docs/ops/dependency_baseline.json` 清空（最后一项 `tools/cninfo/repair.py -> harness.llm` 已消除），
-条目不再出现时检查同样失败；检查器（`workflows/diagnostics/check_boundaries.py`，`jobs/check_boundaries.py` 转发）另规定
+条目不再出现时检查同样失败；检查器（`workflows/diagnostics/check_boundaries.py`）另规定
 SQL 只在 storage 层执行——其它层不得调用 `execute`/`fetch_*`，tools/market 同步器、stock_kb、schema_info、zsxq 下载器与
 workflows/reports 里的 SQL 已下沉到仓储。
 
