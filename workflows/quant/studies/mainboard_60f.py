@@ -16,32 +16,16 @@ import pandas as pd
 
 from core.config import get_config
 from core.logger import get_logger
-from workflows.quant.studies.provenance import digest, freeze
+from workflows.quant.provenance import digest, freeze
 from workflows.quant.inputs.cache_mainboard_minutes import is_mainboard
 from workflows.quant.backtests.mtf import window_series, WINDOWS, START, END
 from skills.quant.engine import simulate
 from skills.quant.models import BacktestConfig
 from skills.quant.prepare import prepare_swing
 from skills.quant.report import write_result
-from skills.trend.swing import SwingConfig, VERSION
+from skills.trend.swing import ENTRY_PROFILES, VERSION
 
 logger = get_logger(__name__)
-ENTRY_PROFILES = {
-    "responsive": SwingConfig(min_body_atr=0.15, divergence_improvement_atr=0.03),
-    "balanced": SwingConfig(
-        min_body_atr=0.25,
-        min_volume_ratio=1,
-        divergence_improvement_atr=0.06,
-        pullback_depth_atr=2.5,
-    ),
-    "selective": SwingConfig(
-        min_body_atr=0.4,
-        min_volume_ratio=1.2,
-        divergence_improvement_atr=0.1,
-        pullback_depth_atr=2,
-        max_risk_pct=3,
-    ),
-}
 BASE = BacktestConfig(
     risk_budget_pct=0.35, max_entry_risk_pct=4, close_only=True, trend_exit=False
 )

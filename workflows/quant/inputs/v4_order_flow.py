@@ -12,7 +12,7 @@ import pandas as pd
 from core.config import get_config
 from core.local_state import file_lock, read_json, write_json
 from core.logger import get_logger
-from workflows.quant.studies.provenance import digest, freeze
+from workflows.quant.provenance import digest, freeze
 
 
 logger = get_logger(__name__)

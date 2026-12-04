@@ -16,14 +16,15 @@ from skills.trend import RESONANCE_MIN_SCORE
 from skills.trend.resonance import weak_market_sessions
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.inputs.swing_bars import attach_bars
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_replay import select
 from workflows.quant.studies.v4_benchmark_chart import comparison
-from workflows.quant.studies.v4_bid_curve import _curve, run_report
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import run_report
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 RULES = (
@@ -116,7 +117,7 @@ def evaluate(series, ctx, plan, rule, *, holding_caps=None, share_budget=False):
     if rule:
         plan = replace(plan, add_at_r=(.25, .75) if rule.early_add else plan.add_at_r,
                        base=replace(plan.base, position_weight=rule.name_cap))
-    return run_report(account, series, _curve("original"), plan=plan, review_swing=rule,
+    return run_report(account, series, bid_curve("original"), plan=plan, review_swing=rule,
                       holding_caps=holding_caps, share_budget=share_budget)
 
 
@@ -141,14 +142,14 @@ def select_for_portfolio(trials):
 
 def run(panel, control, output, data):
     stocks, ctx, eligible = data
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     old = read_json(control / "combined_full.json", strict=True)
     write_json(output / "first_touches.json", excursions(old, stocks, ctx.clock))
     early_clock = ctx.clock[ctx.clock.normalize() <= "2026-06-30"]
     early = window_series(stocks, str(early_clock[0].date()), str(early_clock[-1].date()))
     early_ctx = replace(ctx, clock=early_clock)
-    follow = rank_matured(stocks, ctx, plan, _curve("original"))
+    follow = rank_matured(stocks, ctx, plan, bid_curve("original"))
     early_follow = window_series(follow, str(early_clock[0].date()), str(early_clock[-1].date()))
     trials = {}
     for rule in (None, *RULES):
@@ -195,9 +196,9 @@ def run(panel, control, output, data):
 
 def compare_full(panel, output, data):
     stocks, ctx, eligible = data
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     market = pd.read_pickle(panel / "context.pkl")["market"]
-    follow = rank_matured(stocks, ctx, plan, _curve("original"))
+    follow = rank_matured(stocks, ctx, plan, bid_curve("original"))
     selection = read_json(output / "selection.json", strict=True)
     if not selection:
         raise ValueError("Freeze development selection before inspecting full-period alternatives")
@@ -240,11 +241,11 @@ def market_guard(reference, control, output, panel, data):
     stocks, ctx, eligible = data
     selected = read_json(output / "selection.json", strict=True)["selected"]
     rule = SwingExit(**selected)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     days = ctx.clock.normalize()
     guarded, paused = guarded_context(reference, control, ctx)
-    source = rank_matured(stocks, ctx, plan, _curve("original")) if rule.followthrough else stocks
+    source = rank_matured(stocks, ctx, plan, bid_curve("original")) if rule.followthrough else stocks
     paths, scores = [], {}
     guard_dir = output / "market_guard"
     for period, start in (("full", str(days[0].date())), ("july", "2026-07-01")):

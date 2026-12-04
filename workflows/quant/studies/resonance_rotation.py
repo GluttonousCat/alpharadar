@@ -10,13 +10,14 @@ import pandas as pd
 
 from core.local_state import file_lock, read_json, write_json
 from skills.quant.adaptive_tranches import AdaptiveTape
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_replay import select
-from workflows.quant.studies.v4_bid_curve import _curve, run_report
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import run_report
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 PAIRS = {"technology_dividend": ("000993.SH", "000922.CSI"), "small_large": ("000852.SH", "000300.SH")}
@@ -208,7 +209,7 @@ def run(panel, reference, history, output, *, sectors_only=False, control=None):
 
     base, ctx, eligible, _ = select(panel, reference, stocks, ctx, spec, leadership=True,
                                     compare_allocation=None if sectors_only else compare)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     inputs = {"control": base}
     if not sectors_only:
         for arm in archive:
@@ -223,7 +224,7 @@ def run(panel, reference, history, output, *, sectors_only=False, control=None):
             chosen = [s for s in series if s.code.endswith(suffix)]
             account = SimpleNamespace(ctx=ctx, tape=AdaptiveTape(chosen, ctx.clock))
             for period, start in (("full", None), ("july", "2026-07-01")):
-                report = run_report(account, chosen, _curve("original"), plan=terms, start=start)
+                report = run_report(account, chosen, bid_curve("original"), plan=terms, start=start)
                 for position in report["trades"] + report["open_positions"]:
                     for fill in position["fills"]:
                         if fill["side"] == "buy" and position["ts_code"] not in eligible[pd.Timestamp(fill["time"]).normalize()]:

@@ -16,7 +16,7 @@ from tools.market.backtest_data import (
     quotes,
 )
 from workflows.quant.inputs.v4_universe import _pickle, audit_frames, summarize_capture
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 logger = get_logger(__name__)
 

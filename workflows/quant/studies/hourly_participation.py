@@ -17,13 +17,13 @@ from skills.trend import family_risk_limit
 from skills.trend.resonance import EXECUTION, RELEASE
 from tools.market.backtest_data import publish_run
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import check_buys, evaluate, guarded_context, prepare
 from workflows.quant.studies.v4_benchmark_chart import comparison
-from workflows.quant.studies.v4_bid_curve import _curve
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.v4_bid_curve import bid_curve
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def signal_book(stocks, clock):
@@ -80,7 +80,7 @@ def account(stocks, ctx, eligible, plan, rule, market, *, share_budget=False):
 def reserved_probes(report, stocks, ctx, plan):
     proposals = {}
     clock = ctx.clock
-    for stock in declare_limits(stocks, ctx.policies, _curve("original")):
+    for stock in declare_limits(stocks, ctx.policies, bid_curve("original")):
         for s in stock.signals:
             step = clock.get_loc(stock.times[s["i"]]) + 1
             proposals[step, stock.code] = stock, s
@@ -172,7 +172,7 @@ def run(panel, reference, output, baseline, candidate):
     rule = SwingExit(**read_json(root / "results.json", strict=True)["selected"])
     summaries, paths, books = {}, [], {}
     for name, (stocks, ctx, eligible) in (("baseline", baseline), ("hourly", candidate)):
-        ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+        ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
         ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
         books[name] = signal_book(stocks, ctx.clock)
         for period, start in (("full", None), ("july", "2026-07-01")):

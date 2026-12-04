@@ -20,12 +20,12 @@ from workflows.quant.inputs.v4_features import prepare as prepare_features
 from workflows.quant.inputs.v4_native_events import bank_directory, prepare_native
 from workflows.quant.studies.hourly_drawdown import run as audit_drawdown
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
 from workflows.quant.studies.v4_benchmark_chart import comparison
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit_ledger
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 VERSION = "v1.5"
@@ -55,14 +55,14 @@ def run(panel, reference, workers, *, prepared=False):
         prepare_native(panel, workers=workers, max_entry_risk_pct=cap)
     native, features = bank_directory(panel, cap)
     output = reference / FOLDER
-    policy_ctx, _ = exit_terms(load_v4_context(panel), "keep_tail", PLAN, max_entry_risk_pct=cap)
+    policy_ctx, _ = exit_terms(load_v4_context(panel), "keep_tail", PLAN_532, max_entry_risk_pct=cap)
     policy_ctx, paused = guarded_context(reference, reference / "sector_gap", policy_ctx)
     capture = partial(capture_day, folder=output / "screens", paused_days=set(paused[paused].index),
                       policies=policy_ctx.policies)
     logger.info("Rebuilding v1.5 daily screens for %d trading sessions", len(policy_ctx.clock))
     stocks, ctx, eligible = prepare(panel, reference, hourly_rotation=True, max_entry_risk_pct=cap,
                                     inspect_portfolio=capture)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN, max_entry_risk_pct=cap)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=cap)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     rule = ProgressiveExit(**read_json(original, strict=True)["swing_exit"])
     market = pd.read_pickle(panel / "context.pkl")["market"]

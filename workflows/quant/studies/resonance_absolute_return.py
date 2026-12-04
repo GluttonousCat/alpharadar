@@ -12,9 +12,10 @@ from skills.quant.adaptive_tranches import AdaptiveTape
 from skills.quant.online_priority import OnlineConfig, auxiliary_outcome
 from skills.quant.v4_online_signal import _fit_prior_months
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.v4_bid_curve import _curve, run_report
-from workflows.quant.studies.v4_exit_windows import exit_terms
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import run_report
+from skills.quant.exit_windows import exit_terms
+from skills.quant.tranches import PLAN_532
 
 
 def walk_forward(stocks, clock):
@@ -93,7 +94,7 @@ def proposals(stocks, priority):
 
 
 def develop(stocks, ctx, output, learned=False, confirmed=False):
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     cutoff = "2026-06-30"
     clock = ctx.clock[ctx.clock.normalize() <= cutoff]
     models = []
@@ -113,7 +114,7 @@ def develop(stocks, ctx, output, learned=False, confirmed=False):
             for stock in series:
                 for signal in stock.signals:
                     signal["evidence"] = {**signal["evidence"], "opening_bid_mode": "uncapped"}
-        curve = _curve("original" if execution == "risk_checked" else execution)
+        curve = bid_curve("original" if execution == "risk_checked" else execution)
         accounts = {}
         for exchange in ("SH", "SZ", "combined"):
             local = [s for s in series if exchange == "combined" or s.code.endswith("." + exchange)]
@@ -134,7 +135,7 @@ if __name__ == "__main__":
     group.add_argument("--learned", action="store_true")
     group.add_argument("--confirmed", action="store_true")
     args = parser.parse_args()
-    from workflows.quant.studies.provenance import digest
+    from workflows.quant.provenance import digest
     from workflows.quant.studies.resonance_replay import select
     from workflows.quant.studies.v4_native_search import load_native_study
 

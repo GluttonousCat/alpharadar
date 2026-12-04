@@ -14,7 +14,7 @@ from skills.trend.hourly_watch import watch_events
 from skills.trend.volume_trend import hourly_trend_signals
 from tools.market.trend_data import adjust_prices
 from tools.market.universe import strategy_member
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 OLD = {"低位反转", "放量突破", "首次缩量回踩守稳"}

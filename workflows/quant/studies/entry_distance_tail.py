@@ -22,7 +22,7 @@ from workflows.market.rebuild_history import EXECUTION, VERSION
 from tools.market.backtest_data import benchmarks, quotes
 from tools.market.trend_data import load_dashboard, tracking_calendar, visible_close_snapshot
 from workflows.quant.studies.hourly_drawdown import run as audit_drawdown
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.v4_auction_reservation import planned
 from workflows.quant.studies.v4_benchmark_chart import comparison
 from workflows.quant.studies.v4_portfolio_audit import run as audit_ledger

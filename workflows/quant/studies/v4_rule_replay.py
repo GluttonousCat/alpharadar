@@ -10,8 +10,8 @@ from skills.quant.adaptive_tranches import simulate_adaptive
 from skills.quant.v4_signal_search import SignalBook, SignalRule
 from workflows.quant.inputs.v4_context import apply_execution_limits, load_v4_context
 from workflows.quant.inputs.v4_features import load_features
-from workflows.quant.studies.provenance import digest
-from workflows.quant.studies.volume_trend_30f import PLAN
+from workflows.quant.provenance import digest
+from skills.quant.tranches import PLAN_532
 
 
 def replay_group(stocks, rule, ctx, extension=None):
@@ -24,7 +24,7 @@ def replay_group(stocks, rule, ctx, extension=None):
         scores, _ = train_priorities(book, ctx.clock)
         book.scores.update(scores)
     selection = book.select(rule)
-    return simulate_adaptive(book.portfolio([selection]), ctx.clock, ctx.policies, PLAN)
+    return simulate_adaptive(book.portfolio([selection]), ctx.clock, ctx.policies, PLAN_532)
 
 
 def prefix_fills(report, cutoff):

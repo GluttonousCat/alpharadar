@@ -16,36 +16,14 @@ from skills.quant.tranche_engine import simulate
 from tools.market.backtest_data import input_dates
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.studies.mainboard_60f import write_json
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.volume_trend_30f import PLAN, START, assemble
+from skills.quant.sentiment_cycle import align_sentiment
+from workflows.quant.provenance import digest, freeze, source_hashes
+from workflows.quant.studies.volume_trend_30f import START, assemble
+from skills.quant.tranches import PLAN_532
 
 logger = get_logger(__name__)
 ARMS = ("hourly_30f", "hourly_30f_market")
 POLICIES = ("control", "known_only", "systemic_only", "systemic_or_score_le7")
-
-
-def align_sentiment(scored, calendar, timing):
-    from skills.quant.sentiment_cycle import previous_session_sentiment
-
-    reference = pd.Series(calendar, index=calendar)
-    if timing == "prior":
-        days = previous_session_sentiment(scored, calendar).set_index("trade_date")
-        expected = reference.shift()
-    elif timing == "after-close":
-        fields = ["sentiment_score", "sentiment_state", "risk_off"]
-        days = (
-            scored.set_index("trade_date")[fields]
-            .reindex(calendar)
-            .rename_axis("trade_date")
-        )
-        days["sentiment_date"] = calendar
-        expected = reference
-    else:
-        raise ValueError("Unknown sentiment timing")
-    mapped = pd.to_datetime(days.sentiment_date)
-    if not mapped.equals(expected.reindex(days.index)):
-        raise ValueError("L1 mapped to a stale or non-causal session")
-    return days
 
 
 def filter_new_entries(stocks, daily):
@@ -159,7 +137,7 @@ def run(root, baseline, inputs, capture, calendar, timing, declared, candidates,
             )
             outcomes = {}
             for name, series in batches.items():
-                report = simulate(series, timeline, "swing_60f_v8", PLAN)
+                report = simulate(series, timeline, "swing_60f_v8", PLAN_532)
                 if name == "control":
                     frozen = json.loads(
                         (baseline / window / f"{arm}.json").read_text(encoding="utf8")

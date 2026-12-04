@@ -12,11 +12,11 @@ from skills.quant.swing_exit import SwingExit
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.studies.hourly_drawdown import run as hourly_audit
 from workflows.quant.studies.hourly_participation import account, publish_verified
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def sale_paths(report, stocks, dates):
@@ -110,7 +110,7 @@ def run(panel, reference, output, stocks, ctx, eligible, *, compare_allocation=F
         rules.update(shared_budget=(original, True), shared_runner=(smaller, True), shared_pivot=(pivot, True))
     else:
         rules["pivot_runner"] = (pivot, False)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     dates = ctx.clock

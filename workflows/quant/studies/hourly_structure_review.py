@@ -10,11 +10,11 @@ import pandas as pd
 from core.local_state import read_json, write_json
 from skills.quant.swing_exit import BAR_END_MINUTES, HourlyStructureExit, SwingExit
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def structure_bars(stock, frame):
@@ -78,7 +78,7 @@ def run(panel, reference, output, data):
     root = reference / "v1_3_candidate" / "market_guard"
     selected = read_json(root / "results.json", strict=True)["selected"]
     control = read_json(root / "combined_full.json", strict=True)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     base, _ = account(stocks, ctx, eligible, plan, SwingExit(**selected), market)
     if json.loads(json.dumps(base, default=str)) != control:

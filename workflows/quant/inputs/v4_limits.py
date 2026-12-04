@@ -14,7 +14,7 @@ from core.config import get_config
 from core.local_state import file_lock, write_json
 from core.logger import get_logger
 from tools.market.backtest_data import input_dates
-from workflows.quant.studies.provenance import digest, freeze
+from workflows.quant.provenance import digest, freeze
 
 logger = get_logger(__name__)
 FIELDS = ["ts_code", "trade_date", "up_limit", "down_limit"]

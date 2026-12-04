@@ -7,7 +7,7 @@ from typing import Callable
 
 from core.local_state import read_json, write_json
 from skills.quant.v4_signal_search import SignalRule
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.v4_universe_search import load_study, run_search
 
 

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from workflows.quant.studies import provenance
+from workflows.quant import provenance
 
 
 NAME = "workflows/quant/studies/example.py"

@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from skills.quant.prepare import MarketSeries
-from workflows.quant.studies.volume_trend_30f import daily_orders
+from skills.quant.volume_trend import daily_orders
 
 
 def _inputs():

@@ -10,7 +10,7 @@ from core.local_state import read_json, write_json
 from skills.quant import adaptive_tranches
 from skills.quant.v4_signal_search import SignalBook, SignalRule
 from workflows.quant.studies.v4_native_search import load_native_study, native_extension
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def analyze(folder, summary_file):
@@ -60,7 +60,7 @@ def analyze(folder, summary_file):
 
     with patch.object(adaptive_tranches, "_fill_buy", recorded_buy):
         report = adaptive_tranches.simulate_adaptive(
-            selected, ctx.clock, ctx.policies, PLAN
+            selected, ctx.clock, ctx.policies, PLAN_532
         )
     if json.loads(json.dumps(report, default=str)) != reference:
         raise ValueError(

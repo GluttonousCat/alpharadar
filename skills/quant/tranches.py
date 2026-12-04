@@ -50,6 +50,31 @@ class TrancheConfig:
             raise ValueError("盈利保护阈值不合法")
 
 
+P442 = (0.4, 0.4, 0.2)
+P532 = (0.5, 0.3, 0.2)
+
+
+def tranche_plan(entry, exits):
+    """A staged plan: three entries add at .5R/1R, three exits take profit at +5%/+8%."""
+    return TrancheConfig(
+        entry_weights=entry,
+        exit_weights=exits,
+        add_at_r=(0.5, 1.0) if len(entry) == 3 else (),
+        take_profit_pct=(5.0, 8.0) if len(exits) == 3 else (),
+    )
+
+
+TRANCHE_PLANS = {
+    "full_entry_full_exit": tranche_plan((1.0,), (1.0,)),
+    "entry_442_only": tranche_plan(P442, (1.0,)),
+    "exit_442_only": tranche_plan((1.0,), P442),
+    "entry_exit_442": tranche_plan(P442, P442),
+    "entry_exit_532": tranche_plan(P532, P532),
+}
+# The 532 entry/exit plan shared by the released screen and the v4 studies.
+PLAN_532 = TRANCHE_PLANS["entry_exit_532"]
+
+
 @dataclass
 class Lot:
     units: float

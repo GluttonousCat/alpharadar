@@ -16,13 +16,13 @@ from workflows.quant.backtests.mtf import window_series
 from workflows.quant.inputs.swing_bars import attach_bars
 from workflows.quant.studies.entry_threshold import holdings
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_replay import select
 from workflows.quant.studies.resonance_swing_exit import guarded_context
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def checks(bars):
@@ -125,7 +125,7 @@ def run(panel, reference, output, bank, ctx):
                                  compare_allocation=compare)
     used = set().union(*(b.keys() for b in books.values()))
     stocks = attach_bars(panel, [replace(s, signals=[]) for s in bank if s.code in used])
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     old = read_json(official / "hourly_full.json", strict=True)

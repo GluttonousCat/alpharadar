@@ -9,7 +9,7 @@ from core.config import get_config
 from core.local_state import file_lock, read_json, write_json
 from skills.trend.resonance import BENCHMARKS
 from tools.market.sina_transport import fetch_sina_history
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def pages(api, **params):

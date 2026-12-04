@@ -4,8 +4,8 @@ import pandas as pd
 
 from skills.quant.adaptive_policy import fixed_policy
 from workflows.quant.inputs.v4_context import V4Context
-from workflows.quant.studies.v4_exit_windows import exit_terms
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.exit_windows import exit_terms
+from skills.quant.tranches import PLAN_532
 
 
 def test_exit_windows_preserve_opening_risk_and_weak_market_terms():
@@ -24,10 +24,10 @@ def test_exit_windows_preserve_opening_risk_and_weak_market_terms():
         dict(zip(days, (tradable, defensive))),
         frozenset(),
     )
-    tuned, plan = exit_terms(ctx, "protect_runner", PLAN)
+    tuned, plan = exit_terms(ctx, "protect_runner", PLAN_532)
     assert tuned.policies[days[0]] == replace(
         tradable, take_profit_pct=(5, 10), protect_at_pct=2.5
     )
     assert tuned.policies[days[1]] is defensive
-    assert plan.base == replace(PLAN.base, min_trend_holding_bars=5)
+    assert plan.base == replace(PLAN_532.base, min_trend_holding_bars=5)
     assert ctx.policies[days[0]] is tradable

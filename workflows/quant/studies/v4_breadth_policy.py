@@ -18,7 +18,7 @@ from skills.quant.v4_breadth_policy import (
 )
 from skills.quant.v4_signal_search import SignalBook, SignalRule
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import (
     SOURCES,
@@ -27,7 +27,7 @@ from workflows.quant.studies.v4_universe_search import (
     _prefix,
     load_study,
 )
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 logger = get_logger(__name__)
@@ -94,23 +94,23 @@ def _inputs(panel):
 
 def _stress():
     return replace(
-        PLAN,
+        PLAN_532,
         base=replace(
-            PLAN.base,
-            commission_rate=2 * PLAN.base.commission_rate,
-            minimum_commission=2 * PLAN.base.minimum_commission,
-            slippage=2 * PLAN.base.slippage,
+            PLAN_532.base,
+            commission_rate=2 * PLAN_532.base.commission_rate,
+            minimum_commission=2 * PLAN_532.base.minimum_commission,
+            slippage=2 * PLAN_532.base.slippage,
         ),
     )
 
 
 def run(panel):
     clock, policies, inputs, book, tape = _inputs(panel)
-    initial = PLAN.base.initial_cash
+    initial = PLAN_532.base.initial_cash
     declaration = dict(
         inputs=inputs,
         code_sha256=source_hashes(project_root(), FILES),
-        execution=asdict(PLAN),
+        execution=asdict(PLAN_532),
         rules=[asdict(r) for r in RULES],
         policies=list(POLICIES),
         policy_hashes={
@@ -135,7 +135,7 @@ def run(panel):
                 trial = read_json(path, strict=True)
                 if not trial:
                     report = simulate_adaptive(
-                        stocks, clock, policies[mode], PLAN, tape=tape
+                        stocks, clock, policies[mode], PLAN_532, tape=tape
                     )
                     _audit(report)
                     trial = dict(
@@ -163,12 +163,12 @@ def run(panel):
         prior = choose_prefix(trials)
         results = {}
         for name, sel, mode, start, plan in (
-            ("baseline", asdict(RULES[0]), "v4", None, PLAN),
-            ("best_full", winner["rule"], winner["policy"], None, PLAN),
-            ("matched_v4", winner["rule"], "v4", None, PLAN),
+            ("baseline", asdict(RULES[0]), "v4", None, PLAN_532),
+            ("best_full", winner["rule"], winner["policy"], None, PLAN_532),
+            ("matched_v4", winner["rule"], "v4", None, PLAN_532),
             ("best_full_stress", winner["rule"], winner["policy"], None, _stress()),
-            ("july_frozen", prior["rule"], prior["policy"], "2026-07-01", PLAN),
-            ("july_matched_v4", prior["rule"], "v4", "2026-07-01", PLAN),
+            ("july_frozen", prior["rule"], prior["policy"], "2026-07-01", PLAN_532),
+            ("july_matched_v4", prior["rule"], "v4", "2026-07-01", PLAN_532),
         ):
             stocks = book.portfolio([book.select(SignalRule(**sel))])
             if start:
@@ -225,7 +225,7 @@ def replay(panel, summary):
     selected = chosen["best_full"]
     stocks = book.portfolio([book.select(SignalRule(**selected["rule"]))])
     report = simulate_adaptive(
-        stocks, clock, policies[selected["policy"]], PLAN, tape=tape
+        stocks, clock, policies[selected["policy"]], PLAN_532, tape=tape
     )
     _audit(report)
     base = read_json(summary.parent / "best_full.json", strict=True)
