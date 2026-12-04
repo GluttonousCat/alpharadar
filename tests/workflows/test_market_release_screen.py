@@ -8,7 +8,7 @@ from skills.quant.adaptive_policy import fixed_policy
 from skills.trend.digest import select_stocks
 from skills.trend.release_screen import chart, chart_config
 from workflows.market import release_screen
-from workflows.quant.inputs.v4_context import V4Context
+from workflows.quant.features.v4_context import V4Context
 from skills.quant.resonance_allocation import allocation, prioritize_near_support, sector_strength
 
 
@@ -78,7 +78,7 @@ def test_closing_allocation_interleaves_lanes_without_changing_watch_scores():
 
 def test_flat_probe_uses_preauction_inventory_even_when_an_exit_is_pending():
     from types import SimpleNamespace
-    from workflows.quant.studies.v4_auction_reservation import planned
+    from lab.studies.v4_auction_reservation import planned
     from skills.quant.tranches import PLAN_532
 
     order = [("600001.SH", dict(leg="hour", family="trend_pullback", score=1,

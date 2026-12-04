@@ -6,7 +6,7 @@ import pandas as pd
 
 from skills.quant.prepare import MarketSeries
 from skills.quant.v4_bid_curve import CURVES, DeclaredBidTape, declare_limits
-from skills.quant.v4_opening_bids import price_ceiling
+from lab.quant.v4_opening_bids import price_ceiling
 
 
 def test_bid_is_declared_at_close_and_original_curve_matches_legacy_tick_rounding():

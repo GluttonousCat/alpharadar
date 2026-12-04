@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
-from workflows.quant.inputs.v4_extend import append_tail
-from workflows.quant.inputs.v4_universe import (
+from lab.inputs.v4_extend import append_tail
+from workflows.quant.features.v4_universe import (
     audit_frames,
     capture_chunk,
     summarize_capture,
@@ -53,12 +53,12 @@ def test_verified_chunk_replays_without_database_and_rejects_corruption(
     chunk = {"id": "0000", "file": "chunks/0000.pkl", "codes": list(members)}
     frames = _frames()
     monkeypatch.setattr(
-        "workflows.quant.inputs.v4_universe.quotes",
+        "workflows.quant.features.v4_universe.quotes",
         lambda _, __, ___, period: frames[period],
     )
     receipt = capture_chunk(tmp_path, chunk, members, "2026-01-05")
     monkeypatch.setattr(
-        "workflows.quant.inputs.v4_universe.quotes",
+        "workflows.quant.features.v4_universe.quotes",
         lambda *_: pytest.fail("unexpected query"),
     )
     assert capture_chunk(tmp_path, chunk, members, "2026-01-05") == receipt

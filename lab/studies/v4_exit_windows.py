@@ -1,0 +1,150 @@
+"""Compare staged exits at the same initial risk and pre-auction reservations."""
+
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from core.local_state import file_lock, read_json, write_json
+from core.paths import project_root
+from skills.quant.exit_windows import EXIT_WINDOWS, exit_terms
+from lab.quant.v4_opportunity_mix import Mix
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.v4_bid_curve import bid_curve
+from lab.studies.v4_bid_curve import SOURCES, run_report
+from lab.studies.v4_breadth_policy import _stress
+from lab.studies.v4_native_search import load_native_study
+from lab.studies.v4_opportunity_mix import MixAccount
+from lab.studies.v4_rule_replay import prefix_fills
+from lab.studies.v4_universe_search import _digest, _prefix
+from skills.quant.tranches import PLAN_532
+
+
+MIXES = (
+    Mix(("gap", "leaders"), "trend_bids"),
+    Mix(("sector", "leaders", "steps"), "trend_bids", "agreement"),
+    Mix(("gap", "peer", "steps"), "market_bid", "reversal_first"),
+    Mix(("sector", "gap", "peer", "steps"), "trend_bids"),
+)
+
+
+def run(panel, frozen=None):
+    series, ctx, inputs = load_native_study(panel)
+    manifest = read_json(panel / "manifest.json", strict=True)
+    account = MixAccount(series, ctx, manifest["members"])
+    signals = [account.signals(m) for m in MIXES]
+    files = (*SOURCES, "lab/studies/v4_exit_windows.py", "skills/quant/exit_windows.py")
+    src = source_hashes(project_root(), files)
+    rules = [
+        dict(mix=i, curve=c, window=w)
+        for i in range(len(MIXES))
+        for c in ("original", "moderate_discount")
+        for w in EXIT_WINDOWS
+    ]
+
+    def evaluate(rule, plan=PLAN_532, start=None):
+        context, configured = exit_terms(ctx, rule["window"], plan)
+        return run_report(
+            SimpleNamespace(ctx=context, tape=account.tape),
+            signals[rule["mix"]],
+            bid_curve(rule["curve"]),
+            False,
+            configured,
+            start,
+        )
+
+    if frozen:
+        decl = read_json(frozen.parent / "declaration.json", strict=True)
+        if (
+            src != decl["code_sha256"]
+            or manifest["extension"]["base_manifest_sha256"]
+            != decl["inputs"]["manifest"]
+        ):
+            raise ValueError("Original exit study or quote panel changed")
+        rule = read_json(frozen, strict=True)["best_full"]
+        base = read_json(frozen.parent / "best_full.json", strict=True)
+        r = evaluate(rule)
+        cutoff = base["equity"][-1]["date"]
+        if (
+            prefix_fills(r, cutoff) != prefix_fills(base, cutoff)
+            or json.loads(json.dumps([d for d in r["equity"] if d["date"] <= cutoff]))
+            != base["equity"]
+            or [v for v in r["reservations"] if v["date"] <= cutoff]
+            != base["reservations"]
+        ):
+            raise ValueError(
+                "Prior exits, reservations or NAV changed during extension"
+            )
+        out = frozen.parent / ("frozen_to_" + manifest["end"])
+        write_json(out / "all.json", r)
+        write_json(
+            out / "summary.json",
+            dict(
+                rule=rule,
+                prefix_matches=True,
+                source=digest(frozen),
+                metrics=r["metrics"],
+            ),
+        )
+        return out
+    decl = dict(
+        inputs=inputs,
+        code_sha256=src,
+        grid=rules,
+        mixes=[asdict(m) for m in MIXES],
+        terms=EXIT_WINDOWS,
+        description="Only exit settings change within each fixed entry and bid control. Initial structural distance, name risk, gross caps and prior-close cash reservations remain in force.",
+        cutoff="2026-06-30",
+    )
+    out = panel / "exit_windows" / _digest(decl)[:16]
+    freeze(out / "declaration.json", decl, source_root=project_root())
+    with file_lock(out / "study.lock") as acquired:
+        if not acquired:
+            raise RuntimeError("Exit window study is already running")
+        trials = []
+        for rule in rules:
+            path = out / "trials" / (_digest(rule)[:16] + ".json")
+            t = read_json(path, strict=True)
+            if not t:
+                r = evaluate(rule)
+                t = dict(
+                    rule=rule,
+                    metrics=r["metrics"],
+                    prefix=_prefix(r, decl["cutoff"], PLAN_532.base.initial_cash),
+                )
+                write_json(path, t)
+            trials.append(t)
+        chosen = max(trials, key=lambda t: t["metrics"]["total_return_pct"])["rule"]
+        july = max(
+            (t for t in trials if t["prefix"]["closed"] >= 12),
+            key=lambda t: t["prefix"]["return_pct"]
+            - 0.35 * t["prefix"]["drawdown_pct"],
+        )["rule"]
+        reports = dict(
+            best_full=evaluate(chosen),
+            best_full_stress=evaluate(chosen, _stress()),
+            same_entries=evaluate({**chosen, "window": "original"}),
+            july_frozen=evaluate(july, start="2026-07-01"),
+        )
+        for k, r in reports.items():
+            write_json(out / (k + ".json"), r)
+        write_json(
+            out / "summary.json",
+            dict(
+                names_scored=len(series),
+                trials=len(trials),
+                best_full=chosen,
+                july=july,
+                metrics={k: r["metrics"] for k, r in reports.items()},
+            ),
+        )
+    return out
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("panel", type=Path)
+    p.add_argument("--frozen", type=Path)
+    a = p.parse_args()
+    print(run(a.panel, a.frozen))

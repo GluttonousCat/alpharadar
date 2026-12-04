@@ -66,6 +66,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["app", "run_server"]
 
 [tool.setuptools.packages.find]
+# lab/ (quant research) is deliberately not packaged: run it from the project root.
 include = ["api*", "core*", "harness*", "skills*", "tools*", "storage*", "workflows*", "evals*"]
 
 [tool.setuptools.package-data]

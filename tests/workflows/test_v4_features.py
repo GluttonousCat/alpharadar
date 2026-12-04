@@ -4,8 +4,8 @@ import pytest
 
 from skills.quant.v4_signal_features import RANK_FIELDS
 from tests.skills.trend.test_volume_trend import _frames
-from workflows.quant.inputs.v4_features import prepare_stock
-from workflows.quant.studies.volume_trend_30f import assemble
+from workflows.quant.features.v4_features import prepare_stock
+from lab.studies.volume_trend_30f import assemble
 
 
 def _panel(setup):

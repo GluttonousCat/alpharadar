@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from workflows.quant.studies.mainboard_60f import preregister
+from lab.studies.mainboard_60f import preregister
 from skills.quant.prepare import MarketSeries, prepare_swing
 from tests.skills.trend.test_swing import bars
 
