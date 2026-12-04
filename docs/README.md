@@ -18,7 +18,6 @@ docs/
 |   +-- framework_theme.md   框架与主题（技术栈/品牌 Alpha Finance Radar/深黑暗棕）
 +-- agents/             Agent 与模型体系
 |   +-- llm_models.md            模型路由（deepseek 文本/qwen 视觉/用途体系/关思考坑）
-|   +-- scanned_report_agent.md  扫描件研报分析（PDF->PNG->视觉OCR 三层解耦）
 |   +-- chain_beta_skill.md      产业链Beta/个股Alpha Skill（种子链/三源映射/环节指数/预期差四象限）
 |   +-- annual_storage.md        年报存储与双路召回设计（PG真相源+Milvus语义索引/锚点/单写路/定稿待实现）
 +-- ops/                运维与数据
@@ -50,7 +49,7 @@ docs/
 | 改问答链路/加流式 | [frontend/chat.md](frontend/chat.md) |
 | 改研报展示、附件去重、观点归属与原文核对、预测表头校验、存量升级或每日 07:30 研报邮件 | [frontend/reports.md](frontend/reports.md) |
 | 换 LLM 模型 | [agents/llm_models.md](agents/llm_models.md) |
-| 处理扫描件 PDF | [agents/scanned_report_agent.md](agents/scanned_report_agent.md) |
+| 处理扫描件 PDF | [frontend/reports.md](frontend/reports.md)（版面解析与视觉 OCR 后台队列） |
 | 加/改产业链Beta、个股Alpha Skill | [agents/chain_beta_skill.md](agents/chain_beta_skill.md) |
 | 改年报披露项提取 (items/sections) | [agents/profile_extraction_handoff.md](agents/profile_extraction_handoff.md) |
 | 实现年报存储/向量召回 | [agents/annual_storage.md](agents/annual_storage.md) |

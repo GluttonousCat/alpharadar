@@ -4,7 +4,6 @@
 
 - fin_query:      财务数据问答 (Text-to-SQL)
 - report:         研报解读
-- scanned_report: 扫描件 OCR
 - beta_alpha:     产业链 Beta / 个股 Alpha (skills/beta_alpha/skills)
 """
 from skills.base import BaseSkill, SkillContext

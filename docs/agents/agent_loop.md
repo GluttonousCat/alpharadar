@@ -74,7 +74,7 @@ AgentChat.jsx (session_id 每页生成一次, 全程携带)
 | `harness/loop.py` | Agent 主循环：系统提示词（口径知识/数据纪律/多轮规则）、沙盒参数、事件流 |
 | `harness/session.py` | 会话（对话历史完整轮配对注入，6 轮/6000 字符双限截断 + 股票槽位继承） |
 | `harness/llm.py` | `stream_with_tools`：流式 function-calling，文本增量实时回调、工具调用增量拼接为完整 message；流式调用在结束时计量延迟与 token |
-| `api/finance.py` | 新端点 `POST /api/v1/agent/stream`（旧 `/query/stream` 已移除） |
+| `api/agent_api.py` | 新端点 `POST /api/v1/agent/stream`（旧 `/query/stream` 已移除） |
 | `web/src/chat/AgentChat.jsx` | 切换到 agentStream + session_id + 🤖 徽章 + 工具步骤元信息 |
 | `harness/mcp/server.py` | stdio MCP 服务默认只读模式（`ALPHA_MCP_READ_ONLY=1`） |
 
@@ -158,7 +158,7 @@ AgentChat.jsx (session_id 每页生成一次, 全程携带)
 
 循环保留在harness/loop.py；专业口径在prompts.py，工具沙盒与并行执行在execution.py。
 新增query_intraday：原生60F、默认2026年、不复权，查询PG、单位股/元；分钟问题必须绕开日线快车道。
-HTTP入口改为api/agent_api.py，api/finance.py仅保留兼容聚合。工具总数33（30只读）。
+HTTP入口为api/agent_api.py（app.py 直接挂载 agent/chains/schema 三个路由）。工具总数33（30只读）。
 现有存储跨层访问按dependency_baseline登记，新增代码由workflows.diagnostics.check_boundaries及测试阻止增加。
 
 ### 2026-11-30 分层棘轮收口

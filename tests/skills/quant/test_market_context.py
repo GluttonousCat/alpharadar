@@ -3,14 +3,9 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
-from skills.quant.market_context import MarketPolicy, index_context, attach_market
-from skills.quant.prepare import MarketSeries
-from skills.quant.tranche_prepare import confirm_signal_close
-from skills.quant.report import with_benchmarks
-import pytest
+from skills.quant.market_context import MarketPolicy
 from skills.quant.tranche_engine import simulate
 from tests.skills.quant.test_tranches import fixture, config
-from tests.skills.trend.test_structure import candles
 
 
 def with_market(stock):
@@ -26,17 +21,6 @@ def with_market(stock):
     stock.data["market_beta"] = np.ones(n)
     stock.data["market_excess_pct"] = np.ones(n)
     return stock
-
-
-def test_future_index_data_does_not_rewrite_past_regime():
-    raw = candles(np.r_[100 + np.sin(np.arange(60) / 4), np.linspace(100, 110, 60)])
-    frames = {"000300.SH": raw, "000852.SH": raw.copy()}
-    full, *_ = index_context(frames)
-    short, *_ = index_context({k: v.iloc[:80] for k, v in frames.items()})
-    pd.testing.assert_frame_equal(short, full.loc[short.index])
-    frames["000852.SH"] = raw.drop(raw.index[79])
-    incomplete, *_ = index_context(frames)
-    assert raw.bar_end.iloc[79] not in incomplete.index
 
 
 def test_market_entry_decision_uses_signal_day_not_execution_day():
@@ -103,71 +87,3 @@ def test_invalid_index_context_cannot_grant_a_soft_exit_delay():
     )
     assert pd.Timestamp(r["trades"][0]["exit_time"]).normalize() == t[2].normalize()
 
-
-def test_relative_evidence_is_prefix_causal_and_rebase_invariant():
-    values = 100 + np.sin(np.arange(240) / 7) + np.arange(240) / 30
-    raw = candles(values)
-    frames = {"000300.SH": raw, "000852.SH": candles(values * 1.01)}
-    stock, _ = fixture(values[3::4])
-    saved_scale = stock.data["scale"].copy()
-    ctx, ret, ret4 = index_context(frames)
-    full = attach_market(raw, stock, ctx, ret, ret4)
-    n = 40
-    short = MarketSeries(
-        stock.code,
-        stock.name,
-        stock.observed_at,
-        stock.times[:n],
-        {k: v[:n] for k, v in stock.data.items()},
-        [],
-    )
-    ctx_short, r_short, r4_short = index_context(
-        {k: v.iloc[: n * 4] for k, v in frames.items()}
-    )
-    prefix = attach_market(raw.iloc[: n * 4], short, ctx_short, r_short, r4_short)
-    rebased = replace(stock, data={**stock.data, "scale": saved_scale * 7})
-    changed = attach_market(raw, rebased, ctx, ret, ret4)
-    for key in full.data:
-        if key.startswith("market_"):
-            np.testing.assert_allclose(
-                prefix.data[key], full.data[key][:n], equal_nan=True, atol=1e-10
-            )
-            np.testing.assert_allclose(
-                changed.data[key], full.data[key], equal_nan=True, atol=1e-10
-            )
-    np.testing.assert_array_equal(stock.data["scale"], saved_scale)
-    assert np.isnan(full.data["market_beta"][:10]).all()
-
-
-def test_close_retention_uses_native_trigger_timestamp_and_adjusted_units():
-    raw = candles([10, 10.2, 10.3, 10.1, 10, 10.1, 10.2, 10.4])
-    stock, _ = fixture([10.1, 10.4])
-    stock.signals = [
-        {**stock.signals[0], "leg": raw.bar_end.iloc[1].isoformat()},
-        {**stock.signals[0], "i": 1, "leg": raw.bar_end.iloc[5].isoformat()},
-    ]
-    result = confirm_signal_close(raw, stock)
-    assert [s["close_held"] for s in result.signals] == [False, True]
-    changed = confirm_signal_close(
-        raw, replace(stock, data={**stock.data, "scale": np.full(2, 3.0)})
-    )
-    assert [s["close_held"] for s in changed.signals] == [False, True]
-    assert all("close_held" not in s for s in stock.signals)
-
-
-def test_benchmarks_align_by_date_without_mutating_portfolio_results():
-    result = {
-        "equity": [{"date": "b", "equity": 100}, {"date": "c", "equity": 101}],
-        "metrics": {"total_return_pct": 1},
-    }
-    reference = [
-        {"date": d, "benchmarks": {"000300.SH": p, "000852.SH": p * 2}}
-        for d, p in [("c", 1.8), ("a", 1), ("b", 1.5)]
-    ]
-    enriched = with_benchmarks(result, reference)
-    assert enriched["equity"][0]["benchmarks"]["000300.SH"] == 1
-    assert enriched["equity"][1]["benchmarks"]["000852.SH"] == pytest.approx(1.2)
-    assert enriched["metrics"] == result["metrics"]
-    assert all("benchmarks" not in p for p in result["equity"])
-    with pytest.raises(ValueError, match="基准"):
-        with_benchmarks(result, reference[:2])

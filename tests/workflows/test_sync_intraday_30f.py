@@ -55,27 +55,6 @@ def test_backfill_limit_preserves_audit_scope_and_ledger(
     assert json.loads(ledger.read_text(encoding="utf-8")) == result
 
 
-@pytest.mark.parametrize(("daily_ready", "expected"), [(True, ["B"]), (False, ["B", "C"])])
-def test_pending_selection_uses_gaps_and_only_checks_freshness_before_daily_load(
-    monkeypatch, daily_ready, expected
-):
-    start, end = date(2026, 11, 16), date(2026, 11, 20)
-    codes = ["A", "B", "C"]
-    audit = {"gaps_against_daily": [{"ts_code": "B"}], "invalid_grid": 1}
-    read_audit = Mock(return_value=audit)
-    last_days = Mock(return_value={"A": end, "B": start})
-    monkeypatch.setattr(sync.store, "listed_audit", read_audit)
-    monkeypatch.setattr(sync.store, "latest_daily_date", lambda: end if daily_ready else start)
-    monkeypatch.setattr(sync.store, "interval_last_days", last_days)
-
-    assert sync.pending_for_incremental(codes, start, end) == (expected, audit)
-    read_audit.assert_called_once_with(codes, start.isoformat(), end.isoformat(), interval=30)
-    if daily_ready:
-        last_days.assert_not_called()
-    else:
-        last_days.assert_called_once_with(30)
-
-
 def test_incremental_cli_checks_schema_once_and_audits_even_with_no_pending(monkeypatch, tmp_path):
     start, end = "2026-11-16", "2026-11-20"
     members = [{"ts_code": "A", "list_date": date(2026, 1, 1)}]

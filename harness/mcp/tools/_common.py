@@ -123,10 +123,3 @@ def stock_profile(ts_code: str) -> Dict[str, Any]:
         raise ToolError(f"stock_basic 中不存在: {ts_code}")
     return {k: _jsonable(v) for k, v in row.items()}
 
-
-def load_daily_bars(ts_code: str, days: int = 300) -> pd.DataFrame:
-    """Native daily bars (float8) for indicator tools."""
-    df = finance_data.daily_bars_frame(ts_code, days)
-    if df.empty:
-        raise ToolError(f"{ts_code} 无日K数据")
-    return df.sort_values("trade_date").reset_index(drop=True)

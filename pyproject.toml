@@ -71,7 +71,6 @@ include = ["api*", "core*", "harness*", "skills*", "tools*", "storage*", "workfl
 [tool.setuptools.package-data]
 "skills.beta_alpha" = ["chains/*.yaml"]
 "evals" = ["datasets/*.json"]
-"workflows.quant.studies" = ["source_migration.json"]
 
 [tool.pytest.ini_options]
 cache_dir = "output/.pytest_cache"

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from api.deps import get_current_user
-from api.finance import fin_router
+from api.agent_api import agent_router
 from core.security import TokenPayload
 
 
@@ -19,7 +19,7 @@ def client(monkeypatch):
 
     monkeypatch.setattr(loop, "run_agent_stream", fake_stream)
     app = FastAPI()
-    app.include_router(fin_router)
+    app.include_router(agent_router)
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(
         user_id=7, username="tester", role="user", exp=9999999999)
     return TestClient(app), seen, app

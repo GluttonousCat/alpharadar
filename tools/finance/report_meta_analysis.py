@@ -39,7 +39,7 @@ from core.config import get_config
 from core.offpeak import OffPeakEnded
 from core.logger import get_logger
 from storage.repositories import report_analysis
-from storage.pg_schema import ensure_report_analysis_columns
+from storage.schema.reports import ensure_report_analysis_columns
 from tools.finance.report_vocab import (
     FILE_NAME_MARKET_ALIASES, FILE_NAME_MARKETS, normalize_market,
 )
@@ -95,12 +95,12 @@ H股 (港股, 代码 XXXX.HK)
 
 # Single source of truth for the incremental column DDL of
 # target/industry/region etc. lives in
-# storage.pg_schema.DDL_REPORT_ANALYSIS_STATEMENTS (converged into the same
+# storage.schema.reports.DDL_REPORT_ANALYSIS_STATEMENTS (converged into the same
 # table as the LLM deep-extraction columns)
 
 
 def ensure_meta_columns() -> None:
-    """New-column DDL: single source of truth in storage.pg_schema
+    """New-column DDL: single source of truth in storage.schema.reports
     (idempotent, runs once per process)"""
     ensure_report_analysis_columns()
 

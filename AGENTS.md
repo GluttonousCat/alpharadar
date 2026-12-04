@@ -31,7 +31,7 @@ core/        基础设施 (引擎与各层共用的地基, 不含业务):
 skills/      领域技能 (每技能一目录, 专业知识放 prompt):
              quant(正式60F双形态、30F量价、市场情绪与532/442分批；个人工作台保留自定义条件树、模板和冻结回测；见 docs/agents/quant_release.md 与 quant_backtesting.md) /
              trend(release_screen 正式筛选展示；episodes 连续入选合轮；chart_history 五年日K；tracking 交易日跟踪；盘中观察、盘后候选、模拟成交分别标注；见 docs/frontend/stock_dashboard.md) /
-             fin_query(Text-to-SQL) / report(skill无SQL编排/normalization纯规范化/parse版面解析/structure结构化v1.0/ocr后台队列/analysis短事务及提交后续接) / scanned_report(OCR) /
+             fin_query(Text-to-SQL) / report(skill无SQL编排/normalization纯规范化/parse版面解析/structure结构化v1.0/ocr后台队列/analysis短事务及提交后续接) /
              beta_alpha(产业链Beta+个股Alpha: chains种子链/analysis；回归在tests/skills/beta_alpha) /
              content(内容资产管线: 画像/公众号文章/PPT/年报解读) /
              research(研究生产线: 证据→十章草稿→成稿, 任务分派见 docs/research/tasks/)
@@ -57,12 +57,12 @@ tools/       pdf(通用PDF工具: 文本/渲染/OCR/表格/版面检测与分块
              auth/users(账户服务与空表种子)；finance/data·report_text·report_analysis·industry_data·vector_collections(具体数据能力出口，不暴露PG连接给MCP/领域层)
 storage/     pg.py(连接池) / sqlite(爬虫) / schema/(领域DDL) / repositories/(仓储SQL)
              vector_chunks(共用向量集合生命周期/并发首次创建合并)；报告/年报字段与产业链DDL归schema
-             pg_schema.py保留旧导入兼容；新增DDL按域归档，独立连接部署
+             新增DDL按域归档，独立连接部署
 api/         路由+鉴权中间件(JWT) / agent_api(SSE) / chains_api / schema_api / market_api / reports / auth
              finance.py仅保留兼容路由聚合；events.py统一SSE编码
 web/src/     Login / Platform(侧边栏壳+角色门控) / AgentChat(智能对话,SSE) / ChainView(行业挖掘页)
              lib/http(JSON/SSE/下载共用鉴权与错误)·polling(串行刷新/取消/可见性)/hooks/useSession/components/FeatureBoundary；页面与走势图按需加载
-             chat/resultData(纯图形数据)/ResultLineChart(绘图)，旧platformApi出口兼容
+             chat/resultData(纯图形数据)/ResultLineChart(绘图)，platformApi.js 为各页面共用的接口出口
              market/(StockDashboard+TrendChart+SignalTracking+IntradayWatch+LimitBoard,股票行情#market含趋势筛选/信号跟踪/独立盘中观察/盘后涨停复盘；四轮自动更新/可拖拽60F与5年日K，按轮次隔离截止) /
              quant/(StrategyWorkspace规则工作台+QuantDashboard历史报告+EquityChart,策略与回测#quant) /
              Reports / UserAdmin / Monitor(后台任务/日志/Agent观测SSE, adminOnly); Markdownish 共享渲染器；
@@ -76,7 +76,7 @@ core 是全层共用的基础设施，harness.mcp 是对外的工具协议出口
 - **harness**：引擎——LLM 决策循环、意图路由、工具协议(mcp)；不直接摸 storage
 - **skills**：领域方法论，编排 tools + LLM prompt
 - **tools**：原子能力，无业务状态；新视觉/提取能力进 tools/pdf（PDF 文本/渲染/OCR/表格/版面解析；提示词与模型客户端留在调用方）
-- **storage**：唯一碰 PG/SQLite 的层；DDL 集中在 `storage/schema/`/各模块 ensure 函数，`pg_schema.py`仅兼容旧导入
+- **storage**：唯一碰 PG/SQLite 的层；DDL 集中在 `storage/schema/`/各模块 ensure 函数
 
 **写代码前先看**：`core/config.py`（配置优先级 env > yaml）、`api/deps.py`（require_admin 是
 DB 实时角色校验）、`storage/pg.py`（PgClient 是上下文管理器，事务自动提交/回滚）。
@@ -195,7 +195,6 @@ vision=qwen3.8-omni-flash。**思考开关由 `llm.enable_thinking` 全局控制
 | 运行观测 | [docs/frontend/monitor.md](docs/frontend/monitor.md) | 后台采集阶段/跨进程任务历史/日志筛选脱敏/Agent监控，仅管理员 |
 | 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/深黑暗棕主题/桌面入口 |
 | 模型体系 | [docs/agents/llm_models.md](docs/agents/llm_models.md) | 用途路由/两个模型的坑 |
-| 扫描件 Agent | [docs/agents/scanned_report_agent.md](docs/agents/scanned_report_agent.md) | PDF→PNG→视觉OCR 解耦设计 |
 | MCP 工具层 | [harness/mcp/README.md](harness/mcp/README.md) | 33 工具(30 只读)/ToolSpec 规范/中文description约定/stdio 服务(默认只读) |
 | Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；沙盒参数与五域定义在 config.yaml `agent:` 段，全量轨迹落 logs/trajectories/ |
 | dsh 客户端接入 | [docs/agents/dsh_client.md](docs/agents/dsh_client.md) | 外部 harness(dsh/Claude Desktop)连 MCP server；stdio 握手冒烟 workflows.diagnostics.smoke_mcp_stdio |

@@ -194,27 +194,6 @@ def acceptance_check(kind: str, key: str, extracted: Optional[Dict]) -> Dict:
 _REASON_TERM = re.compile(r"[\u4e00-\u9fff]{2,6}")
 
 
-def diagnostic_terms(key: str) -> List[str]:
-    """Diagnostic keywords from the contract must/accept text (e.g.
-    nonrecurring's '合计') — injected into the repair Agent's outline scan so
-    that "what must exist" enters its field of view directly (cross-page
-    orphan lines/fragmented tables are invisible at the title level; they are
-    caught via content words)."""
-    c = CONTRACTS[key]
-    seen: List[str] = []
-    for text in (c.get("must") or []) + [c.get("accept") or ""]:
-        for t in _REASON_TERM.findall(text):
-            if t not in seen and t not in ("达标", "合法", "存在", "缺失", "整项", "整节"):
-                seen.append(t)
-    return seen[:8]
-
-
-def reason_terms(reason: str) -> List[str]:
-    """Keywords from the acceptance-failure reason — attention redirection for
-    retry rounds (Ping An case: '缺合计行' → 合计)."""
-    return [t for t in _REASON_TERM.findall(reason or "")
-            if t not in ("达标", "合法", "存在", "缺失", "整项", "整节", "未过", "或")][:6]
-
 def repair_brief(kind: str, key: str) -> str:
     """Contract → Agent prompt fragment: tell the repair Agent what to look
     for and what counts as passing."""
@@ -253,10 +232,6 @@ def check_file(path: Path) -> Dict:
     d = json.loads(path.read_text(encoding="utf-8"))
     r = check_data(d)
     return {"file": str(path), **r}
-
-
-def check_all(root: Path = MD_ROOT) -> List[Dict]:
-    return [check_file(p) for p in sorted(root.glob("*/*_items.json"))]
 
 
 def _cli() -> None:

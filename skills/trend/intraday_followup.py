@@ -165,6 +165,3 @@ def apply_followup(report, tracked):
 def visible_followup(tracked, as_of):
     return [r for r in tracked if not r.get("retired_at") or r["retired_at"][:10] == str(as_of)[:10]]
 
-
-def new_observations(report):
-    return [row for row in report["data"] if row.get("new_today")]

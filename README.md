@@ -27,7 +27,7 @@ web/         React 前端及其 Node 测试
 
 分层调用：`api → harness(引擎)+skills(领域) → tools → storage`。新 Agent 请先读 [AGENTS.md](AGENTS.md)。
 
-量化命令在 [workflows/quant](workflows/quant)。`inputs` 准备数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口，威科夫系列归在 `studies/wyckoff`。例如，`python -m workflows.quant.backtests.mtf --help` 可查看多周期回测参数。
+量化命令在 [workflows/quant](workflows/quant)。`inputs` 准备数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口。例如，`python -m workflows.quant.backtests.mtf --help` 可查看多周期回测参数。
 
 原先通过 `jobs/<脚本>.py` 启动的命令，现从项目根目录用 `python -m <模块>` 执行，参数沿用原命令。
 

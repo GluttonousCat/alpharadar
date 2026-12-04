@@ -3,38 +3,13 @@
 from __future__ import annotations
 
 import pandas as pd
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 import chinese_calendar as calendar
 
 from core.logger import get_logger
 
 logger = get_logger(__name__)
-
-
-def skip_weekend(start_date_str: str, end_date_str: str) -> pd.DataFrame:
-    """
-    Generate a calendar range and distinguish between weekdays and weekends.
-    :param start_date_str: Start date in string format (e.g., '2024-01-01').
-    :param end_date_str: End date in string format.
-    :return: A df containing the date, weekday number (0-6), and type label.
-    """
-    start_dt = pd.to_datetime(start_date_str)
-    end_dt = pd.to_datetime(end_date_str)
-
-    date_range = pd.date_range(start=start_dt, end=end_dt)
-
-    logger.info(f"Checking {len(date_range)} calendar days")
-
-    df = pd.DataFrame({'date': date_range})
-
-    df['weekday_num'] = df['date'].dt.weekday
-    df['is_weekend'] = df['date'].dt.weekday >= 5
-
-    df['day_type'] = df['is_weekend'].apply(
-        lambda x: '休息日' if x else '工作日')
-
-    return df
 
 
 def get_trading_days(start_date_str: str, end_date_str: str) -> pd.DataFrame:
@@ -70,26 +45,6 @@ def get_trading_days(start_date_str: str, end_date_str: str) -> pd.DataFrame:
 def is_trading_day(date_obj: datetime.date) -> bool:
     """Check if a specific date is a valid trading day in the China market."""
     return date_obj.weekday() < 5 and not calendar.is_holiday(date_obj)
-
-
-def is_trading_time(timestamp_str: str) -> bool:
-    """Determine if a timestamp falls within active market trading hours."""
-    ts = pd.to_datetime(timestamp_str)
-    date_part = ts.date()
-    time_part = ts.time()
-
-    if not is_trading_day(date_part):
-        return False
-
-    morning_start = time(9, 30, 0)
-    morning_end = time(11, 30, 0)
-    afternoon_start = time(13, 0, 0)
-    afternoon_end = time(15, 0, 0)
-
-    is_morning = morning_start <= time_part <= morning_end
-    is_afternoon = afternoon_start <= time_part <= afternoon_end
-
-    return is_morning or is_afternoon
 
 
 def get_last_trading_day(

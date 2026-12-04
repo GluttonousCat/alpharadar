@@ -8,7 +8,6 @@ gap opens, price limits, volume caps and lot settlement still apply.
 from dataclasses import dataclass
 import math
 
-import numpy as np
 import pandas as pd
 
 
@@ -48,79 +47,6 @@ def completed_bar_protection(position, close, cost_floor, policy):
     ):
         return position["stop"]
     return max(position["stop"], min(cost_floor, close - eps))
-
-
-def prepare_stop_bars(stock, minute, allow_daily_fallback=False):
-    frame = minute.copy().sort_values("bar_end")
-    frame["bar_end"] = pd.to_datetime(frame.bar_end)
-    if frame.bar_end.duplicated().any() or not frame.adjustment.eq("none").all():
-        raise ValueError("止损行情必须为唯一时间戳的原生未复权60F")
-    numeric = frame[["open", "high", "low", "close", "volume"]].to_numpy(dtype=float)
-    if (
-        not np.isfinite(numeric).all()
-        or (numeric[:, :4] <= 0).any()
-        or (numeric[:, 4] < 0).any()
-    ):
-        raise ValueError("止损行情价格或成交量无效")
-    if (
-        (frame.high < frame[["open", "close", "low"]].max(axis=1))
-        | (frame.low > frame[["open", "close", "high"]].min(axis=1))
-    ).any():
-        raise ValueError("止损行情OHLC无效")
-    days = stock.times.normalize()
-    frame["day"] = frame.bar_end.dt.normalize()
-    frame = frame[frame.day.isin(days)].copy()
-    frame["valid_time"] = (frame.bar_end.dt.hour * 60 + frame.bar_end.dt.minute).isin(
-        [630, 690, 840, 900]
-    )
-    aggregate = (
-        frame.groupby("day")
-        .agg(
-            open=("open", "first"),
-            high=("high", "max"),
-            low=("low", "min"),
-            close=("close", "last"),
-            count=("open", "size"),
-            valid_time=("valid_time", "all"),
-        )
-        .reindex(days)
-    )
-    complete = aggregate["count"].eq(4) & aggregate.valid_time.eq(True)
-    if not complete.all() and not allow_daily_fallback:
-        day = days[np.flatnonzero(~complete.to_numpy())[0]].date()
-        raise ValueError(f"{stock.code} {day}缺少完整原生60F，不能推测止损成交")
-    raw = np.column_stack([stock.data[k] for k in ("open", "high", "low", "close")])
-    consistent = (
-        np.abs(aggregate[["open", "high", "low", "close"]].to_numpy() - raw) <= 0.011
-    ).all(axis=1)
-    if not consistent.all() and not allow_daily_fallback:
-        day = days[np.flatnonzero(~consistent)[0]].date()
-        raise ValueError(f"{stock.code} {day}日K与60F原始价格不一致")
-    result = {day.date(): [] for day in days}
-    for r in frame.itertuples():
-        result[r.bar_end.date()].append(
-            StopBar(
-                r.bar_end,
-                float(r.open),
-                float(r.low),
-                float(r.volume),
-                close=float(r.close),
-            )
-        )
-    valid = complete.to_numpy() & consistent
-    for i in np.flatnonzero(~valid):
-        day = days[i].date()
-        result[day] = [
-            StopBar(
-                stock.times[i],
-                float(stock.data["open"][i]),
-                float(stock.data["low"][i]),
-                float(stock.data["volume"][i]),
-                "1D_fallback",
-                float(stock.data["close"][i]),
-            )
-        ]
-    return {day: tuple(bars) for day, bars in result.items()}
 
 
 def stop_reference(bar, raw_stop, activated=False):

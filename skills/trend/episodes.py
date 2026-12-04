@@ -1,11 +1,11 @@
 """Group repeated daily selections into stable, first-observed opportunities."""
 from hashlib import sha256
-from datetime import datetime, timedelta
+from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
 from skills.trend.digest import select_stocks
-from skills.trend.episode_support import bars_by_close, market_timestamp, positive, support_exit
+from skills.trend.episode_support import bars_by_close, positive, support_exit
 from skills.trend.tracking import completed_end, performance
 from tools.market.trend_data import scan_daily_inputs, scan_inputs, tracking_calendar, tracking_history
 
@@ -100,26 +100,6 @@ def _exit_times(episodes, calendar, end):
                     if retired_at:
                         exits[row["episode_id"]] = retired_at
     return exits
-
-
-def retired_signals(rows, as_of, *, version, config):
-    """Reject only still-matching structures from an earlier published selection."""
-    origins = {r["ts_code"]: origin for r in rows if (origin := signal_origin(r))}
-    if not origins:
-        return set()
-    end = str(as_of).replace("T", " ")[:19]
-    prior = datetime.fromisoformat(end).date() - timedelta(days=1)
-    history = [s for s in tracking_history(f"{prior} 15:00:00")
-               if not s["metadata"].get("reconstructed") and
-               (market_timestamp(s.get("created_at")) or str(s["as_of"])) <= end]
-    sources = {s["run_id"] for s in history if s.get("version") == version and s["metadata"]["config"] == config}
-    matches = [r for r in group_episodes(history) if r["last_run_id"] in sources and r["ts_code"] in origins
-               and signal_origin(r) == origins[r["ts_code"]]]
-    if not matches:
-        return set()
-    calendar = tracking_calendar(min(r["first_seen"] for r in matches), end[:10])
-    exits = _exit_times(matches, calendar, end)
-    return {r["ts_code"] for r in matches if r["episode_id"] in exits}
 
 
 def episode_tracking(view="active", now=None, *, cohort=None):

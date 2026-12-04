@@ -8,9 +8,9 @@ from api.deps import require_admin
 from api.events import sse as _sse
 from core.security import TokenPayload
 
-fin_router = APIRouter(prefix="/api/v1", tags=["chains"])
+chains_router = APIRouter(prefix="/api/v1", tags=["chains"])
 
-@fin_router.get("/chains")
+@chains_router.get("/chains")
 async def list_chains():
     """Seed chain list (lightweight, no DB)"""
     from skills.beta_alpha.analysis import chain_analysis as ca
@@ -27,7 +27,7 @@ async def list_chains():
     return {"chains": await asyncio.to_thread(_build)}
 
 
-@fin_router.get("/chains/{chain_id}/analysis")
+@chains_router.get("/chains/{chain_id}/analysis")
 async def get_chain_analysis(chain_id: str, node: Optional[str] = None):
     """Chain quantitative analysis (three-source mapping + node metrics, no LLM; the node parameter scopes to a single node)"""
     from skills.beta_alpha.analysis import chain_analysis as ca
@@ -53,7 +53,7 @@ async def get_chain_analysis(chain_id: str, node: Optional[str] = None):
     return result
 
 
-@fin_router.post("/chains/forge/stream")
+@chains_router.post("/chains/forge/stream")
 async def forge_chain_stream_endpoint(request: Dict[str, Any]):
     """LLM seed-chain generation (SSE): draft -> structure validation -> hit rate -> revision; the data event carries the YAML draft + report"""
     import threading
@@ -108,7 +108,7 @@ async def forge_chain_stream_endpoint(request: Dict[str, Any]):
     )
 
 
-@fin_router.post("/chains/save")
+@chains_router.post("/chains/save")
 async def save_chain_endpoint(
     request: Dict[str, Any], current: TokenPayload = Depends(require_admin)
 ):

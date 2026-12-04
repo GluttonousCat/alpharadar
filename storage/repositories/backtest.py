@@ -150,15 +150,6 @@ def mark_suite_superseded(suite_id, reason):
         )
 
 
-def annotate_replay_config(suite_id, config):
-    """Complete replay parameter provenance without changing any metric/trade."""
-    with PgClient() as pg:
-        pg.execute(
-            "UPDATE stock.backtest_run SET payload=jsonb_set(payload,'{strategy_config}',%s::jsonb) WHERE suite_id=%s::uuid",
-            (Json(config), suite_id),
-        )
-
-
 def annotate_diagnostics(run_id, diagnostics):
     """Complete report context without changing returns, equity or trades."""
     with PgClient() as pg:

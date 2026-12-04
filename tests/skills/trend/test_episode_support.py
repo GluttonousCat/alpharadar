@@ -1,8 +1,6 @@
-from datetime import datetime
 
 import pandas as pd
 
-from skills.trend import episodes
 from skills.trend import intraday_followup as followup
 from skills.trend.episode_support import bars_by_close, support_exit
 from skills.trend.intraday_followup import apply_followup, visible_followup
@@ -38,38 +36,6 @@ def test_two_completed_adjacent_closes_confirm_once_and_only_after_publication()
     for bad in [{}, candle(SECOND, 9.9, None), candle(SECOND, 9.9, 2, volume=0)]:
         minute[CODE, SECOND] = bad
         assert support_exit(ep, DAYS, THIRD, daily, minute) is None
-
-
-def test_tracking_archives_broken_structure_preserves_performance_and_allows_fresh_origin(monkeypatch):
-    old = snapshot(DAYS[0])
-    old["data"][0]["stop_price"] = 20
-    new = snapshot(DAYS[2], origin=DAYS[2]+"T14:00:00")
-    new["data"][0]["stop_price"] = 18
-    daily = pd.DataFrame([candle(d+" 15:00:00", close, factor) for d, close, factor in
-                          zip(DAYS, [22, 9, 11], [1, 2, 2])])
-    minute = pd.DataFrame([candle(FIRST, 9.5, 2), candle(SECOND, 9.2, 2), candle(THIRD, 10.5, 2)])
-    monkeypatch.setattr(episodes, "tracking_history", lambda _: [old, new])
-    monkeypatch.setattr(episodes, "tracking_calendar", lambda start, end: DAYS)
-    monkeypatch.setattr(episodes, "scan_daily_inputs", lambda *args: daily)
-    monkeypatch.setattr(episodes, "scan_inputs", lambda *args: minute)
-    now = datetime(2026, 11, 19, 18)
-    active = episodes.episode_tracking(now=now)
-    archived = episodes.episode_tracking("archive", now=now)
-    assert active["counts"] == archived["counts"] == {"active": 1, "archive": 1}
-    assert active["data"][0]["first_seen"] == DAYS[2]
-    assert archived["data"][0]["retired_at"] == SECOND
-    assert archived["data"][0]["follow_up"]["latest_return_pct"] == 0
-    archive_day = episodes.episode_tracking("archive", now=now, cohort="latest")
-    assert archive_day["cohort"] == DAYS[0]
-    assert archive_day["counts"] == archived["counts"]
-    assert archive_day["data"] == archived["data"]
-
-    monkeypatch.setattr(episodes, "tracking_history", lambda end: [old] if end[:10] < DAYS[2] else [old, new])
-    kwargs = {"config": old["metadata"]["config"], "version": old["version"]}
-    assert episodes.retired_signals(old["data"], SECOND, **kwargs) == {CODE}
-    assert not episodes.retired_signals(new["data"], SECOND, **kwargs)
-    assert not episodes.retired_signals(old["data"], SECOND, **{**kwargs, "version": "next"})
-    assert not episodes.retired_signals(old["data"], FIRST, **kwargs)
 
 
 def test_retirement_filters_only_same_origin_and_morning_brief_retains_first_slot_exit():
