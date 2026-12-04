@@ -39,7 +39,7 @@ workflows/   常驻服务、数据流程与自检，按职责分包
              runtime/：lifecycle 组合依赖、operations 注入后台接口、scheduled_task 统一启停，另有独立哨兵
              market/：daily_scheduler 交易日17点增量与失败重试；intraday_scheduler 四轮收盘120秒后采集；
                      refresh/collect_intraday/scan_intraday/scan_trend 负责回补、逐股审计与原子发布；
-                     release_screen 以 v1.6 双形态（趋势回调结构风险至多 5%，底部反转至多 8%）、沪深非 ST 个股与行业等权广度、板别指数逐股评分（严格大于 77.5，无观察名额上限）。盘后从行业领先与深跌缺口守稳候选中，优先给收盘距离防守位不超过 4% 的订单预留次日资金和席位，两组内沿用原排序。单股计划金额最高为净值的 20%，单票风险预算为净值的 0.35%，按市况缩放。预算不足时加仓与新仓同比例分配，确认上涨的止盈比例为 20/30/50。沿用 60F 行业转强确认与双指数广度防守。盘中发布已收盘的 60F 观察，并附触发小时对应的两根原生 30F 量价复核；half_probes 独立发布原生 30F 上试、突破确认与风险限额内的首笔试仓评估；收盘邮件读取同一正式快照；
+                     release_screen 发布正式盘后筛选与次日预留订单（当前 v1.6；形态风险上限、评分线、仓位与风险预算、止盈比例等参数只在 [quant_release.md](docs/agents/quant_release.md) 维护，此处不重复）。盘中发布已收盘的 60F 观察，并附触发小时对应的两根原生 30F 量价复核；half_probes 独立发布原生 30F 上试、突破确认与风险限额内的首笔试仓评估；收盘邮件读取同一正式快照；
                      sync_intraday_30f 非ST池原生30F回补/盘后缺口增量(逐日审计才记ok)+audit_intraday_30f 覆盖与60F合成对账；
                      sync_intraday_15f_index 六个日K跟踪指数的原生15F(新浪滚动窗口约半年, 更早历史免费源皆无; 逐日对指数日K审计);
                      digest_scheduler 调度 11:55 午间和18:00盘后两类邮件，分别保留回执

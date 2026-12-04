@@ -75,7 +75,7 @@
 | 文本提取 | `tools/finance/report_extractor.py` | PDF/DOCX/TXT/MD → 纯文本 |
 | 同步脚本 | `scripts/sync_zxsq_to_pg.py` | SQLite → PG 研报库迁移 |
 | 每日抓取 | `scripts/daily_fetch_zxsq.py` | 定时任务入口 (爬话题 + 收集 + 下载 + 同步) |
-| 账号管理 | `storage/sqlite/account.py` | Cookie 账号 (accounts.db, 支持多账号/群组绑定) |
+| 账号管理 | `storage/sqlite/account.py` | Cookie 账号 (`output/accounts.db`，旧版放在项目根目录的文件首次使用时自动迁入；支持多账号/群组绑定) |
 
 ## 3. 配置
 

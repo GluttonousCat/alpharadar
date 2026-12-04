@@ -13,6 +13,25 @@ def project_root() -> Path:
     return source_root
 
 
+def accounts_db_path(root=None) -> Path:
+    """The crawler account store (it holds cookies) under output/, wherever the process started.
+
+    Earlier versions kept accounts.db at the project root; that copy moves here once. While
+    another process still holds it open the move waits for a later start and the old file
+    stays in use.
+    """
+    root = Path(root) if root is not None else project_root()
+    target = root / "output" / "accounts.db"
+    legacy = root / "accounts.db"
+    if not target.exists() and legacy.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.replace(legacy, target)
+        except OSError:
+            return legacy
+    return target
+
+
 class PathManager:
     """Keep historical per-group SQLite and download locations stable."""
 
