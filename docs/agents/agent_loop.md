@@ -73,7 +73,7 @@ AgentChat.jsx (session_id 每页生成一次, 全程携带)
 |------|------|
 | `harness/loop.py` | Agent 主循环：系统提示词（口径知识/数据纪律/多轮规则）、沙盒参数、事件流 |
 | `harness/session.py` | 会话（对话历史完整轮配对注入，6 轮/6000 字符双限截断 + 股票槽位继承） |
-| `harness/llm.py` | `stream_with_tools`：流式 function-calling，文本增量实时回调、工具调用增量拼接为完整 message；流式调用在结束时计量延迟与 token |
+| `core/llm.py` | `stream_with_tools`：流式 function-calling，文本增量实时回调、工具调用增量拼接为完整 message；流式调用在结束时计量延迟与 token |
 | `api/agent_api.py` | 新端点 `POST /api/v1/agent/stream`（旧 `/query/stream` 已移除） |
 | `web/src/chat/AgentChat.jsx` | 切换到 agentStream + session_id + 🤖 徽章 + 工具步骤元信息 |
 | `harness/mcp/server.py` | stdio MCP 服务默认只读模式（`ALPHA_MCP_READ_ONLY=1`） |

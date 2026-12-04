@@ -25,7 +25,7 @@ def test_ocr_is_resumable_and_preview_text_is_not_a_source(monkeypatch, tmp_path
     row = {"report_id": 7, "file_path": str(path), "content_chars": 25}
     monkeypatch.setattr(ocr.report_analysis, "load_report", lambda _: row)
     monkeypatch.setattr(ocr, "load_document", lambda _: SimpleNamespace(segments=[1] if outcome == "resumed" else []))
-    monkeypatch.setattr("harness.llm.get_vision_llm", lambda: object())
+    monkeypatch.setattr("core.llm.get_vision_llm", lambda: object())
     reader = Mock(return_value="" if outcome == "empty" else "正文" * 50)
     if outcome in ("error", "cutoff"):
         reader.side_effect = OffPeakEnded() if outcome == "cutoff" else RuntimeError("vision failed")

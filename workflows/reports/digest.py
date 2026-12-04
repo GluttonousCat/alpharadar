@@ -98,7 +98,7 @@ def _llm_summary(reports: List[Dict[str, Any]]) -> str:
           "4) 保留实际发言人、假设、指引的范围与条件。二手材料注明转述，同一机构的原文与转述只作为一个来源。若依据不足请略过;\n"
           "5) 直接输出综述正文, 不要任何前后缀或标题。"
     )
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     for attempt, timeout in enumerate((120.0, 180.0), 1):
         try:
             text = (get_agent_llm(timeout=timeout).invoke(prompt) or "").strip()

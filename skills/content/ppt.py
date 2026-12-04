@@ -49,7 +49,7 @@ def _pptgen_env() -> Dict[str, str]:
 def make_task_book(stock: str, years: int = 5) -> Dict[str, Any]:
     """Profile -> pptgen task book markdown (written to disk). The LLM only
     plans; the data comes from the profile."""
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     profile = build_company_profile(stock, years)
     digest = profile_digest(profile)
     task = get_agent_llm().invoke(

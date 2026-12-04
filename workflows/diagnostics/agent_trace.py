@@ -24,7 +24,7 @@ from unittest.mock import patch
 
 from core.config import get_config
 from core.paths import project_root
-import harness.llm as llm_mod
+import core.llm as llm_mod
 from harness.mcp.registry import MCPToolRegistry
 
 RECORD: dict = {"question": None, "llm_rounds": [], "tool_calls": [], "answer": None}

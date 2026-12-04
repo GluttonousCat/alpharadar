@@ -371,7 +371,7 @@ def generate_draft(stock: str, years: int = 5,
         raise ValueError(f"{rdir} 内无 {floor} 年后的证据, 拒绝生成空稿 (可调大 years)")
 
     if llm is None:
-        from harness.llm import get_agent_llm     # lazy import: offline tests don't init the OpenAI client
+        from core.llm import get_agent_llm     # lazy import: offline tests don't init the OpenAI client
         llm = get_agent_llm(timeout=300.0)        # long-form + thinking generation; the default 120s is tight
 
     flags: List[str] = []

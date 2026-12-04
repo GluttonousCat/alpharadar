@@ -139,7 +139,7 @@ def test_readers_pass_each_block_kind_its_prompt_and_read_nothing_into_an_empty_
         seen.append((prompt, vision, request))
         return next(answers)
 
-    monkeypatch.setattr("harness.llm.get_vision_llm", lambda: "vision")
+    monkeypatch.setattr("core.llm.get_vision_llm", lambda: "vision")
     monkeypatch.setattr("tools.pdf.ocr.ocr_page_png", ocr)
     readers = parse._readers()
     assert [readers[kind]("aGVsbG8=") for kind in ("page", "text", "table", "figure")] == [
@@ -159,7 +159,7 @@ def test_a_table_answered_without_cell_separators_is_asked_for_once_more(monkeyp
         requests.append(request)
         return next(answers)
 
-    monkeypatch.setattr("harness.llm.get_vision_llm", lambda: "vision")
+    monkeypatch.setattr("core.llm.get_vision_llm", lambda: "vision")
     monkeypatch.setattr("tools.pdf.ocr.ocr_page_png", ocr)
     table = parse._readers()["table"]
     assert table("aGVsbG8=") == "Global | 105.6 | 108.6\nNorth America | 29.3 | 30.1"

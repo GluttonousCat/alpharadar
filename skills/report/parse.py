@@ -83,7 +83,7 @@ def _missing(pages) -> int:
 
 def _readers() -> dict:
     """Vision readers by block kind; each takes a base64 PNG and returns its text, '' when there is none."""
-    from harness.llm import get_vision_llm
+    from core.llm import get_vision_llm
     from skills.report.prompts import (
         VISION_PARSE_BLOCK_PROMPT, VISION_PARSE_FIGURE_PROMPT, VISION_PARSE_TABLE_AGAIN,
         VISION_PARSE_TABLE_PROMPT, VISION_PARSE_TEXT_PROMPT,

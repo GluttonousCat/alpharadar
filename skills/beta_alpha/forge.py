@@ -191,7 +191,7 @@ def forge_chain(theme: str, llm=None,
     refinement round if weak).
     Returns {chain, report, rounds, errors}; chain may be None (generation failed).
     """
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     llm = llm or get_agent_llm()
 
     def _stage(msg):

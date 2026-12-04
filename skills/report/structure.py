@@ -50,7 +50,7 @@ def structure_report(report_id) -> bool:
     False when there is nothing to read: no report, or no parse and no detector to make one.
     A document already read from the current parse by this extractor is left as it is.
     """
-    from harness.llm import get_extract_llm
+    from core.llm import get_extract_llm
     from skills.report.parse import kept_pages, parse_report
 
     row = report_analysis.load_report(report_id)

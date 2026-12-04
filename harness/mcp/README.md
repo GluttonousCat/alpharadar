@@ -115,7 +115,7 @@ def valuation_percentile(stock: str, years: int = 3) -> dict: ...
 
 ```python
 from harness.mcp.bridge import openai_tools, run_tool_call, system_prompt_hint
-from harness.llm import get_agent_llm
+from core.llm import get_agent_llm
 
 tools = openai_tools()          # 只读 30 个; openai_tools(include_write=True) 全量 33
 # … LLMClient 发起 tool_choice="auto" 的对话 (需在 client 层补 tools 参数透传) …

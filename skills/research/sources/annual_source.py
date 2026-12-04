@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional
 
 from core.logger import get_logger
 from core.paths import PathManager
-from harness.llm import get_extract_llm
+from core.llm import get_extract_llm
 from skills.research.contracts import (
     EvidenceShard,
     Fact,

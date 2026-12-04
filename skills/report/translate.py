@@ -69,7 +69,7 @@ def _split_chunks(text: str, size: int = _CHUNK_CHARS) -> List[str]:
 def translate_body(text: str) -> str:
     """Translate the (already windowed by the caller) body chunk by chunk in
     sequence, join and return; escalating-timeout retry per chunk"""
-    from harness.llm import get_extract_llm
+    from core.llm import get_extract_llm
 
     out: List[str] = []
     for chunk in _split_chunks(text):

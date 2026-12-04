@@ -197,7 +197,7 @@ def _llm_nl2sql(text: str, context_stocks=None) -> Optional[str]:
     falls into an empty branch), distorting the time span — LLM generation is more robust
     for time/metric/compound conditions; the rule engine is only a fallback.
     """
-    from harness.llm import get_nl2sql_llm
+    from core.llm import get_nl2sql_llm
     from harness.mcp.tools._common import resolve_stocks
     from tools.finance.sql_guard import validate_sql
 
@@ -528,7 +528,7 @@ async def run_agent_stream(text: str, session_id: Optional[str],
         metrics.record("session_end", session_id=session_id, ok=True)
         return
 
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     from harness.mcp.bridge import openai_tools
     from harness.subagent import DOMAIN_DEFS, domain_manifest, route_domain
 

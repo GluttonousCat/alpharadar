@@ -20,8 +20,8 @@ Capabilities (see each module for full signatures):
 Boundary convention: no domain knowledge ever enters this layer —
 - financial research-report layout prompts → skills/report/prompts.py (VISION_OCR_PROMPT)
 - the vision model client is injected by the caller (vision_llm param,
-  e.g. harness.llm.get_vision_llm()); this layer must not import
-  harness.llm
+  e.g. core.llm.get_vision_llm()); this layer never builds a model
+  client itself
 - the readers of a layout parse (prompt and client per block kind) → skills/report/parse.py
 - broker-report noise cleaning / multi-format dispatch → tools/finance/report_extractor.py
 - annual-report section slicing → skills/content/annual_report.py

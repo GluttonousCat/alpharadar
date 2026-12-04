@@ -15,7 +15,7 @@ from typing import Dict, List, Optional
 
 from core.logger import get_logger
 from core.offpeak import OffPeakEnded
-from harness.llm import get_extract_llm
+from core.llm import get_extract_llm
 from tools.finance import chain_extract as chain_store
 
 logger = get_logger(__name__)

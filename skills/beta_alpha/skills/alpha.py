@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 from core.logger import get_logger
-from harness.llm import get_agent_llm
+from core.llm import get_agent_llm
 from skills.base import BaseSkill, SkillContext
 from tools.finance import data as finance_data
 from skills.beta_alpha.analysis.alpha_context import (

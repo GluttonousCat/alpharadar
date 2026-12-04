@@ -61,7 +61,7 @@ class ReportSkill(BaseSkill):
     def _llm():
         if not get_config().openai_api_key:
             return None
-        from harness.llm import get_agent_llm
+        from core.llm import get_agent_llm
 
         return get_agent_llm()
 
@@ -70,7 +70,7 @@ class ReportSkill(BaseSkill):
         """Use the extract-purpose model for structured extraction"""
         if not get_config().openai_api_key:
             return None
-        from harness.llm import get_extract_llm
+        from core.llm import get_extract_llm
 
         return get_extract_llm()
 

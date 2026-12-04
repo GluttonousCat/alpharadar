@@ -201,6 +201,9 @@ pytest与ruff缓存移到output目录；用户原有未跟踪资料目录保留�
 - `jobs/check_boundaries.py` + 自动测试阻止新增跨层导入；现存50个历史导入逐项登记（具体边及次数以JSON为准），不是已消除全部债务。前端按功能目录迁移及其余研报仓储迁移仍待实施。
 - 新增 `query_intraday` 只读工具，全部工具33个，其中30个只读；分钟请求绕过日线快车道。
 
+2026-12-04 精简第三阶段：模型路由工厂由 `harness/llm.py` 移到 `core/llm.py`。它只依赖 core 与 openai，属于各层共用的基础设施；
+16 个技能模块、报告后台任务与引擎调用大模型时不再依赖引擎层。`skills/content`、`skills/research` 经 MCP 注册表取数仍保留（统一数据接口，是其设计）。
+
 2026-12-04 精简第二阶段：生产代码不再导入研究脚本。正式筛选 `release_screen` 原先经 studies 间接加载 15 个研究模块，
 现在 0 个（整站导入从 346 个模块降到 305 个）。共享的领域定义迁入技能层：532/442 分批计划 `skills/quant/tranches.py`
 （`TRANCHE_PLANS`、`PLAN_532`）、退出窗口 `skills/quant/exit_windows.py`、出价曲线查找 `bid_curve`、日内订单 `daily_orders`
