@@ -103,8 +103,3 @@ def _extract_chain_inner(report_id: int, prompt: str, *, retry_errors: bool = Fa
     logger.info(f"链抽取完成 report_id={report_id}: {len(rows)} 个环节")
     return len(rows)
 
-
-def spawn_chain_extract(report_id: int) -> None:
-    """Submit extraction for the next off-peak worker pass."""
-    from core.offpeak_queue import enqueue
-    enqueue("report_chain", report_id=report_id)

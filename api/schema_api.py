@@ -4,9 +4,9 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 from tools.finance.schema_info import get_schema_info
 
-fin_router = APIRouter(prefix="/api/v1", tags=["schema"])
+schema_router = APIRouter(prefix="/api/v1", tags=["schema"])
 
-@fin_router.get("/schema")
+@schema_router.get("/schema")
 async def get_schema():
     """Return database schema info (data dictionary)"""
     try:

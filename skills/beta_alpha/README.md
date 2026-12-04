@@ -25,7 +25,7 @@ beta_alpha/
 |---|---|
 | `beta_alpha.skills.beta.BetaSkill` / `alpha.AlphaSkill` | `harness/mcp/tools/chain_alpha.py`；CLI `python -m skills.beta_alpha.skills.beta\|alpha` |
 | `beta_alpha.analysis.chain_analysis` CLI | 量化速览 `python -m skills.beta_alpha.analysis.chain_analysis ai_compute` |
-| `beta_alpha.analysis.chain_extract.spawn_chain_extract` | 研报深度提取后的闲时任务 |
+| `beta_alpha.analysis.chain_extract.extract_chain` | 研报深度提取后的闲时任务（`workflows/reports/offpeak_jobs.py` 调用） |
 | `beta_alpha.forge.forge_chain` / `save_chain_yaml` | `api/chains_api.py`（生成草稿的 SSE、保存；保存仅管理员） |
 
 ## 验证

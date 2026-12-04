@@ -14,7 +14,9 @@ from core.config import get_config
 from workflows.runtime.lifecycle import lifespan
 from api.middleware import AuthMiddleware
 from api import router
-from api.finance import fin_router
+from api.agent_api import agent_router
+from api.chains_api import chains_router
+from api.schema_api import schema_router
 from api.market_api import market_router
 from api.quant_api import quant_router
 from api.auth_api import auth_router
@@ -47,7 +49,9 @@ app.add_middleware(
 )
 
 app.include_router(router)
-app.include_router(fin_router)
+app.include_router(chains_router)
+app.include_router(agent_router)
+app.include_router(schema_router)
 app.include_router(market_router)
 app.include_router(quant_router)
 app.include_router(auth_router)

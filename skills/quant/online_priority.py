@@ -5,13 +5,12 @@ portfolio fills/risk limits remain in tranche_engine. Auxiliary outcomes are
 single-entry price observations, not the portfolio's staged trade returns.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import math
 
 import numpy as np
 import pandas as pd
 
-from skills.quant.prepare import swing_frame
 
 VERSION = "causal-market-relative-priority-v21"
 FEATURES = (
@@ -72,23 +71,6 @@ class OnlineConfig:
         ):
             if type(getattr(self, k)) is not int or getattr(self, k) < minimum:
                 raise ValueError(f"{k}须为合法整数")
-
-
-def augment_features(minute, stock):
-    """Add only completed native-60F volatility, preserving raw execution data."""
-    frame, issue = swing_frame(minute, stock)
-    if issue:
-        raise ValueError(issue)
-    price = frame.set_index("bar_end").close
-    downside = (-price.pct_change(fill_method=None).rolling(20).min()).clip(
-        lower=0
-    ) * 100
-    data = dict(stock.data)
-    data["risk_atr_pct"] = data["atr"] / data["adjusted_close"] * 100
-    data["risk_downside20"] = downside.reindex(stock.times).to_numpy(
-        dtype=float, copy=True
-    )
-    return replace(stock, data=data)
 
 
 def feature_vector(stock, signal):
@@ -228,78 +210,3 @@ def training_rows(stocks, calendar, frames, cfg=OnlineConfig()):
             )
     return records
 
-
-def fit_monthly(records, cfg=OnlineConfig()):
-    """Fit only labels fully known before each month; all scalers use that set."""
-    if not records:
-        return [], {}
-    x = np.asarray([r[3] for r in records], dtype=float)
-    y = np.asarray([r[4] for r in records], dtype=float)
-    at = pd.DatetimeIndex([r[2] for r in records])
-    known = pd.DatetimeIndex([r[5] for r in records])
-    finite = np.isfinite(x).all(axis=1)
-    models, predictions = [], {}
-    for month in sorted(set(at.to_period("M"))):
-        train = (
-            (at < month.start_time)
-            & (known < month.start_time)
-            & finite
-            & np.isfinite(y)
-        )
-        if train.sum() < cfg.min_samples:
-            models.append(
-                dict(month=str(month), trained=False, samples=int(train.sum()))
-            )
-            continue
-        mean, std = x[train].mean(axis=0), x[train].std(axis=0)
-        std[std < 1e-8] = 1
-        a = np.c_[np.ones(train.sum()), np.clip((x[train] - mean) / std, -5, 5)]
-        target = np.clip(y[train], -10, 10)
-        rows = np.flatnonzero((at.to_period("M") == month) & finite)
-        b = np.c_[np.ones(len(rows)), np.clip((x[rows] - mean) / std, -5, 5)]
-        reg = np.eye(a.shape[1]) * cfg.penalty
-        reg[0, 0] = 0
-        coef = np.linalg.solve(a.T @ a + reg, a.T @ target)
-        values = b @ coef
-        for n, row in enumerate(rows):
-            predictions[(records[row][0], records[row][1])] = float(values[n])
-        models.append(
-            dict(
-                month=str(month),
-                trained=True,
-                samples=int(train.sum()),
-                last_label=str(known[train].max()),
-                intercept=float(coef[0]),
-                feature_means=mean.tolist(),
-                feature_stds=std.tolist(),
-                coefficients=dict(zip(FEATURES, coef[1:].tolist())),
-            )
-        )
-    return models, predictions
-
-
-def apply_predictions(stocks, predictions, cfg=OnlineConfig()):
-    """Stay in cash until ready; forecasts use completed 60F evidence only."""
-    result = []
-    for stock in stocks:
-        d = dict(stock.data)
-        safe = (d["risk_atr_pct"] <= 99) & (d["risk_downside20"] <= 99)
-        signals = []
-        for original in stock.signals:
-            i = original["i"]
-            risk = (
-                (d["adjusted_close"][i] - original["stop"])
-                / d["adjusted_close"][i]
-                * 100
-            )
-            value = predictions.get((stock.code, i))
-            if (
-                safe[i]
-                and risk <= cfg.decision_max_risk_pct
-                and value is not None
-                and value >= cfg.forecast_floor_pct
-            ):
-                signals.append({**original, "score": float(value)})
-        d["scale_in_ready"] = d["scale_in_ready"] & safe
-        result.append(replace(stock, data=d, signals=signals))
-    return result

@@ -7,9 +7,9 @@ from api.deps import get_current_user
 from api.schemas import AgentChatRequest
 from core.security import TokenPayload
 
-fin_router = APIRouter(prefix="/api/v1", tags=["agent"])
+agent_router = APIRouter(prefix="/api/v1", tags=["agent"])
 
-@fin_router.post("/agent/stream")
+@agent_router.post("/agent/stream")
 async def agent_stream_endpoint(request: AgentChatRequest,
                                 current: TokenPayload = Depends(get_current_user)):
     """Agent chat SSE (free-form questions + multi-turn follow-ups)

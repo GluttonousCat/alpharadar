@@ -3,7 +3,6 @@ import numpy as np
 import pandas as pd
 
 from skills.trend.mtf import MtfConfig, evaluate, features, result
-from skills.trend.pullback import first_pullback
 from skills.trend.pullback import controlled_pullbacks
 from tests.skills.trend.test_reversal import bars
 
@@ -54,19 +53,6 @@ def test_risk_setups_are_prefix_and_scale_invariant():
         f[["open", "high", "low", "close"]] *= 1.23456789
     _, scaled = evaluate(m, d, CFG)
     pd.testing.assert_series_equal(full.eligible, scaled.eligible)
-
-
-def test_first_pullback_does_not_become_repeated_first_entries():
-    path = (
-        [10] * 60
-        + list(np.linspace(10.1, 13, 30))
-        + [12.9, 12.8, 12.7, 13.1, 13.2, 13.0, 12.9, 13.3]
-    )
-    f = features(bars(path))
-    r = first_pullback(f)
-    assert r.any()
-    assert not r.iloc[-3:].any()
-    pd.testing.assert_series_equal(first_pullback(f.iloc[:-3]), r.iloc[:-3])
 
 
 def test_later_controlled_pullback_remains_an_opportunity_with_its_own_round():

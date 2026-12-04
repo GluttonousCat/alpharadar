@@ -63,6 +63,3 @@ def controlled_pullbacks(frame):
         )
     return pd.DataFrame(records, index=f.index)
 
-
-def first_pullback(frame):
-    return controlled_pullbacks(frame)["first"]

@@ -201,6 +201,13 @@ pytest与ruff缓存移到output目录；用户原有未跟踪资料目录保留�
 - `jobs/check_boundaries.py` + 自动测试阻止新增跨层导入；现存50个历史导入逐项登记（具体边及次数以JSON为准），不是已消除全部债务。前端按功能目录迁移及其余研报仓储迁移仍待实施。
 - 新增 `query_intraday` 只读工具，全部工具33个，其中30个只读；分钟请求绕过日线快车道。
 
+2026-12-04 精简（refactor/streamline 第一阶段）：删除无调用方的模块与函数——`skills/scanned_report`（版面解析与 OCR 队列已取代）、
+`skills/quant/candidate_quality`、`skills/trend/regime`、`workflows/quant/inputs/adaptive_volume`、空包 `studies/wyckoff`、
+`storage/sqlite/columns.py`，以及只剩测试调用的量化研究函数（stop_orders/support_protection/online_priority/market_context 等）；
+兼容层 `storage/pg_schema.py` 与 `api/finance.py` 移除，`app.py` 直接挂载 agent/chains/schema 三个路由。
+旧研究作废：`provenance` 去掉 jobs/ 迁移哈希桥（`source_migration.json`），冻结声明只按全文比对；已冻结的研究需换新版本重跑。
+验收：离线回归与改动前逐文件对照，仅删除用例的计数变化；分层检查无违规。
+
 2026-11-30 分层棘轮收口：`docs/ops/dependency_baseline.json` 清空（最后一项 `tools/cninfo/repair.py -> harness.llm` 已消除），
 条目不再出现时检查同样失败；检查器（`workflows/diagnostics/check_boundaries.py`）另规定
 SQL 只在 storage 层执行——其它层不得调用 `execute`/`fetch_*`，tools/market 同步器、stock_kb、schema_info、zsxq 下载器与

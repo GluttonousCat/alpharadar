@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 
 from core.config import get_config
 from storage.pg import PgClient
-from storage.pg_schema import ensure_report_analysis_columns
+from storage.schema.reports import ensure_report_analysis_columns
 from storage.repositories import report_ingestion, reports
 from storage.schema.reports import ensure_report_schema
 from storage.sqlite.files import FilesDatabase

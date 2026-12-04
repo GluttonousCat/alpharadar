@@ -75,12 +75,6 @@ def _pending_codes(codes, end: date, gaps) -> list[str]:
     return pending
 
 
-def pending_for_incremental(codes, start: date, end: date) -> tuple[list[str], dict]:
-    """Return the pending symbols and the complete preflight audit."""
-    audit = store.listed_audit(codes, start.isoformat(), end.isoformat(), interval=INTERVAL)
-    return _pending_codes(codes, end, audit["gaps_against_daily"]), audit
-
-
 def _write_state(**values) -> None:
     write_json(_root() / "status.json", {
         "updated_at": datetime.now(SHANGHAI).isoformat(), **values,

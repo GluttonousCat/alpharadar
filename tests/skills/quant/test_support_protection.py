@@ -6,7 +6,6 @@ import pytest
 
 from skills.quant.support_protection import (
     SupportProtection,
-    attach_support,
     protected_stop,
 )
 from tests.skills.quant.test_tranches import fixture, config
@@ -18,48 +17,6 @@ def sample():
     minute = candles([12, 11, 9, 11, 12, 12, 11, 10, 11, 12, 13, 14, 14, 13, 12, 13])
     stock, _ = fixture([10] * 4)
     return minute, stock
-
-
-def test_higher_low_requires_two_completed_right_bars_and_daily_prefix_is_invariant():
-    minute, stock = sample()
-    full = attach_support(minute, stock)
-    assert np.isnan(full.data["confirmed_higher_low"][:2]).all()
-    assert full.data["confirmed_higher_low"][2] == 9.6
-    assert full.data["higher_low_origin"][2] == minute.bar_end.iloc[7].value
-    assert full.data["higher_low_known"][2] == minute.bar_end.iloc[9].value
-    for size in [1, 2, 3]:
-        prefix = replace(
-            stock,
-            times=stock.times[:size],
-            data={k: v[:size] for k, v in stock.data.items()},
-        )
-        partial = attach_support(minute.iloc[: 4 * size], prefix)
-        for key in ["confirmed_higher_low", "higher_low_origin", "higher_low_known"]:
-            np.testing.assert_equal(partial.data[key], full.data[key][:size])
-    assert "confirmed_higher_low" not in stock.data
-
-
-def test_missing_native_closing_bar_cannot_reuse_another_days_support():
-    minute, stock = sample()
-    result = attach_support(minute.drop(index=11), stock)
-    assert np.isnan(result.data["confirmed_higher_low"][2])
-
-
-def test_support_uses_the_frozen_factor_base_without_rewriting_execution_prices():
-    minute, stock = sample()
-    original = minute.copy(deep=True)
-    base = attach_support(minute, stock)
-    changed = replace(
-        stock, data={**stock.data, "scale": stock.data["scale"] * 0.987654321}
-    )
-    rebased = attach_support(minute, changed)
-    np.testing.assert_allclose(
-        rebased.data["confirmed_higher_low"],
-        base.data["confirmed_higher_low"] * 0.987654321,
-        equal_nan=True,
-    )
-    pd.testing.assert_frame_equal(minute, original)
-    np.testing.assert_equal(changed.data["open"], stock.data["open"])
 
 
 def test_support_must_form_after_entry_be_known_and_only_raise_a_stop():

@@ -9,7 +9,7 @@ from core.security import TokenPayload
 def client_as(monkeypatch, role):
     app = FastAPI()
     app.add_middleware(AuthMiddleware)
-    app.include_router(chains_api.fin_router)
+    app.include_router(chains_api.chains_router)
     monkeypatch.setattr(deps, "active_role", lambda uid: {"username": "Sample", "role": role})
     monkeypatch.setattr(deps, "decode_token", lambda _: TokenPayload(7, "Sample", "user", 0))
     saved = []

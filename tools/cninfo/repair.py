@@ -254,29 +254,6 @@ def repair_file(path: Path, llm, attempts: int = 3,
             "fails_after": after["fails"], "repairs": repairs}
 
 
-def repair_stock(stock: str, llm, attempts: int = 3,
-                 dry_run: bool = False) -> Dict:
-    from .parse import normalize_ts_code
-    ts_code = normalize_ts_code(stock.strip())
-    files = sorted(MD_ROOT.glob(f"{ts_code}/*_items.json"))
-    if not files:
-        return {"error": f"{stock} 无 _items.json (先跑 tools.cninfo.parse)"}
-    return repair_file(files[0], llm, attempts=attempts, dry_run=dry_run)
-
-
-def repair_all(llm, attempts: int = 3, limit: int = 0,
-               dry_run: bool = False) -> List[Dict]:
-    """Sweep all products: repair only files with contract violations."""
-    results = []
-    for p in sorted(MD_ROOT.glob("*/*_items.json")):
-        d = json.loads(p.read_text(encoding="utf-8"))
-        if check_data(d)["fails"]:
-            results.append(repair_file(p, llm, attempts=attempts, dry_run=dry_run))
-            if limit and len(results) >= limit:
-                break
-    return results
-
-
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")
