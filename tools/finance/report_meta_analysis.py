@@ -25,7 +25,7 @@ Table schema (fin.report_meta):
 Entry points:
     analyze_report_meta(report_id, llm)          single report
     analyze_pending(limit, llm, force, offset)   batch (auto-invoked by the scheduler after ingest)
-The model client is passed in by the caller (harness/llm.py get_analysis_llm()): the
+The model client is passed in by the caller (core/llm.py get_analysis_llm()): the
 factory routes the model, injects the thinking switch and meters the call.
 """
 from __future__ import annotations

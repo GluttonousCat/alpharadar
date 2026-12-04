@@ -98,7 +98,7 @@ def _arrange(monkeypatch, tmp_path, answers, *, doc=None, detector=True, stored=
     monkeypatch.setattr(structure.report_doc, "save_doc", lambda *args: saved.append(args) or 1)
     monkeypatch.setattr(structure.report_doc, "replace_facts", lambda report_id, rows: facts.extend(rows))
     monkeypatch.setattr("skills.report.parse.parse_report", lambda _: detector)
-    monkeypatch.setattr("harness.llm.get_extract_llm", lambda **kwargs: model)
+    monkeypatch.setattr("core.llm.get_extract_llm", lambda **kwargs: model)
     return model, saved, facts
 
 

@@ -23,7 +23,7 @@ def _extract_batch(limit, report_id=None):
 
 
 def _extract_report(report_id):
-    from harness.llm import get_analysis_llm
+    from core.llm import get_analysis_llm
     from skills.report.parse import parse_report
     from tools.finance.report_analysis import load_report
     from tools.finance.report_meta_analysis import analyze_report_meta
@@ -39,7 +39,7 @@ def _extract_report(report_id):
 
 
 def _annual_repair(path, attempts, dry_run):
-    from harness.llm import get_extract_llm
+    from core.llm import get_extract_llm
     from tools.cninfo.repair import repair_file
 
     task_progress(f"年报结构修复 {Path(path).parent.name}/{Path(path).name}")
@@ -52,7 +52,7 @@ def _annual_repair(path, attempts, dry_run):
 
 @observed("offpeak_documents", "闲时文档任务")
 def process_pending():
-    from harness.llm import get_analysis_llm
+    from core.llm import get_analysis_llm
     from skills.beta_alpha.analysis.chain_extract import extract_chain
     from skills.beta_alpha.prompts import CHAIN_EXTRACT_PROMPT
     from workflows.reports.digest import generate

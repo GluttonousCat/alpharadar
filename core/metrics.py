@@ -5,7 +5,7 @@ In-process metrics registry (data source for the Agent live monitor)
 - Pure in-memory dicts/counters + threading.Lock; counters reset when the API
   service restarts, so the dashboard scope = "since service start" (uptime is
   sent alongside). No persistence, no external dependencies.
-- Ingestion: harness/loop.py (sessions/funnel/rounds/tools), harness/llm.py
+- Ingestion: harness/loop.py (sessions/funnel/rounds/tools), core/llm.py
   (LLM calls/latency/tokens); record() swallows all exceptions — monitoring
   must never affect the main path.
 - Egress: api/monitor_api.py pushes snapshot() to the frontend over SSE every 2s.

@@ -56,7 +56,7 @@ def process_ocr(report_id):
 
 def _whole_page_ocr(report_id, path) -> bool:
     """Read a scanned PDF page by page, the route of a file the layout parse could not handle."""
-    from harness.llm import get_vision_llm
+    from core.llm import get_vision_llm
     from skills.report.prompts import VISION_OCR_PROMPT
     from tools.pdf import ocr_pdf
 

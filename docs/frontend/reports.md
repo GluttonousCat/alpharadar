@@ -106,7 +106,7 @@ POST /api/reports/{id}/analyze/stream   (SSE, 需 JWT)
 - 「后台运行并关闭」收起弹窗后，页面继续监听任务完成事件，后台线程完成入库；
 - 完成（或出错）后自动刷新列表状态徽章。
 
-模型思考开关与输出预算由 `harness/llm.py` 注入。模型调用期间释放 PG 连接；多批处理期间 SSE 定期发保活注释。
+模型思考开关与输出预算由 `core/llm.py` 注入。模型调用期间释放 PG 连接；多批处理期间 SSE 定期发保活注释。
 
 2026-11-17代码重构：HTTP读取通过`tools/finance/report_catalog`访问`storage/repositories/reports`，
 数据库及文件检查移出事件循环；列表字段、日期格式、OCR/原文可见性、翻译优先、分页与下载保持。
@@ -293,7 +293,7 @@ python -m tools.pdf.layout               # 下载权重到 pdf.layout_model_dir�
 深度提取 prompt（REPORT_EXTRACT_PROMPT）同样新增总则：**所有文本字段一律简体中文，
 英文原版必须翻译后输出（代码/数字/单位/专业术语缩写可保留原样）**。
 
-模型调用：deepseek-v4-flash，思考开关与 max_tokens 由 `harness/llm.py` 按 config 统一注入
+模型调用：deepseek-v4-flash，思考开关与 max_tokens 由 `core/llm.py` 按 config 统一注入
 （当前 `enable_thinking: true` 最强思考 + `max_tokens: 32768`，
 流式 reasoning 块自动跳过只出正文）。
 

@@ -346,7 +346,7 @@ def extract_document(
     if (not text or len(text.strip()) < 200) and ocr_if_image:
         from tools.pdf import is_image_pdf, ocr_pdf
         from skills.report.prompts import VISION_OCR_PROMPT
-        from harness.llm import get_vision_llm
+        from core.llm import get_vision_llm
 
         if path.lower().endswith(".pdf") and is_image_pdf(path):
             text = (

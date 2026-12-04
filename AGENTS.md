@@ -21,12 +21,12 @@
 ```
 harness/     prompts(数据口径)/execution(工具沙盒)/loop(决策入口)；引擎层 (Agent Harness — 模型之外的一圈机器, 借鉴 DSH/Cordis 范式):
              loop(三级漏斗决策循环)/subagent(五域子代理)/intent(分层意图)/
-             session(会话=历史+股票槽位)/trajectory(全量轨迹JSONL)/llm.py(模型路由工厂)/
+             session(会话=历史+股票槽位)/trajectory(全量轨迹JSONL)/
              mcp(工具协议层: 33工具ToolSpec+stdio server, 外部客户端 python -m harness.mcp.server)
              (ctx 事件总线/插件化: 已有设计, 按 YAGNI 未落地)
 core/        基础设施 (引擎与各层共用的地基, 不含业务):
              config(.env+yaml)/logger(按顶层包分桶)/security(JWT+bcrypt)/
-             net/helpers·paths/json_response(共用模型JSON解析)
+             net/helpers·paths/json_response(共用模型JSON解析)/llm(模型路由工厂, 各层调用大模型的唯一入口)
              config并发初始化完整发布/失败可重试；logger并发只建一组handler；security仅密码/JWT，临时密钥每进程固定
 skills/      领域技能 (每技能一目录, 专业知识放 prompt):
              quant(正式60F双形态、30F量价、市场情绪与532/442分批；个人工作台保留自定义条件树、模板和冻结回测；见 docs/agents/quant_release.md 与 quant_backtesting.md) /
@@ -122,7 +122,7 @@ sections=三~七节按 L1 小节全量（mdna 全量/治理·事项关键词/股
 vision=qwen3.8-omni-flash。**思考开关由 `llm.enable_thinking` 全局控制（当前 true=最强思考），预算由
 `llm.max_tokens` 给足（32768，思考与正文共用）；用途可用 `llm.models.<用途>.enable_thinking` / `.max_tokens`
 覆盖——vision 关思考，nl2sql 关思考并限 4096（只出一条 SELECT）。小预算只能与关思考同时配置，
-否则思考吃光预算、正文为空。两者由 `harness/llm.py` 统一注入，业务代码禁止传 `enable_thinking`/`max_tokens`**。
+否则思考吃光预算、正文为空。两者由 `core/llm.py` 统一注入，业务代码禁止传 `enable_thinking`/`max_tokens`**。
 代码用 `get_agent_llm()/get_extract_llm()/get_vision_llm()` 工厂，禁止硬编码模型名。详见
 [docs/agents/llm_models.md](docs/agents/llm_models.md)。
 
@@ -162,7 +162,7 @@ vision=qwen3.8-omni-flash。**思考开关由 `llm.enable_thinking` 全局控制
 2. **加 API**：想清楚挂在哪个 router；除登录/注册外自动被鉴权中间件覆盖；管理类加
    `require_admin`；重逻辑 `asyncio.to_thread`。中间件只拦 `/api*`（与 WebSocket 升级），
    挂在根路径的路由不在其内，要自带鉴权依赖
-3. **加 LLM 调用**：用 `harness/llm.py` 工厂（purpose 路由），思考/max_tokens 由 client
+3. **加 LLM 调用**：用 `core/llm.py` 工厂（purpose 路由），思考/max_tokens 由 client
    统一注入（业务层不传）；JSON 输出的 prompt 用 `{{}}` 转义；解析用宽容提取（剥 ```json 块）；
    面向用户的输出在 prompt 里显式要求中文
 4. **加前端页**：`web/src/` 下新组件 + `Platform.jsx` NAV 注册（注意 adminOnly/superOnly）；

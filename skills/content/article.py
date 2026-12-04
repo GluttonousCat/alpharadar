@@ -81,7 +81,7 @@ def write_stock_article(stock: str, years: int = 5,
     gracefully throughout: missing PDF / missing text layer / distillation
     failure never blocks article generation.
     """
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     profile = build_company_profile(stock, years)
     digest = profile_digest(profile)
     if not profile.get("ok_sections"):
@@ -118,7 +118,7 @@ def write_stock_article(stock: str, years: int = 5,
 def write_topic_article(topic: str, days: int = 90, limit: int = 8) -> Dict[str, Any]:
     """Report-topic summary: retrieve -> take views -> write. Compliance: views
     paraphrased with the institution credited; never copy original text"""
-    from harness.llm import get_agent_llm
+    from core.llm import get_agent_llm
     from harness.mcp import get_registry
     registry = get_registry()
 

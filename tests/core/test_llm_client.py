@@ -5,7 +5,7 @@ import pytest
 from openai import APIConnectionError
 
 from core import offpeak
-from harness import llm
+from core import llm
 
 REQUEST = httpx.Request("POST", "http://example.invalid/chat/completions")
 

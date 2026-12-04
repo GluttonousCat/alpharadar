@@ -3,7 +3,7 @@
 import json
 
 from core.json_response import parse_json_response
-from harness.llm import get_agent_llm
+from core.llm import get_agent_llm
 from skills.quant.workspace_models import StrategyDraft
 from skills.quant.prompts import STRATEGY_DRAFT_PROMPT
 from tools.market import quant_workspace as store

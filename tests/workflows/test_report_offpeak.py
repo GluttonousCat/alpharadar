@@ -138,7 +138,7 @@ def test_queue_survives_cutoff_and_repeated_submission(monkeypatch, tmp_path):
 
 def test_no_daytime_sdk_call_for_single_report_metadata(monkeypatch):
     from types import SimpleNamespace
-    from harness import llm
+    from core import llm
     from tools.finance import report_meta_analysis as metadata
 
     sdk, saved = Mock(), Mock()

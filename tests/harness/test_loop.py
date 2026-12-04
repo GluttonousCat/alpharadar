@@ -51,7 +51,7 @@ def test_alias_digest_non_empty():
 def test_nl2sql_config_registered():
     """The nl2sql purpose must be registered in config with thinking off (latency-critical: thinking variant measured 4~27s)."""
     from core.config import get_config
-    from harness.llm import get_nl2sql_llm
+    from core.llm import get_nl2sql_llm
 
     cfg = get_config()
     assert cfg.llm_model_for("nl2sql"), "config.yaml llm.models.nl2sql 未配置"
