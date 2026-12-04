@@ -201,6 +201,11 @@ pytest与ruff缓存移到output目录；用户原有未跟踪资料目录保留�
 - `jobs/check_boundaries.py` + 自动测试阻止新增跨层导入；现存50个历史导入逐项登记（具体边及次数以JSON为准），不是已消除全部债务。前端按功能目录迁移及其余研报仓储迁移仍待实施。
 - 新增 `query_intraday` 只读工具，全部工具33个，其中30个只读；分钟请求绕过日线快车道。
 
+2026-12-04 精简第四阶段：量化研究代码迁入顶层 `lab/`，与生产代码分开——`lab/studies`（原 `workflows/quant/studies`）、
+`lab/backtests`（原 `workflows/quant/backtests`）、`lab/inputs`（只供研究的 6 个数据准备模块）、`lab/quant`（26 个只被研究使用的规则模块，
+原在 `skills/quant`）。正式筛选用到的 5 个特征模块改名为 `workflows/quant/features`。`check_boundaries` 新增规则：生产各层（含 workflows）
+不得导入 `lab`；`lab` 同样只能在 storage 层执行 SQL。生产特征版本哈希不再包含研究脚本。研究命令改为 `python -m lab.<...>`。
+
 2026-12-04 精简第三阶段：模型路由工厂由 `harness/llm.py` 移到 `core/llm.py`。它只依赖 core 与 openai，属于各层共用的基础设施；
 16 个技能模块、报告后台任务与引擎调用大模型时不再依赖引擎层。`skills/content`、`skills/research` 经 MCP 注册表取数仍保留（统一数据接口，是其设计）。
 

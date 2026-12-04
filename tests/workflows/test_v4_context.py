@@ -5,8 +5,8 @@ import pandas as pd
 import pytest
 
 from tests.skills.quant.test_tranches import fixture
-from workflows.quant.inputs.v4_context import stock_limits
-from workflows.quant.inputs.v4_limits import fetch_session
+from workflows.quant.features.v4_context import stock_limits
+from workflows.quant.features.v4_limits import fetch_session
 
 
 def test_limits_join_by_code_session_keeps_original_and_detects_conflict():

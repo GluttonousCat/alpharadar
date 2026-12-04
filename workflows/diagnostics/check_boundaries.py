@@ -17,15 +17,17 @@ from core.paths import project_root
 ROOT = project_root()
 BASELINE = ROOT / "docs" / "ops" / "dependency_baseline.json"
 FORBIDDEN = {
-    "core": {"api", "harness", "skills", "tools", "storage", "workflows"},
-    "storage": {"api", "harness", "skills", "tools", "workflows"},
-    "tools": {"api", "harness", "skills", "workflows"},
-    "harness": {"api", "storage", "workflows"},
-    "skills": {"api", "storage", "workflows"},
-    "api": {"storage", "workflows"},
+    "core": {"api", "harness", "skills", "tools", "storage", "workflows", "lab"},
+    "storage": {"api", "harness", "skills", "tools", "workflows", "lab"},
+    "tools": {"api", "harness", "skills", "workflows", "lab"},
+    "harness": {"api", "storage", "workflows", "lab"},
+    "skills": {"api", "storage", "workflows", "lab"},
+    "api": {"storage", "workflows", "lab"},
+    # Research depends on production, never the reverse.
+    "workflows": {"lab"},
 }
 # Layers that reach data through storage only.
-LAYERS = (*FORBIDDEN, "workflows")
+LAYERS = (*FORBIDDEN, "lab")
 # Methods that run a SQL statement. execute_batch is deliberately absent: it is
 # also the name of the off-peak queue's worker call.
 SQL_CALLS = {

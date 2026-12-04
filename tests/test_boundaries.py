@@ -32,6 +32,18 @@ def test_sql_runs_in_the_storage_layer_only(tmp_path):
     })
 
 
+def test_production_never_imports_research(tmp_path):
+    for layer in ("skills", "workflows", "lab"):
+        (tmp_path / layer).mkdir()
+    (tmp_path / "skills" / "rule.py").write_text("from lab.quant import v4_impulse\n", encoding="utf-8")
+    (tmp_path / "workflows" / "job.py").write_text("import lab.studies.tranches\n", encoding="utf-8")
+    (tmp_path / "lab" / "study.py").write_text("from skills.quant import prepare\n", encoding="utf-8")
+    assert violations(tmp_path) == Counter({
+        "skills/rule.py -> lab.quant": 1,
+        "workflows/job.py -> lab.studies.tranches": 1,
+    })
+
+
 def test_a_baseline_entry_must_still_occur_at_its_recorded_count(tmp_path):
     root = tmp_path / "root"
     (root / "tools").mkdir(parents=True)

@@ -6,7 +6,7 @@ import pytest
 from workflows.quant import provenance
 
 
-NAME = "workflows/quant/studies/example.py"
+NAME = "lab/studies/example.py"
 SOURCE = b"# research source\n"
 SOURCE_SHA = hashlib.sha256(SOURCE).hexdigest()
 

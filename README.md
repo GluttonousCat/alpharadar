@@ -19,15 +19,16 @@ harness/     Agent 意图、循环、会话、模型路由与 MCP
 skills/      行情、量化、财务查询、研报与研究方法
 tools/       行情及文档数据源、查询和解析工具
 storage/     PostgreSQL、SQLite、仓储查询与 DDL
-workflows/   market 行情、reports 研报、runtime 服务、quant 量化、diagnostics 自检
+workflows/   market 行情、reports 研报、runtime 服务、quant 量化（正式特征管线与任务队列）、diagnostics 自检
+lab/         量化研究：studies 研究、backtests 固定回测、inputs 研究数据、quant 仅研究使用的规则（生产代码不得导入）
 tests/       Python 离线回归与真实库集成测试
 evals/       Agent 评测语料、基准和评测命令
 web/         React 前端及其 Node 测试
 ```
 
-分层调用：`api → harness(引擎)+skills(领域) → tools → storage`。新 Agent 请先读 [AGENTS.md](AGENTS.md)。
+分层调用：`api → harness(引擎)+skills(领域) → tools → storage`；`lab` 只单向依赖生产代码。新 Agent 请先读 [AGENTS.md](AGENTS.md)。
 
-量化命令在 [workflows/quant](workflows/quant)。`inputs` 准备数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口。例如，`python -m workflows.quant.backtests.mtf --help` 可查看多周期回测参数。
+量化研究命令在 [lab](lab)。`inputs` 准备研究数据，`backtests` 运行固定回测，`studies` 保存各项研究的独立入口；正式筛选的特征管线在 `workflows/quant/features`。例如，`python -m lab.backtests.mtf --help` 可查看多周期回测参数。
 
 原先通过 `jobs/<脚本>.py` 启动的命令，现从项目根目录用 `python -m <模块>` 执行，参数沿用原命令。
 

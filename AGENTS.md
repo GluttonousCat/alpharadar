@@ -35,7 +35,7 @@ skills/      领域技能 (每技能一目录, 专业知识放 prompt):
              beta_alpha(产业链Beta+个股Alpha: chains种子链/analysis；回归在tests/skills/beta_alpha) /
              content(内容资产管线: 画像/公众号文章/PPT/年报解读) /
              research(研究生产线: 证据→十章草稿→成稿, 任务分派见 docs/research/tasks/)
-workflows/   常驻服务、数据流程、离线研究与自检，按职责分包
+workflows/   常驻服务、数据流程与自检，按职责分包
              runtime/：lifecycle 组合依赖、operations 注入后台接口、scheduled_task 统一启停，另有独立哨兵
              market/：daily_scheduler 交易日17点增量与失败重试；intraday_scheduler 四轮收盘120秒后采集；
                      refresh/collect_intraday/scan_intraday/scan_trend 负责回补、逐股审计与原子发布；
@@ -45,12 +45,14 @@ workflows/   常驻服务、数据流程、离线研究与自检，按职责分�
                      digest_scheduler 调度 11:55 午间和18:00盘后两类邮件，分别保留回执
              reports/：scheduler 每日00:00及12:00触发 fetch（爬话题、收清单），全天下载器每轮只取一个：有文件时隔随机3-5分钟一篇，本地没有时读最新一页文件清单、仍没有就1小时后再看，逐篇通过 sync 和 deduplicate 入库及去重；
                      morning_scheduler 每日北京时间 07:30 发送近 24 小时研报观点、原文出处和入库目录
-             quant/：worker 管理持久队列；inputs 准备回测数据，backtests 运行固定对照，
-                     studies 保存研究与独立核账入口；正式筛选使用的 532 计划、退出窗口、出价曲线与日内订单规则在 skills/quant（studies 只引用，不反向被生产代码导入），冻结溯源在 workflows/quant/provenance.py。
-                     全池60F研究由 inputs/v4_universe 冻结三周期，studies/v4_opportunity_mix 合并反转与回调订单；v4_exit_windows 比较盘前预留与分批止盈，v4_exit_replay 按冻结规则重放全池、主板和五指数，v4_portfolio_audit 独立核账。
+             quant/：worker 管理持久队列；features 是正式筛选的特征管线（v4_universe 冻结三周期、v4_context 市场情绪、v4_features 逐股特征、v4_native_events、v4_limits）；
+                     provenance 冻结溯源。正式筛选使用的 532 计划、退出窗口、出价曲线与日内订单规则在 skills/quant。
                      正式规则与验证记录见 docs/agents/quant_release.md，个人工作台见 docs/agents/quant_backtesting.md
              diagnostics/：check_boundaries 检查分层，agent_trace 跟踪问答，smoke_mcp_* 验证 MCP
-tests/       Python 回归按 api、core、harness/mcp、workflows、skills、tools、storage 分组；
+lab/         量化研究，与生产代码分开：studies 研究与独立核账（v4_opportunity_mix 合并反转与回调订单；v4_exit_windows 比较盘前预留与分批止盈，
+             v4_exit_replay 按冻结规则重放全池、主板和五指数，v4_portfolio_audit 独立核账）、backtests 固定对照、inputs 研究数据、quant 仅研究使用的规则。
+             只允许 lab → 生产的单向依赖，生产各层导入 lab 由 check_boundaries 拦截；lab 不随 pyproject 打包，从项目根目录 python -m lab.<...> 运行。
+tests/       Python 回归按 api、core、harness/mcp、workflows、skills、tools、storage、lab 分组；
              test_boundaries.py 检查生产代码依赖，真实数据库用例标记 integration
 tools/       pdf(通用PDF工具: 文本/渲染/OCR/表格/版面检测与分块解析) / zsxq爬虫 / market行情同步 /
              cninfo巨潮定期报告(获取+解析, 自包含) / finance(SQL guard, KB, 研报文件提取器) / kline(交易日历) / notifications(email) / monitoring(日志与任务观测)
@@ -70,7 +72,7 @@ web/src/     Login / Platform(侧边栏壳+角色门控) / AgentChat(智能对�
 ```
 
 **分层契约**：`api → harness(引擎)+skills(领域) → tools → storage`，
-core 是全层共用的基础设施，harness.mcp 是对外的工具协议出口，只允许上层调下层：
+core 是全层共用的基础设施，harness.mcp 是对外的工具协议出口，lab（量化研究）只能单向依赖生产代码，只允许上层调下层：
 
 - **api**：HTTP 入口，鉴权（middleware 白名单外全 JWT）、参数校验；重逻辑不写在这
 - **harness**：引擎——LLM 决策循环、意图路由、工具协议(mcp)；不直接摸 storage

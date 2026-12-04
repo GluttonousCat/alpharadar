@@ -4,20 +4,20 @@ from types import SimpleNamespace
 import pandas as pd
 import numpy as np
 
-from skills.quant.online_priority import OnlineConfig
+from lab.quant.online_priority import OnlineConfig
 from skills.quant.prepare import MarketSeries
-from skills.quant.v4_conditional_signal import _bins, _forecast
-from skills.quant.v4_sector_focus import (
+from lab.quant.v4_conditional_signal import _bins, _forecast
+from lab.quant.v4_sector_focus import (
     confluence_priorities,
     confluence_rules,
     sector_focus_priorities,
     sector_focus_rules,
 )
-from skills.quant.v4_peer_follow import _discounted, _realizations
-from skills.quant.v4_peer_breadth import cluster_evidence
-from skills.quant.v4_online_signal import _fit_prior_months
+from lab.quant.v4_peer_follow import _discounted, _realizations
+from lab.quant.v4_peer_breadth import cluster_evidence
+from lab.quant.v4_online_signal import _fit_prior_months
 from skills.quant.v4_signal_search import SignalBook, SignalRule, signal_rules
-from workflows.quant.studies.v4_universe_search import _periods, choose_before
+from lab.studies.v4_universe_search import _periods, choose_before
 
 
 def event(index, hour, **changes):

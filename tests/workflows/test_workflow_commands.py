@@ -6,8 +6,8 @@ import pytest
 
 @pytest.mark.parametrize(("module", "options"), [
     ("workflows.market.refresh", [b"--skip-quotes", b"--end"]),
-    ("workflows.quant.backtests.reversal_exits", [b"--publish-only", b"--offline"]),
-    ("workflows.quant.inputs.cache_mainboard_minutes", [b"--workers"]),
+    ("lab.backtests.reversal_exits", [b"--publish-only", b"--offline"]),
+    ("lab.inputs.cache_mainboard_minutes", [b"--workers"]),
     ("workflows.diagnostics.smoke_mcp_stdio", [b"--args-json"]),
     ("workflows.diagnostics.smoke_mcp_tools", [b"--heavy"]),
     ("workflows.diagnostics.agent_trace", [b"question"]),
