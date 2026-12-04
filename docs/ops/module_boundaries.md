@@ -201,6 +201,10 @@ pytest与ruff缓存移到output目录；用户原有未跟踪资料目录保留�
 - `jobs/check_boundaries.py` + 自动测试阻止新增跨层导入；现存50个历史导入逐项登记（具体边及次数以JSON为准），不是已消除全部债务。前端按功能目录迁移及其余研报仓储迁移仍待实施。
 - 新增 `query_intraday` 只读工具，全部工具33个，其中30个只读；分钟请求绕过日线快车道。
 
+2026-12-04 精简第五阶段：`accounts.db`（知识星球 cookie）改由 `core.paths.accounts_db_path()` 定位到 `output/accounts.db`，不再随启动目录变化；
+项目根目录的旧文件首次使用时自动迁入，若仍被旧进程占用则本次沿用旧文件。`config.yaml` 不含密钥且已入库，从 `.gitignore` 移除。
+`AGENTS.md` 不再重复正式策略参数，以 `docs/agents/quant_release.md` 为准（补记确认上涨 20/30/50 分批止盈）。
+
 2026-12-04 精简第四阶段：量化研究代码迁入顶层 `lab/`，与生产代码分开——`lab/studies`（原 `workflows/quant/studies`）、
 `lab/backtests`（原 `workflows/quant/backtests`）、`lab/inputs`（只供研究的 6 个数据准备模块）、`lab/quant`（26 个只被研究使用的规则模块，
 原在 `skills/quant`）。正式筛选用到的 5 个特征模块改名为 `workflows/quant/features`。`check_boundaries` 新增规则：生产各层（含 workflows）

@@ -32,15 +32,13 @@ env/
 .DS_Store
 Thumbs.db
 
-# Secrets
+# Secrets (config.yaml holds no secrets and is tracked; credentials go in .env)
 .env
-config.yaml
 
 # Data / Output
 output/
 logs/
 *.db
-accounts.db
 
 # Notebooks
 *.ipynb
