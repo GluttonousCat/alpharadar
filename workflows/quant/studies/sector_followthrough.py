@@ -14,13 +14,13 @@ from skills.quant.v4_bid_curve import DeclaredBidTape, declare_limits
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.studies.hourly_drawdown import run as hourly_audit
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
 from workflows.quant.studies.v4_auction_reservation import entry_weights
-from workflows.quant.studies.v4_bid_curve import _curve
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.v4_bid_curve import bid_curve
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def keyed(code, sig):
@@ -28,7 +28,7 @@ def keyed(code, sig):
 
 
 def independent_entries(stocks, ctx, eligible, base):
-    orders = declare_limits(stocks, ctx.policies, _curve("original"))
+    orders = declare_limits(stocks, ctx.policies, bid_curve("original"))
     tape = DeclaredBidTape(AdaptiveTape(orders, ctx.clock), base.slippage)
     bank = {s.code: s for s in orders}
     entries, log = {}, Counter()
@@ -115,7 +115,7 @@ def run(panel, reference, output, stocks, ctx, eligible):
         if digest(path) != inputs[key]:
             raise ValueError(f"Changed input: {key}")
     rule = SwingExit(**read_json(official / "hourly_full.json", strict=True)["swing_exit"])
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     clock = ctx.clock.normalize()
     candidates = [dict(key=keyed(s.code, sig), code=s.code, family=sig["family"], trigger=sig["evidence"]["trigger"],

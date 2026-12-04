@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from core.local_state import read_json
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def comparison(report, market):

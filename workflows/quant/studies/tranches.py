@@ -11,39 +11,20 @@ import pandas as pd
 
 from core.config import get_config
 from core.logger import get_logger
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.backtests.mtf import window_series, WINDOWS
-from workflows.quant.studies.mainboard_60f import ENTRY_PROFILES, EXIT_PROFILES, write_json
+from skills.trend.swing import ENTRY_PROFILES
+from workflows.quant.studies.mainboard_60f import EXIT_PROFILES, write_json
 from skills.quant.engine import simulate as legacy_simulate
 from skills.quant.prepare import MarketSeries
 from skills.quant.report import write_result
-from skills.quant.tranches import TrancheConfig
+from skills.quant.tranches import TRANCHE_PLANS
 from skills.quant.tranche_engine import simulate
 from skills.quant.tranche_prepare import attach_confirmations
 from skills.trend.structure import StructureConfig, VERSION as NEW_VERSION
 from skills.trend.swing import VERSION as OLD_VERSION
 
 logger = get_logger(__name__)
-P442 = (0.4, 0.4, 0.2)
-P532 = (0.5, 0.3, 0.2)
-
-
-def plan(entry, exits):
-    return TrancheConfig(
-        entry_weights=entry,
-        exit_weights=exits,
-        add_at_r=(0.5, 1.0) if len(entry) == 3 else (),
-        take_profit_pct=(5.0, 8.0) if len(exits) == 3 else (),
-    )
-
-
-PLANS = {
-    "full_entry_full_exit": plan((1.0,), (1.0,)),
-    "entry_442_only": plan(P442, (1.0,)),
-    "exit_442_only": plan((1.0,), P442),
-    "entry_exit_442": plan(P442, P442),
-    "entry_exit_532": plan(P532, P532),
-}
 PRIMARY = "entry_exit_442"
 
 
@@ -57,7 +38,7 @@ def declaration(folder, source, root):
         version="tranche-study-v10",
         source_sha256=digest(source),
         code_sha256=source_hashes(root, files),
-        plans={k: asdict(v) for k, v in PLANS.items()},
+        plans={k: asdict(v) for k, v in TRANCHE_PLANS.items()},
         entries=["old", "new"],
         windows=WINDOWS,
         primary=PRIMARY,
@@ -136,7 +117,7 @@ def run(folder, payload, declared, root):
     results = {}
     summary = {}
     for entry in ["old", "new"]:
-        for name in ["legacy_single", *PLANS]:
+        for name in ["legacy_single", *TRANCHE_PLANS]:
             key = f"{entry}__{name}"
             results[key] = {}
             summary[key] = {}
@@ -156,7 +137,7 @@ def run(folder, payload, declared, root):
                         EXIT_PROFILES["scheduled_reversal"],
                     )
                     if name == "legacy_single"
-                    else simulate(stocks, clock, strategy, PLANS[name])
+                    else simulate(stocks, clock, strategy, TRANCHE_PLANS[name])
                 )
                 r.update(
                     run_id=str(uuid4()),
@@ -220,7 +201,7 @@ def run(folder, payload, declared, root):
     stress = {}
     for entry in ["old", "new"]:
         original = results[f"{entry}__{PRIMARY}"]["full"]
-        p = PLANS[PRIMARY]
+        p = TRANCHE_PLANS[PRIMARY]
         r = simulate(
             window_series(payload["series"][entry], *WINDOWS["full"]),
             days,
@@ -304,7 +285,7 @@ def main():
         files = {
             f"{e}__{n}": next((folder / f"{e}__{n}" / "full").glob("*.json"))
             for e in ["old", "new"]
-            for n in ["legacy_single", *PLANS]
+            for n in ["legacy_single", *TRANCHE_PLANS]
         }
         files.update(
             {

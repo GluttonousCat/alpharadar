@@ -19,13 +19,14 @@ from tools.market.backtest_data import publish_run
 from tools.market.universe import risk_name, strategy_member
 from workflows.market.release_screen import rated_signal
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, source_hashes
+from workflows.quant.provenance import digest, source_hashes
 from workflows.quant.studies.v4_benchmark_chart import comparison
-from workflows.quant.studies.v4_bid_curve import _curve, run_report
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import run_report
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_portfolio_audit import run as audit_reports
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def returns_panel(panel, spec, dates, *, leadership=False):
@@ -152,7 +153,7 @@ def calibrate(stocks, ctx, plan):
         series = [s for s in early if s.code.endswith("." + exchange)]
         account = SimpleNamespace(ctx=training, tape=AdaptiveTape(series, clock))
         for curve in trials:
-            report = run_report(account, series, _curve(curve), plan=plan)
+            report = run_report(account, series, bid_curve(curve), plan=plan)
             m = report["metrics"]
             trials[curve][exchange] = {k: m[k] for k in ("total_return_pct", "max_drawdown_pct", "closed_trades")}
     control = trials[CONTROL_BID]
@@ -175,7 +176,7 @@ def run(panel, ref, output, *, leadership=False):
     market = pd.read_pickle(panel / "context.pkl")["market"]
     stocks, ctx, eligibility, counts = select(panel, ref, stock_bank, ctx, spec, leadership=leadership)
     del stock_bank
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     bid = dict(selected="original", allocation=REVISION) if leadership else calibrate(stocks, ctx, plan)
     write_json(output / "calibration.json", bid)
     summaries, files = {}, []
@@ -183,7 +184,7 @@ def run(panel, ref, output, *, leadership=False):
         series = [s for s in stocks if s.code.endswith(suffix)]
         account = SimpleNamespace(ctx=ctx, tape=AdaptiveTape(series, ctx.clock))
         for period, start in (("full", None), ("july", "2026-07-01")):
-            report = run_report(account, series, _curve(bid["selected"]), plan=plan, start=start)
+            report = run_report(account, series, bid_curve(bid["selected"]), plan=plan, start=start)
             for campaign in report["trades"] + report["open_positions"]:
                 for fill in campaign["fills"]:
                     if fill["side"] == "buy" and campaign["ts_code"] not in eligibility[pd.Timestamp(fill["time"]).normalize()]:

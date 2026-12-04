@@ -9,17 +9,17 @@ from types import SimpleNamespace
 from core.local_state import file_lock, read_json, write_json
 from core.paths import project_root
 from skills.quant.adaptive_tranches import AdaptiveTape
-from skills.quant.v4_bid_curve import CURVES, DeclaredBidTape, declare_limits
+from skills.quant.v4_bid_curve import CURVES, DeclaredBidTape, bid_curve, declare_limits
 from skills.quant.v4_opportunity_mix import Mix
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_auction_reservation import replay
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import FILES, MixAccount
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 COMBINATIONS = {
@@ -36,7 +36,7 @@ SOURCES = (
 CUTOFF = "2026-06-30"
 
 
-def run_report(account, chosen, curve, cap_gap=False, plan=PLAN, start=None, *, review_swing=None,
+def run_report(account, chosen, curve, cap_gap=False, plan=PLAN_532, start=None, *, review_swing=None,
                holding_caps=None, share_budget=False):
     ctx, tape = account.ctx, account.tape
     orders = declare_limits(chosen, ctx.policies, curve, cap_gap=cap_gap)
@@ -58,10 +58,6 @@ def _match(report, frozen, through):
         frozen, through
     ):
         raise ValueError("Reserved equity or fills differ from the frozen reference")
-
-
-def _curve(label):
-    return next(c for c in CURVES if c.name == label)
 
 
 def _choices(trials):
@@ -95,7 +91,7 @@ def run(panel, controls, selection=None):
         curves=[asdict(c) for c in CURVES],
         combinations={k: asdict(v) for k, v in COMBINATIONS.items()},
         controls=baseline,
-        plan=asdict(PLAN),
+        plan=asdict(PLAN_532),
         selected_through=CUTOFF,
         stocks=len(series),
         selection="Per mix, choose prefix return minus 0.35 times drawdown among trials with 12 completed campaigns. Freeze at June close and start July with cash.",
@@ -120,7 +116,7 @@ def run(panel, controls, selection=None):
                 r = run_report(
                     account,
                     choices[name],
-                    _curve(c["curve"]),
+                    bid_curve(c["curve"]),
                     c["cap_gap"],
                     start="2026-07-01" if label == "june" else None,
                 )
@@ -163,7 +159,7 @@ def run(panel, controls, selection=None):
                             curve=curve.name,
                             cap_gap=cap_gap,
                             metrics=r["metrics"],
-                            prefix=_prefix(r, CUTOFF, PLAN.base.initial_cash),
+                            prefix=_prefix(r, CUTOFF, PLAN_532.base.initial_cash),
                         )
                         write_json(p, t)
                     candidates.append(t)
@@ -177,7 +173,7 @@ def run(panel, controls, selection=None):
                 r = run_report(
                     account,
                     chosen,
-                    _curve(c["curve"]),
+                    bid_curve(c["curve"]),
                     c["cap_gap"],
                     start="2026-07-01" if label == "june" else None,
                 )
@@ -187,7 +183,7 @@ def run(panel, controls, selection=None):
                     stressed = run_report(
                         account,
                         chosen,
-                        _curve(c["curve"]),
+                        bid_curve(c["curve"]),
                         c["cap_gap"],
                         _stress(),
                         start="2026-07-01" if label == "june" else None,

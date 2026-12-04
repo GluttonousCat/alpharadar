@@ -13,12 +13,12 @@ from workflows.quant.inputs.v4_native_events import bank_directory, prepare_nati
 from workflows.quant.studies.hourly_drawdown import run as audit_drawdown
 from workflows.quant.studies.hourly_participation import account
 from workflows.quant.studies.entry_budget_study import quarterly
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
 from workflows.quant.studies.support_priority import rank_orders
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit_ledger
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def run(panel, reference, workers, prepared, *, cache_prepared=False):
@@ -42,7 +42,7 @@ def run(panel, reference, workers, prepared, *, cache_prepared=False):
         pending = output / "prepared_10.pending"
         pd.to_pickle((stocks, context, eligible), pending)
         pending.replace(output / "prepared_10.pkl")
-    context, plan = exit_terms(context, "keep_tail", PLAN, max_entry_risk_pct=ceiling)
+    context, plan = exit_terms(context, "keep_tail", PLAN_532, max_entry_risk_pct=ceiling)
     context, _ = guarded_context(reference, reference / "sector_gap", context)
     base = read_json(prior, strict=True)
     rule = ProgressiveExit(**base["swing_exit"])
@@ -65,7 +65,7 @@ def allocation_comparison(panel, reference):
     folder = reference / "entry_distance_10_6"
     output = folder / "allocation"
     stocks, ctx, eligible = pd.read_pickle(folder / "prepared_10.pkl")
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN, max_entry_risk_pct=10.0)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=10.0)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     baseline = read_json(folder / "wide_full.json", strict=True)
     rule = ProgressiveExit(**baseline["swing_exit"])

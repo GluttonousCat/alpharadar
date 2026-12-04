@@ -15,7 +15,7 @@ from core.paths import project_root
 from skills.quant.v4_breadth_policy import breadth_conditions
 from skills.quant.v4_opportunity_mix import Mix
 from skills.quant.v4_reserved_sizing import MODES, close_sizing, leader_sessions
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_auction_reservation import replay
 from workflows.quant.studies.v4_breadth_policy import CUTOFF, _stress
 from workflows.quant.studies.v4_native_search import load_native_study
@@ -23,7 +23,7 @@ from workflows.quant.studies.v4_opportunity_mix import FILES, MixAccount
 from workflows.quant.studies.v4_reserved_mix import fresh
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 log = get_logger(__name__)
@@ -123,7 +123,7 @@ def run(panel, reference, locked):
         stocks = names[sel["mix"]]
         if july:
             return fresh(local, stocks, pd.Timestamp("2026-07-01"))
-        return replay(local, stocks, _stress() if stress else PLAN)
+        return replay(local, stocks, _stress() if stress else PLAN_532)
 
     if locked:
         saved = read_json(locked, strict=True)
@@ -173,7 +173,7 @@ def run(panel, reference, locked):
         code_sha256=sources,
         mixes={k: asdict(v) for k, v in MIXES.items()},
         modes=list(MODES),
-        execution=asdict(PLAN),
+        execution=asdict(PLAN_532),
         selection_cutoff=CUTOFF,
         selectable=sorted(CONDITIONAL),
         semantics="Rank identical candidates across sizing variants. Eligible close must be an existing balanced V4 range, original 0.70 risk, confirmed inputs, and no deterioration. Sector confirmation requires every preferred probe that close to independently qualify in the existing quiet-leaders lane. Market confirmation uses closed market-wide breadth. Raise only per-name planned risk multiplier and initial tranche split. Total exposure, max positions, stops, targeting, fees, trend/weak/unknown/panic sessions retain their original values. Unconditional 0.85/442 and 1.00/532 or 442 controls apply on all otherwise eligible closes.",
@@ -206,7 +206,7 @@ def run(panel, reference, locked):
                 dict(
                     **s,
                     metrics=r["metrics"],
-                    prefix=_prefix(r, CUTOFF, PLAN.base.initial_cash),
+                    prefix=_prefix(r, CUTOFF, PLAN_532.base.initial_cash),
                     raised_days=sum(
                         x["plan_multiplier"] > x["base_multiplier"] for x in diff
                     ),

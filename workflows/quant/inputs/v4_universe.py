@@ -23,7 +23,7 @@ from tools.market.backtest_data import (
 from tools.market.refresh_clock import expected_date
 from tools.market.trend_data import scan_universe
 from tools.market.universe import board_of, risk_name
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 logger = get_logger(__name__)
 START = "2026-01-01"

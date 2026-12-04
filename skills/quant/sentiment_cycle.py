@@ -91,3 +91,25 @@ def previous_session_sentiment(scored: pd.DataFrame, trading_days) -> pd.DataFra
     merged["sentiment_state"] = merged.sentiment_state.fillna("unknown")
     merged["risk_off"] = merged.risk_off.astype("boolean")
     return merged
+
+
+def align_sentiment(scored, calendar, timing):
+    reference = pd.Series(calendar, index=calendar)
+    if timing == "prior":
+        days = previous_session_sentiment(scored, calendar).set_index("trade_date")
+        expected = reference.shift()
+    elif timing == "after-close":
+        fields = ["sentiment_score", "sentiment_state", "risk_off"]
+        days = (
+            scored.set_index("trade_date")[fields]
+            .reindex(calendar)
+            .rename_axis("trade_date")
+        )
+        days["sentiment_date"] = calendar
+        expected = reference
+    else:
+        raise ValueError("Unknown sentiment timing")
+    mapped = pd.to_datetime(days.sentiment_date)
+    if not mapped.equals(expected.reindex(days.index)):
+        raise ValueError("L1 mapped to a stale or non-causal session")
+    return days

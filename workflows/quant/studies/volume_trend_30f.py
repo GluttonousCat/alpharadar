@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from dataclasses import asdict, replace
+from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
@@ -14,18 +14,18 @@ from core.logger import get_logger
 from skills.quant.prepare import MarketSeries, _normalized, prepare_swing
 from skills.quant.tranche_engine import simulate
 from skills.quant.tranche_prepare import attach_confirmations
-from skills.trend.volume_trend import setup_risk_caps
+from skills.quant.volume_trend import daily_orders
+from skills.trend.swing import ENTRY_PROFILES
 from tools.market.backtest_data import benchmarks, input_dates, quotes
 from tools.market.trend_data import scan_universe
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.inputs.cache_mainboard_minutes import is_mainboard
-from workflows.quant.studies.mainboard_60f import ENTRY_PROFILES, write_json
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.tranches import PLANS
+from workflows.quant.studies.mainboard_60f import write_json
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.tranches import PLAN_532
 
 logger = get_logger(__name__)
 START = "2026-01-01"
-PLAN = PLANS["entry_exit_532"]
 ARMS = ("legacy_v8", "hourly", "hourly_30f", "hourly_market", "hourly_30f_market")
 
 
@@ -77,72 +77,6 @@ def snapshot(folder, end, size):
     pd.to_pickle(payload, temp)
     temp.replace(target)
     return payload
-
-
-def daily_orders(frame, stock, *, max_entry_risk_pct=PLAN.base.max_entry_risk_pct):
-    evidence = frame.set_index("bar_end").copy()
-    day = evidence.index.normalize()
-    valid_slots = set(pd.to_timedelta(["10:30:00", "11:30:00", "14:00:00", "15:00:00"]))
-    offsets = pd.Series(evidence.index - day, index=day)
-    complete = offsets.groupby(level=0).agg(
-        lambda slots: len(slots) == 4 and set(slots) == valid_slots
-    )
-    groups = evidence.groupby(day)
-    evidence["eod_close"] = groups.close.transform("last")
-    # Only later bars can invalidate a stop first known at the signal close.
-    intraday_min = evidence.low.iloc[::-1].groupby(day[::-1]).cummin().iloc[::-1]
-    future_low = intraday_min.groupby(day).shift(-1)
-    closing_risk = 100 * (1 - evidence.support / evidence.eod_close)
-    caps = setup_risk_caps(evidence.setup, max_entry_risk_pct)
-    amount = (
-        pd.Series(stock.data["amount"], index=stock.times.normalize())
-        .rolling(20)
-        .mean()
-    )
-    profile = ENTRY_PROFILES["balanced"]
-    possible = (
-        evidence.setup.isin(["reversal", "pullback"])
-        & evidence.support.gt(0) & evidence.risk_pct.gt(0) & evidence.risk_pct.le(caps)
-        & day.map(complete)
-        & (day.map(amount) >= profile.min_daily_amount)
-        & (future_low.isna() | future_low.gt(evidence.support))
-        & evidence.eod_close.ge(groups.ma8.transform("last"))
-        & evidence.eod_close.ge(evidence.close - 0.5 * evidence.atr)
-        & closing_risk.gt(0)
-        & closing_risk.le(caps)
-    )
-    market_ok = evidence.market_state.isin(["strong", "neutral"])
-    masks = dict(
-        hourly=possible,
-        hourly_30f=possible & evidence.confirmed_30f,
-        hourly_market=possible & market_ok,
-        hourly_30f_market=possible & evidence.eligible,
-    )
-    result = {}
-    for arm, mask in masks.items():
-        selected = evidence.loc[mask].groupby(day[mask]).tail(1)
-        orders = []
-        for row in selected.itertuples():
-            i = stock.times.get_loc(row.Index.normalize() + pd.Timedelta(hours=15))
-            orders.append(
-                dict(
-                    i=int(i),
-                    family="base_rebound"
-                    if row.setup == "reversal"
-                    else "trend_pullback",
-                    preferred=True,
-                    leg=row.Index.isoformat(),
-                    stop=float(row.support),
-                    score=-float(row.risk_pct),
-                    evidence=dict(
-                        trigger=row.Index.isoformat(),
-                        market=row.market_state,
-                        confirmed_30f=bool(row.confirmed_30f),
-                    ),
-                )
-            )
-        result[arm] = replace(stock, signals=orders)
-    return result
 
 
 def assemble(payload):
@@ -213,7 +147,7 @@ def replay(folder, payload, end, version):
         summary[window] = {}
         for variant, group in stocks.items():
             batch = window_series(group, start, stop)
-            report = simulate(batch, clock, "swing_60f_v8", PLAN)
+            report = simulate(batch, clock, "swing_60f_v8", PLAN_532)
             family = Counter(s["family"] for stock in batch for s in stock.signals)
             report.update(
                 strategy_version=version,
@@ -291,7 +225,7 @@ def main():
             codes=[m["ts_code"] for m in payload["members"]],
             input_sha256=input_hash,
             code_sha256=hashes,
-            plan=asdict(PLAN),
+            plan=asdict(PLAN_532),
             arms=ARMS,
             index="000300.SH",
             split="2026-07-01",

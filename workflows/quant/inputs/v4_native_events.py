@@ -18,7 +18,7 @@ from skills.quant.v4_native_patterns import native_orders
 from skills.trend import family_risk_limit
 from skills.trend.volume_trend import _market_state
 from workflows.quant.inputs.v4_features import _version
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 
 
 logger = get_logger(__name__)

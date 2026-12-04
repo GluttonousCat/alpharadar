@@ -4,7 +4,7 @@ import pytest
 
 from core.local_state import write_json
 from workflows.quant.studies.entry_distance_replay import EXECUTION, VERSION, checked_extension
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def test_continuation_must_preserve_every_audited_session(tmp_path):

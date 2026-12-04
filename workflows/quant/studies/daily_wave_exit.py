@@ -11,11 +11,11 @@ from skills.quant.daily_wave_exit import DailyWaveExit
 from skills.quant.swing_exit import SwingExit
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context, prepare
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def with_daily_floor(stock):
@@ -42,7 +42,7 @@ def run(panel, reference, output, stocks, ctx, eligible):
         rules[label] = DailyWaveExit(**{**selected, "name": label, "resting": resting},
                                     follow_wave=tail, after_first_sale=tail)
     stocks = [with_daily_floor(s) for s in stocks]
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532)
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     days = ctx.clock

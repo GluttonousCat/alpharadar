@@ -79,14 +79,14 @@ def test_closing_allocation_interleaves_lanes_without_changing_watch_scores():
 def test_flat_probe_uses_preauction_inventory_even_when_an_exit_is_pending():
     from types import SimpleNamespace
     from workflows.quant.studies.v4_auction_reservation import planned
-    from workflows.quant.studies.volume_trend_30f import PLAN
+    from skills.quant.tranches import PLAN_532
 
     order = [("600001.SH", dict(leg="hour", family="trend_pullback", score=1,
                                  evidence={"flat_probe_only": True}))]
     policy = fixed_policy()
-    assert len(planned(order, {}, set(), PLAN, policy, 1e6, 1e6)) == 1
-    assert not planned(order, {"600002.SH": SimpleNamespace(add=False, sell_to=0)}, set(), PLAN, policy, 1e6, 1e6)
-    assert not planned(order, {}, set(), PLAN, replace(policy, risk_multiplier=0.), 1e6, 1e6)
+    assert len(planned(order, {}, set(), PLAN_532, policy, 1e6, 1e6)) == 1
+    assert not planned(order, {"600002.SH": SimpleNamespace(add=False, sell_to=0)}, set(), PLAN_532, policy, 1e6, 1e6)
+    assert not planned(order, {}, set(), PLAN_532, replace(policy, risk_multiplier=0.), 1e6, 1e6)
 
 
 def test_frozen_panel_can_include_stocks_outside_the_release_scope(monkeypatch, tmp_path):

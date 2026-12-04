@@ -14,7 +14,7 @@ from skills.quant.models import BacktestConfig
 from skills.quant.swing_exit import BAR_END_MINUTES
 from skills.trend import family_risk_limit
 from workflows.quant.inputs.v4_limits import load_limits
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def audit_ledger(report, prices, boards, resting_bars=None):

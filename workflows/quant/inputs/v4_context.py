@@ -13,7 +13,7 @@ from core.local_state import write_json
 from skills.quant.adaptive_policy import SessionPolicy, session_policies
 from skills.quant.sentiment_cycle import sentiment_cycle
 from workflows.quant.inputs.v4_limits import load_limits
-from workflows.quant.studies.sentiment_volume_30f import align_sentiment
+from skills.quant.sentiment_cycle import align_sentiment
 
 
 @dataclass(frozen=True)

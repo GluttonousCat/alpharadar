@@ -42,6 +42,25 @@ class SwingConfig:
             raise ValueError("冷却期必须为整数")
 
 
+# Entry strictness profiles compared on the mainboard 60F universe; "balanced" is the one in use.
+ENTRY_PROFILES = {
+    "responsive": SwingConfig(min_body_atr=0.15, divergence_improvement_atr=0.03),
+    "balanced": SwingConfig(
+        min_body_atr=0.25,
+        min_volume_ratio=1,
+        divergence_improvement_atr=0.06,
+        pullback_depth_atr=2.5,
+    ),
+    "selective": SwingConfig(
+        min_body_atr=0.4,
+        min_volume_ratio=1.2,
+        divergence_improvement_atr=0.1,
+        pullback_depth_atr=2,
+        max_risk_pct=3,
+    ),
+}
+
+
 def indicators(minute):
     f = features(minute, MtfConfig())
     f["dif"] = (

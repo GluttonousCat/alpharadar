@@ -9,7 +9,7 @@ from core.local_state import read_json
 from skills.quant.resonance_allocation import allocation
 from skills.trend.resonance import benchmark_for
 from workflows.market.release_screen import rated_signal
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_replay import select
 from workflows.quant.studies.v4_native_search import load_native_study
 

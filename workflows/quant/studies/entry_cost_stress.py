@@ -10,12 +10,12 @@ from skills.quant.progressive_exit import ProgressiveExit
 from workflows.quant.backtests.mtf import window_series
 from workflows.quant.studies.hourly_drawdown import run as audit_hourly
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_swing_exit import guarded_context
 from workflows.quant.studies.support_priority import rank_orders
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as audit_cash
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def run(panel, ref):
@@ -27,7 +27,7 @@ def run(panel, ref):
     baseline = read_json(original, strict=True)
     stocks, ctx, eligible = pd.read_pickle(ref / "entry_budget_study/prepared_8.pkl")
     stocks = rank_orders(stocks)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN, max_entry_risk_pct=8.)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=8.)
     ctx, _ = guarded_context(ref, ref / "sector_gap", ctx)
     rule = ProgressiveExit(**baseline["swing_exit"])
     market = pd.read_pickle(panel / "context.pkl")["market"]

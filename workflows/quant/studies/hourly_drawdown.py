@@ -8,7 +8,7 @@ import pandas as pd
 
 from core.local_state import read_json, write_json
 from skills.quant.swing_exit import BAR_END_MINUTES
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def mark_account(report, quotes, scale):

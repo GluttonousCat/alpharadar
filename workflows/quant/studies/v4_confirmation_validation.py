@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core.local_state import read_json, write_json
 from core.paths import project_root
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_breadth_policy import _inputs
 from workflows.quant.studies.v4_confirmation import (
     SEEDS,

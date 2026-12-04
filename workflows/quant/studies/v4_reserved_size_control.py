@@ -11,7 +11,7 @@ import pandas as pd
 from core.local_state import read_json, write_json
 from core.paths import project_root
 from skills.quant.tranches import Inventory
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_auction_reservation import replay
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_reserved_mix import fresh

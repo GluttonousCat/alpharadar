@@ -11,12 +11,12 @@ from workflows.quant.inputs.swing_bars import attach_bars
 from workflows.quant.inputs.v4_context import apply_execution_limits, load_v4_context
 from workflows.quant.studies.hourly_drawdown import run as hourly_audit
 from workflows.quant.studies.hourly_participation import account
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.resonance_replay import select
 from workflows.quant.studies.resonance_swing_exit import guarded_context
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import run as ledger_audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def verified_bank(folder, checksum):
@@ -85,7 +85,7 @@ def run(panel, ref):
     receipt = read_json(official / "results.json", strict=True)
     control = read_json(official / "v1_5_full.json", strict=True)
     stocks, ctx, eligible = prepare(panel, ref, receipt, output)
-    ctx, plan = exit_terms(ctx, "keep_tail", PLAN, max_entry_risk_pct=8.)
+    ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=8.)
     ctx, _ = guarded_context(ref, ref / "sector_gap", ctx)
     market = pd.read_pickle(panel / "context.pkl")["market"]
     results, paths = {}, []

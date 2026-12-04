@@ -12,14 +12,14 @@ from core.paths import project_root
 from skills.quant.adaptive_tranches import AdaptiveTape
 from skills.quant.v4_opportunity_mix import Mix, mix_grid
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_auction_reservation import replay
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import FILES, MixAccount, _choose
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _digest, _periods, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 logger = get_logger(__name__)
 SOURCES = (
@@ -99,7 +99,7 @@ def run(panel, reference, frozen=None):
         inputs=inputs,
         reference=digest(reference),
         code_sha256=src,
-        plan=asdict(PLAN),
+        plan=asdict(PLAN_532),
         algorithm="Reserve prior-close cash per order and vacant slots, without replacement or auction sale proceeds. Buy lots follow the V4 open-price sizing convention.",
         combinations=original["combinations"],
         selection=original["selection"],
@@ -120,7 +120,7 @@ def run(panel, reference, frozen=None):
                     mix=rule,
                     metrics=result["metrics"],
                     prefix={
-                        date: _prefix(result, date, PLAN.base.initial_cash)
+                        date: _prefix(result, date, PLAN_532.base.initial_cash)
                         for date in dates.values()
                     },
                 )

@@ -15,8 +15,8 @@ from core.paths import project_root
 from skills.quant import adaptive_tranches
 from skills.quant.v4_signal_search import SignalBook, SignalRule, signal_rules
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.volume_trend_30f import PLAN
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.tranches import PLAN_532
 
 logger = get_logger(__name__)
 SOURCES = (
@@ -73,7 +73,7 @@ def _digest(value):
 
 
 def _audit(report):
-    initial = PLAN.base.initial_cash
+    initial = PLAN_532.base.initial_cash
     metrics = report["metrics"]
     opened = sum(p["unrealized_pnl"] for p in report["open_positions"])
     if (
@@ -127,7 +127,7 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
         policy_sha256=policy_digest,
         prior_eligible=[str(d.date()) for d in sorted(context.prior_entries)],
         code_sha256=source_hashes(root, sources),
-        execution=asdict(PLAN),
+        execution=asdict(PLAN_532),
         calendar=[d.date().isoformat() for d in clock],
         stocks=len(series),
         selection="Warm up with V4 baseline for 4 calendar months. Every two months rank by realized prefix NAV return minus 0.35 times drawdown, requiring 12 completed campaigns. Ties use the rule id. Switch at that decision close, retain the same cash account.",
@@ -155,7 +155,7 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
             if not trial:
                 selection = book.select(rule)
                 selected = book.portfolio([selection])
-                report = _run(selected, clock, context.policies, PLAN, tape)
+                report = _run(selected, clock, context.policies, PLAN_532, tape)
                 trial = dict(
                     id=rule.key,
                     rule=asdict(rule),
@@ -163,7 +163,7 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
                     eligible_signals=len(selection[0]),
                     stocks_with_entries=len(selected),
                     prefix={
-                        end: _prefix(report, end, PLAN.base.initial_cash)
+                        end: _prefix(report, end, PLAN_532.base.initial_cash)
                         for end in periods.values()
                     },
                 )
@@ -214,12 +214,12 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
         fixed = book.portfolio([book.select(by_key[winner])])
         forward = book.portfolio(scheduled)
         stress = replace(
-            PLAN,
+            PLAN_532,
             base=replace(
-                PLAN.base,
-                commission_rate=2 * PLAN.base.commission_rate,
-                minimum_commission=2 * PLAN.base.minimum_commission,
-                slippage=2 * PLAN.base.slippage,
+                PLAN_532.base,
+                commission_rate=2 * PLAN_532.base.commission_rate,
+                minimum_commission=2 * PLAN_532.base.minimum_commission,
+                slippage=2 * PLAN_532.base.slippage,
             ),
         )
         results = {
@@ -227,12 +227,12 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
                 book.portfolio([book.select(SignalRule())]),
                 clock,
                 context.policies,
-                PLAN,
+                PLAN_532,
                 tape,
             ),
-            "best_full": _run(fixed, clock, context.policies, PLAN, tape),
+            "best_full": _run(fixed, clock, context.policies, PLAN_532, tape),
             "best_full_stress": _run(fixed, clock, context.policies, stress, tape),
-            "walk_forward": _run(forward, clock, context.policies, PLAN, tape),
+            "walk_forward": _run(forward, clock, context.policies, PLAN_532, tape),
         }
         original = finalists["original_pool"]["id"]
         if original != winner:
@@ -240,7 +240,7 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
                 book.portfolio([book.select(by_key[original])]),
                 clock,
                 context.policies,
-                PLAN,
+                PLAN_532,
                 tape,
             )
         split = pd.Timestamp("2026-07-01")
@@ -254,7 +254,7 @@ def run_search(series, context, folder, provenance, round_number=1, *, extension
                 clock[clock.normalize() >= july],
             )
             results["july_frozen"] = adaptive_tranches.simulate_adaptive(
-                held, later, context.policies, PLAN
+                held, later, context.policies, PLAN_532
             )
         if results["best_full"]["metrics"] != next(
             t["metrics"] for t in trials if t["id"] == winner

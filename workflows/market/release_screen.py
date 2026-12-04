@@ -26,9 +26,9 @@ from workflows.quant.inputs.v4_context import build_v4_context, load_v4_context
 from workflows.quant.inputs.v4_features import load_features, prepare_stock
 from workflows.quant.inputs.v4_native_events import include_native
 from workflows.quant.inputs.v4_universe import START, WARMUP, _context
-from workflows.quant.studies.v4_bid_curve import _curve
-from workflows.quant.studies.v4_exit_windows import exit_terms
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.v4_bid_curve import bid_curve
+from skills.quant.exit_windows import exit_terms
+from skills.quant.tranches import PLAN_532
 
 
 def rated_signal(signal, context, *, minimum=RESONANCE_MIN_SCORE, maximum_risk_pct=4.0):
@@ -192,7 +192,7 @@ def scan(target, progress=None, panel=None, *, frozen_members=None):
         or str(ctx.clock[-1].date()) != end
     ):
         raise ValueError("策略行情覆盖或截止日不一致")
-    policy_ctx, _ = exit_terms(ctx, "keep_tail", PLAN, max_entry_risk_pct=MAX_ENTRY_RISK_PCT)
+    policy_ctx, _ = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=MAX_ENTRY_RISK_PCT)
     day = pd.Timestamp(end)
     policy = policy_ctx.policies[day]
     context, breadth = market_context(members, ctx.clock[-1], closing_guard=True)
@@ -208,7 +208,7 @@ def snapshot_rows(cutoff, members, selected, orders, policy, breadth, issues, *,
     max_risk = settings["max_entry_risk_pct"]
     end = cutoff.date().isoformat()
     executable = declare_limits([replace(s, signals=[orders[s.code]]) for s in selected if s.code in orders],
-                                {cutoff.normalize(): policy}, _curve("original"))
+                                {cutoff.normalize(): policy}, bid_curve("original"))
     orders = {s.code: s.signals[0] for s in executable}
     signals = [(s, orders.get(s.code) or max(s.signals, key=lambda q: (q["score"], q["leg"]))) for s in selected]
     signals.sort(key=lambda pair: (pair[0].code not in orders, -pair[1]["score"], pair[0].code))

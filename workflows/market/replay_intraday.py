@@ -25,7 +25,7 @@ from workflows.market.collect_intraday import SLOTS
 from workflows.market.rebuild_history import MAX_ENTRY_RISK_PCT, VERSION, frozen_config
 from workflows.market.scan_intraday import build_report, publish_report, save_files
 from workflows.quant.inputs.v4_universe import START
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 
 
 def rounds(root):

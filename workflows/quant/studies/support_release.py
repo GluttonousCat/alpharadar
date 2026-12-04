@@ -12,7 +12,7 @@ from core.local_state import file_lock, read_json
 from tools.market.backtest_data import load_run
 from workflows.quant.studies.entry_distance_replay import checked_extension, publish_account
 from workflows.quant.studies.entry_distance_tail import extend_verified_cash
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.v4_benchmark_chart import comparison
 
 

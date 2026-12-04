@@ -8,7 +8,7 @@ from skills.quant.adaptive_policy import fixed_policy
 from skills.quant.adaptive_tranches import simulate_adaptive
 from tests.skills.quant.test_tranches import config, fixture
 from workflows.quant.inputs.v4_context import V4Context
-from workflows.quant.studies.v4_exit_windows import exit_terms
+from skills.quant.exit_windows import exit_terms
 from workflows.quant.studies.v4_portfolio_audit import audit_ledger
 
 

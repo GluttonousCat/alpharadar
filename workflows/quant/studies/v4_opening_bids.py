@@ -12,7 +12,7 @@ from skills.quant.v4_opening_bids import BID_MODES, OpeningBidTape
 from skills.quant.v4_sector_signal import sector_research
 from skills.quant.v4_signal_search import SignalBook, SignalRule
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import (
@@ -22,7 +22,7 @@ from workflows.quant.studies.v4_universe_search import (
     _prefix,
     load_study,
 )
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 FILES = (
@@ -65,13 +65,13 @@ def run(panel, selected=None):
         code_sha256=source_hashes(project_root(), FILES),
         rules=list(map(asdict, rules)),
         modes=list(BID_MODES),
-        plan=asdict(PLAN),
+        plan=asdict(PLAN_532),
         scope="Opening auction only; capped probes require a slipped open strictly below the prior close's declared raw limit. Cancel on ex-date. Adds retain the original V4 rules.",
         cutoff="2026-06-30",
         selection="Maximum prefix return less 0.35 times drawdown; at least 12 closed campaigns.",
     )
 
-    def replay(rule, mode, plan=PLAN, july=False):
+    def replay(rule, mode, plan=PLAN_532, july=False):
         chosen = book.portfolio([book.select(rule)])
         span = clock
         shared = tape
@@ -139,7 +139,7 @@ def run(panel, selected=None):
                         rule=asdict(rule),
                         mode=mode,
                         metrics=r["metrics"],
-                        prefix=_prefix(r, definition["cutoff"], PLAN.base.initial_cash),
+                        prefix=_prefix(r, definition["cutoff"], PLAN_532.base.initial_cash),
                     )
                     write_json(p, trial)
                 trials.append(trial)

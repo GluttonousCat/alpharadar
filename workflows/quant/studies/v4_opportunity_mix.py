@@ -24,7 +24,7 @@ from skills.quant.v4_sector_focus import sector_focus_priorities
 from skills.quant.v4_sector_signal import sector_research
 from skills.quant.v4_signal_search import SignalBook, SignalRule
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_rule_replay import prefix_fills
@@ -35,7 +35,7 @@ from workflows.quant.studies.v4_universe_search import (
     _periods,
     _prefix,
 )
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 logger = get_logger(__name__)
 FILES = (
@@ -92,7 +92,7 @@ class MixAccount:
             else mixed_signals(self.series, self.orders, spec)
         )
 
-    def run(self, selected, plan=PLAN, start=None, mode="per_signal"):
+    def run(self, selected, plan=PLAN_532, start=None, mode="per_signal"):
         span = self.ctx.clock
         tape = self.tape
         if start:
@@ -149,7 +149,7 @@ def run(panel, selection=None):
         code_sha256=source_hashes(project_root(), FILES),
         rules={k: asdict(v) for k, v in LANES.items()},
         combinations=[asdict(v) for v in grid],
-        plan=asdict(PLAN),
+        plan=asdict(PLAN_532),
         definition="Simultaneous stock signals compete in one ten-position account, with one order per code and decision day. A previous close can declare a market-specific opening bid for a lane.",
         selection="Every two months after April select by prefix return less 0.35 drawdown with 12 closed trades. The July comparison starts from cash. Components were researched retrospectively on the same year.",
     )
@@ -218,7 +218,7 @@ def run(panel, selection=None):
                     mix=asdict(spec),
                     metrics=r["metrics"],
                     prefix={
-                        d: _prefix(r, d, PLAN.base.initial_cash) for d in dates.values()
+                        d: _prefix(r, d, PLAN_532.base.initial_cash) for d in dates.values()
                     },
                 )
                 write_json(filename, trial)

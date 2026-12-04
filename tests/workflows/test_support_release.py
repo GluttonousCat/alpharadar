@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 
 from core.local_state import write_json
-from workflows.quant.studies.provenance import digest
+from workflows.quant.provenance import digest
 from workflows.quant.studies.support_release import audited_account, validate_target, verify_configuration
 
 

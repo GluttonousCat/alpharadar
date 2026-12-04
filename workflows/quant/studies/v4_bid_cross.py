@@ -8,19 +8,14 @@ from pathlib import Path
 from core.local_state import file_lock, read_json, write_json
 from core.paths import project_root
 from skills.quant.v4_opportunity_mix import Mix
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.v4_bid_curve import (
-    CUTOFF,
-    SOURCES,
-    _curve,
-    _match,
-    run_report,
-)
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import CUTOFF, SOURCES, _match, run_report
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import MixAccount
 from workflows.quant.studies.v4_universe_search import _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 MIXES = {
@@ -67,7 +62,7 @@ def run(panel, reserved, previous, selection=None):
         code_sha256=source_hashes(project_root(), files),
         combinations={k: asdict(v) for k, v in MIXES.items()},
         variants=list(VARIANTS),
-        curve=asdict(_curve("moderate_discount")),
+        curve=asdict(bid_curve("moderate_discount")),
         controls=refs,
         prior_curve_study=digest(previous),
         stocks=len(series),
@@ -94,7 +89,7 @@ def run(panel, reserved, previous, selection=None):
             chosen = account.signals(mix)
             for variant in VARIANTS:
                 key = lane + "_" + variant
-                curve = _curve(
+                curve = bid_curve(
                     "original" if variant == "original" else "moderate_discount"
                 )
                 args = (
@@ -135,7 +130,7 @@ def run(panel, reserved, previous, selection=None):
                     write_json(out / name, r)
                 row = {k: v["metrics"] for k, v in reports.items()}
                 row["june_prefix"] = _prefix(
-                    reports["full"], CUTOFF, PLAN.base.initial_cash
+                    reports["full"], CUTOFF, PLAN_532.base.initial_cash
                 )
                 metrics[key] = row
         eligible = [k for k, v in metrics.items() if v["june_prefix"]["closed"] >= 12]

@@ -25,8 +25,8 @@ from skills.quant.v4_signal_features import (
 from skills.trend import family_risk_limit
 from skills.trend.mtf import features as mtf_features
 from skills.trend.volume_trend import hourly_trend_signals
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.volume_trend_30f import daily_orders
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.volume_trend import daily_orders
 
 logger = get_logger(__name__)
 SOURCES = (
@@ -39,6 +39,8 @@ SOURCES = (
     "skills/trend/wyckoff.py",
     "skills/trend/volume_trend.py",
     "workflows/quant/studies/volume_trend_30f.py",
+    "skills/quant/tranches.py",
+    "skills/quant/volume_trend.py",
     "workflows/quant/studies/mainboard_60f.py",
     "workflows/quant/studies/tranches.py",
     "workflows/quant/inputs/v4_features.py",

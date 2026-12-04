@@ -46,7 +46,7 @@ workflows/   常驻服务、数据流程、离线研究与自检，按职责分�
              reports/：scheduler 每日00:00及12:00触发 fetch（爬话题、收清单），全天下载器每轮只取一个：有文件时隔随机3-5分钟一篇，本地没有时读最新一页文件清单、仍没有就1小时后再看，逐篇通过 sync 和 deduplicate 入库及去重；
                      morning_scheduler 每日北京时间 07:30 发送近 24 小时研报观点、原文出处和入库目录
              quant/：worker 管理持久队列；inputs 准备回测数据，backtests 运行固定对照，
-                     studies 保存正式策略冻结依赖和独立核账入口。
+                     studies 保存研究与独立核账入口；正式筛选使用的 532 计划、退出窗口、出价曲线与日内订单规则在 skills/quant（studies 只引用，不反向被生产代码导入），冻结溯源在 workflows/quant/provenance.py。
                      全池60F研究由 inputs/v4_universe 冻结三周期，studies/v4_opportunity_mix 合并反转与回调订单；v4_exit_windows 比较盘前预留与分批止盈，v4_exit_replay 按冻结规则重放全池、主板和五指数，v4_portfolio_audit 独立核账。
                      正式规则与验证记录见 docs/agents/quant_release.md，个人工作台见 docs/agents/quant_backtesting.md
              diagnostics/：check_boundaries 检查分层，agent_trace 跟踪问答，smoke_mcp_* 验证 MCP

@@ -20,11 +20,11 @@ from skills.quant.adaptive_tranches import (
 from skills.quant.metrics import summarize
 from skills.quant.v4_opening_bids import OpeningBidTape
 from skills.quant.v4_opportunity_mix import Mix
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import MixAccount
 from workflows.quant.studies.v4_universe_search import _audit
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 def entry_weights(signal, policy):
@@ -77,7 +77,7 @@ def planned(next_orders, held, used_signals, cfg, policy, cash, nav, *, share_bu
     return reservations
 
 
-def replay(account, chosen, cfg=PLAN, *, review_swing=None, holding_caps=None, share_budget=False):
+def replay(account, chosen, cfg=PLAN_532, *, review_swing=None, holding_caps=None, share_budget=False):
     clock, plans, tape = account.ctx.clock, account.ctx.policies, account.tape
     stocks = {s.code: s for s in chosen}
     at = {day: i for i, day in enumerate(clock)}

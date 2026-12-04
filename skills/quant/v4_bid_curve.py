@@ -32,6 +32,11 @@ CURVES = (
 )
 
 
+def bid_curve(name):
+    """The declared curve with this name."""
+    return next(c for c in CURVES if c.name == name)
+
+
 def declare_limits(stocks, policies, curve, *, cap_gap=False):
     declared = []
     for stock in stocks:

@@ -23,7 +23,7 @@ from skills.quant.v4_confirmation import (
 )
 from skills.quant.v4_signal_search import SignalRule
 from workflows.quant.backtests.mtf import window_series
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_breadth_policy import (
     CUTOFF,
     FILES as POLICY_FILES,
@@ -32,7 +32,7 @@ from workflows.quant.studies.v4_breadth_policy import (
 )
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _audit, _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 logger = get_logger(__name__)
@@ -105,7 +105,7 @@ def _events(panel, clock, source):
 
 
 def _plan(config, stress):
-    plan = _stress() if stress else PLAN
+    plan = _stress() if stress else PLAN_532
     return replace(plan, add_at_r=(0.25, 0.65)) if config.early_adds else plan
 
 
@@ -180,7 +180,7 @@ def run(panel, prior=None):
         research_sources=_source(),
         code_sha256=source_hashes(project_root(), FILES),
         grid=grid,
-        execution=asdict(PLAN),
+        execution=asdict(PLAN_532),
         policy="pause",
         cutoff=CUTOFF,
         semantics="Rank full universe at each seed close. Select up to 2 seeds per day per stock selector. Follow completed native 60F for 1/2/4 subsequent exchange sessions. A missing or partial bar session or a breach of original support cancels pending observation. An intact rising swing low must be confirmed by a later hourly bar. A positive demand bar closes above its MA8 and in its top 35%; compare volume to the prior ten observations at the same clock slot. Require the 15:00 close to hold the demand bar within 0.25 hourly ATR. On confirmation, place next-open order using old support or pivot minus 0.2 ATR, whichever is tighter in raised mode. Reject >4% entry risk, use <=0.35% per-name NAV risk. Earlier adds use 0.25/0.65 R versus 0.5/1 R under unchanged buy confirmations and rising fill requirements.",
@@ -201,7 +201,7 @@ def run(panel, prior=None):
                 trial = dict(
                     **sel,
                     metrics=report["metrics"],
-                    prefix=_prefix(report, CUTOFF, PLAN.base.initial_cash),
+                    prefix=_prefix(report, CUTOFF, PLAN_532.base.initial_cash),
                 )
                 write_json(path, trial)
             trials.append(trial)
@@ -232,7 +232,7 @@ def run(panel, prior=None):
             book.portfolio([book.select(SignalRule())]),
             clock,
             policies["v4"],
-            PLAN,
+            PLAN_532,
             tape=tape,
         )
         _audit(original)

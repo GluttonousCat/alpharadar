@@ -1,22 +1,24 @@
 """Compare staged exits at the same initial risk and pre-auction reservations."""
 
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import asdict
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 from core.local_state import file_lock, read_json, write_json
 from core.paths import project_root
+from skills.quant.exit_windows import EXIT_WINDOWS, exit_terms
 from skills.quant.v4_opportunity_mix import Mix
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
-from workflows.quant.studies.v4_bid_curve import SOURCES, _curve, run_report
+from workflows.quant.provenance import digest, freeze, source_hashes
+from skills.quant.v4_bid_curve import bid_curve
+from workflows.quant.studies.v4_bid_curve import SOURCES, run_report
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import MixAccount
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 MIXES = (
@@ -25,49 +27,6 @@ MIXES = (
     Mix(("gap", "peer", "steps"), "market_bid", "reversal_first"),
     Mix(("sector", "gap", "peer", "steps"), "trend_bids"),
 )
-# Targets, break-even threshold and minimum duration before a structural exit.
-WINDOWS = {
-    "original": None,
-    "ride": ((8, 14, 5), (5, 9, 4), 5),
-    "patient": ((9, 16, 6), (6, 10, 4), 6),
-    "early_lock": ((6, 10, 3), (4, 7, 2), 4),
-    "quick_harvest": ((5, 9, 3), (3, 5, 2), 3),
-    "range_harvest": ((8, 12, 4), (3, 6, 2.5), 4),
-    "protect_runner": ((8, 15, 3), (5, 10, 2.5), 5),
-    "keep_tail": ((8, 14, 4), (6, 9, 3), 4),
-}
-
-
-def exit_terms(ctx, name, plan, *, max_entry_risk_pct=None):
-    if max_entry_risk_pct is not None:
-        if not 0 < max_entry_risk_pct <= 10:
-            raise ValueError("Invalid entry-distance ceiling")
-        policies = {
-            day: replace(policy, max_entry_risk_pct=max_entry_risk_pct)
-            if policy.state == "full" and policy.max_entry_risk_pct == 4.0 else policy
-            for day, policy in ctx.policies.items()
-        }
-        ctx = replace(ctx, policies=policies)
-        plan = replace(plan, base=replace(plan.base, max_entry_risk_pct=max_entry_risk_pct))
-    if name == "original":
-        return ctx, plan
-    trend, sideways, minimum = WINDOWS[name]
-    policies = {}
-    for d, p in ctx.policies.items():
-        if p.state not in ("full", "balanced"):
-            policies[d] = p
-            continue
-        first, second, protect = trend if p.regime == "trend_up" else sideways
-        weights = (0.4, 0.4, 0.2) if name == "keep_tail" else p.exit_weights
-        policies[d] = replace(
-            p,
-            take_profit_pct=(first, second),
-            protect_at_pct=protect,
-            exit_weights=weights,
-        )
-    return replace(ctx, policies=policies), replace(
-        plan, base=replace(plan.base, min_trend_holding_bars=minimum)
-    )
 
 
 def run(panel, frozen=None):
@@ -75,21 +34,21 @@ def run(panel, frozen=None):
     manifest = read_json(panel / "manifest.json", strict=True)
     account = MixAccount(series, ctx, manifest["members"])
     signals = [account.signals(m) for m in MIXES]
-    files = (*SOURCES, "workflows/quant/studies/v4_exit_windows.py")
+    files = (*SOURCES, "workflows/quant/studies/v4_exit_windows.py", "skills/quant/exit_windows.py")
     src = source_hashes(project_root(), files)
     rules = [
         dict(mix=i, curve=c, window=w)
         for i in range(len(MIXES))
         for c in ("original", "moderate_discount")
-        for w in WINDOWS
+        for w in EXIT_WINDOWS
     ]
 
-    def evaluate(rule, plan=PLAN, start=None):
+    def evaluate(rule, plan=PLAN_532, start=None):
         context, configured = exit_terms(ctx, rule["window"], plan)
         return run_report(
             SimpleNamespace(ctx=context, tape=account.tape),
             signals[rule["mix"]],
-            _curve(rule["curve"]),
+            bid_curve(rule["curve"]),
             False,
             configured,
             start,
@@ -134,7 +93,7 @@ def run(panel, frozen=None):
         code_sha256=src,
         grid=rules,
         mixes=[asdict(m) for m in MIXES],
-        terms=WINDOWS,
+        terms=EXIT_WINDOWS,
         description="Only exit settings change within each fixed entry and bid control. Initial structural distance, name risk, gross caps and prior-close cash reservations remain in force.",
         cutoff="2026-06-30",
     )
@@ -152,7 +111,7 @@ def run(panel, frozen=None):
                 t = dict(
                     rule=rule,
                     metrics=r["metrics"],
-                    prefix=_prefix(r, decl["cutoff"], PLAN.base.initial_cash),
+                    prefix=_prefix(r, decl["cutoff"], PLAN_532.base.initial_cash),
                 )
                 write_json(path, t)
             trials.append(t)

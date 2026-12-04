@@ -15,14 +15,14 @@ from skills.quant.v4_bid_history import (
     prioritize,
 )
 from skills.quant.v4_opportunity_mix import Mix
-from workflows.quant.studies.provenance import digest, freeze, source_hashes
+from workflows.quant.provenance import digest, freeze, source_hashes
 from workflows.quant.studies.v4_breadth_policy import _stress
 from workflows.quant.studies.v4_native_search import load_native_study
 from workflows.quant.studies.v4_opportunity_mix import MixAccount
 from workflows.quant.studies.v4_reserved_mix import SOURCES, fresh, replay
 from workflows.quant.studies.v4_rule_replay import prefix_fills
 from workflows.quant.studies.v4_universe_search import _digest, _prefix
-from workflows.quant.studies.volume_trend_30f import PLAN
+from skills.quant.tranches import PLAN_532
 
 
 MIXES = (
@@ -49,7 +49,7 @@ def run(panel, frozen=None):
         ix = spec["mix"]
         if ix not in orders:
             seeds = account.signals(MIXES[ix])
-            orders[ix] = seeds, estimate_orders(seeds, ctx, PLAN.base.slippage)
+            orders[ix] = seeds, estimate_orders(seeds, ctx, PLAN_532.base.slippage)
         seeds, stats = orders[ix]
         return prioritize(seeds, stats, BidFilter(**spec["rule"]))
 
@@ -105,7 +105,7 @@ def run(panel, frozen=None):
                     t = dict(
                         spec=spec,
                         metrics=r["metrics"],
-                        prefix=_prefix(r, "2026-06-30", PLAN.base.initial_cash),
+                        prefix=_prefix(r, "2026-06-30", PLAN_532.base.initial_cash),
                     )
                     write_json(file, t)
                 trials.append(t)
