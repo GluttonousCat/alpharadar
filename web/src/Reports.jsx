@@ -333,7 +333,7 @@ export default function Reports() {
   }
 
   return (
-    <div className="page">
+    <div className="page reports-page">
       <div className="page-head">
         <div>
           <h2>研报中心</h2>
@@ -372,14 +372,16 @@ export default function Reports() {
 
       <div className="table-wrap">
         {loading && !items.length ? (
-          <div className="loading"><div className="spinner" />加载中…</div>
+          <div className="report-skeleton" role="status" aria-label="正在加载研报">
+            {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row"><span /><span /><span /><span /></div>)}
+          </div>
         ) : error ? (
           <div className="error">{error}</div>
         ) : items.length === 0 ? (
           <div className="empty">暂无研报。请先运行知识星球采集并同步入库（python -m workflows.reports.sync）。</div>
         ) : (
           <>
-            <table className={`grid${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
+            <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
               <thead>
                 <tr>
                   <th>标题</th><th>机构</th><th>标的</th><th>行业</th><th>地区</th>
@@ -390,7 +392,7 @@ export default function Reports() {
                 {items.map((r) => (
                   <tr key={r.report_id} tabIndex={0} title="Enter 打开详情" onClick={() => openDetail(r.report_id)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.report_id) }}>
-                    <td style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.title || ''}>
+                    <td className="report-title" title={r.title || ''}>
                       {r.title || '(无标题)'}
                     </td>
                     <td className="dim" style={{ whiteSpace: 'nowrap' }}>{r.org_name || '—'}</td>
