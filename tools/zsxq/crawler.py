@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from core.logger import get_logger
 from storage.sqlite.topics import TopicsDatabase
 from core.paths import PathManager
-from core.helpers import clean_cookie, decrement_time
+from core.helpers import clean_cookie, decrement_time, reaches
 from tools.zsxq.anti_detect import AntiDetectManager
 from tools.zsxq.pause import ZSXQSession, state as pause_state
 
@@ -34,7 +34,10 @@ class ZSXQCrawler:
         self.base_url = "https://api.zsxq.com"
         self.api_endpoint = f"/v2/groups/{group_id}/topics"
 
+        # Anti-detection: the session's own headers, so a request that passes none
+        # still looks like the browser every other request names
         self.anti_detect = AntiDetectManager(self.cookie)
+        self.session.headers.update(self.anti_detect.identity())
 
         self.request_count = 0
         self.page_count = 0
@@ -190,6 +193,7 @@ class ZSXQCrawler:
             if self.is_stopped():
                 break
 
+            self._smart_delay(is_historical=True)      # one comment page at a time, as a reader would
             data = self.fetch_comments(topic_id, begin_time)
             if not data:
                 break
@@ -206,8 +210,6 @@ class ZSXQCrawler:
             last_time = comments[-1].get('create_time')
             if last_time:
                 begin_time = self._increment_time(last_time)
-
-            time.sleep(1)
 
         if all_comments:
             self.db.import_comments(topic_id, all_comments)
@@ -230,6 +232,36 @@ class ZSXQCrawler:
             self.log(f"💾 新增{stats['new']}, 更新{stats['updated']}")
             return stats
         return {'new': 0, 'updated': 0, 'errors': 1}
+
+    def collect_topics(self, count: int = 20, walk: Optional[Dict] = None) -> Dict:
+        """Read one page of the group's topics: the newest, or those older than where the
+        last page stopped. The walk is ``done`` on the page whose oldest topic is not newer
+        than ``walk["frontier"]`` — the newest stored topic when the walk begins, so the
+        topics are read back to the ones stored before and no further; until then ``walk``
+        says where the next page continues."""
+        walk = dict(walk) if walk else {"frontier": self.db.get_time_range().get("newest"),
+                                        "end_time": None, "fails": 0}
+        result = {"new": 0, "updated": 0, "errors": 0, "walk": walk, "done": False}
+        data = self.fetch_topics(scope="all", count=count, end_time=walk.get("end_time"),
+                                 is_historical=True)
+        if not data:
+            result["errors"] = 1
+            walk["fails"] += 1
+            if walk["fails"] >= 3:      # where the list stopped may no longer be readable: start at the newest page
+                walk["end_time"], walk["fails"] = None, 0
+            return result
+
+        topics = data.get('resp_data', {}).get('topics', [])
+        result.update(self.store_topics(data))
+        oldest = topics[-1].get('create_time') if topics else None
+        if not oldest or reaches(oldest, walk.get("frontier")):
+            result["done"] = True       # the end of the list, or back at the topics stored before
+        elif walk.get("end_time") and not reaches(oldest, walk["end_time"]):
+            logger.warning(f"话题清单无法继续翻页, 已翻到 {oldest}")
+            result["done"] = True
+        else:
+            walk["end_time"], walk["fails"] = decrement_time(oldest), 0
+        return result
 
     def crawl_historical(self, pages: int = 10, per_page: int = 20) -> Dict[str, int]:
         self.log(f"\n📚 爬取历史: {pages}页 x {per_page}条")

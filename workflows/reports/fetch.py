@@ -6,17 +6,20 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import datetime
-
-from core.logger import get_logger
-from core.observability import observed, task_progress
-
-logger = get_logger(__name__)
+from datetime import datetime, timezone
+from pathlib import Path
 
 from core.config import get_config
+from core.local_state import file_lock, read_json, write_json
+from core.logger import get_logger
+from core.observability import observed, task_progress
+from core.offpeak import local_time
+from core.offpeak_queue import queue_root
 from core.paths import PathManager
 from tools.zsxq import pause as zsxq_pause
 from tools.zsxq.downloader import FileDownloader
+
+logger = get_logger(__name__)
 
 
 def _process_one_report(group_id: str) -> str:
@@ -34,9 +37,63 @@ def _process_one_report(group_id: str) -> str:
     return "ok" if new_ids else "noop"
 
 
-def download_next(group_id: str) -> dict:
-    """Download one file for the all-day downloader: a due retry first, then the newest pending file.
-    With nothing left locally, the newest page of the file list says whether a report has arrived."""
+def _history_file(group_id: str):
+    """Where the walk through the group's history stands, one file per group."""
+    return Path(PathManager().get_group_dir(str(group_id))) / "history.json"
+
+
+def _keep(group_id: str, stream: str, outcome: dict) -> None:
+    """Remember where a list stopped so that the next round continues there. A list that
+    has got back to the files and topics stored before leaves nothing behind."""
+    if "walk" not in outcome:
+        return                                  # nothing was read
+    path = _history_file(group_id)
+    history = read_json(path)
+    if outcome["done"]:
+        history.pop(stream, None)
+    else:
+        history[stream] = outcome["walk"]
+    write_json(path, history)
+
+
+def _under_daily_cap(dl) -> bool:
+    """Whether ``zsxq.daily_download_cap`` leaves room for the day (Beijing time). The
+    group refuses a day with too many downloads — API code 13607, met at about 460 —
+    and a backlog day at a few minutes a file would otherwise come close to it."""
+    cap = int(get_config().get("zsxq.daily_download_cap", 0))
+    if not cap:
+        return True
+    midnight = local_time().replace(hour=0, minute=0, second=0, microsecond=0)
+    since = midnight.astimezone(timezone.utc).replace(tzinfo=None)       # SQLite keeps UTC
+    if dl.db.downloaded_since(since) >= cap:
+        logger.info(f"今日下载已达上限 {cap}, 零点后继续")
+        return False
+    return True
+
+
+def _topic_page(group_id: str) -> dict:
+    """One page further back on the topics while that list has not got back to the topics
+    stored before; once it has, nothing is asked."""
+    history = read_json(_history_file(group_id))
+    if not history.get("topics"):
+        return {}
+    from tools.zsxq.crawler import ZSXQCrawler
+
+    crawler = ZSXQCrawler(get_config().zsxq_cookie, str(group_id))
+    try:
+        outcome = crawler.collect_topics(count=20, walk=history["topics"])
+    finally:
+        crawler.close()
+    _keep(group_id, "topics", outcome)
+    return outcome
+
+
+def download_next(group_id: str, retry: bool = True) -> dict:
+    """Download one file for the all-day downloader: a due retry first, then the newest
+    pending file. The round also takes the file list and the topics one page further back
+    while they have not got back to the files and topics stored before, so a gap of any
+    length is filled newest first, a page at a time. With nothing left locally, the
+    newest page of the file list says whether a report has arrived."""
     cookie = get_config().zsxq_cookie
     if not cookie:
         return {"error": "no cookie"}
@@ -44,13 +101,27 @@ def download_next(group_id: str) -> dict:
         return {"paused": True}
     dl = FileDownloader(cookie, str(group_id))
     try:
-        stats = dl.download_retry(limit=1)
-        if not stats.get("total"):
+        allowed = _under_daily_cap(dl)
+        stats = dl.download_retry(limit=1) if retry and allowed else {}
+        if not stats.get("total") and allowed:
             stats = dl.download_pending(max_files=1)
-        if not stats.get("total"):
-            listed = dl.collect_files(max_pages=1)
-            stats = {"total": 0, "success": 0, "failed": 1, "error": listed["error"]} if listed.get("error") \
-                else dl.download_pending(max_files=1)
+        idle = not stats.get("total")
+        # One page further back while the list is behind; an idle round also reads the
+        # newest page, which is how a report that has just arrived is noticed
+        history = read_json(_history_file(group_id))
+        listed = dl.collect_files(max_pages=1, walk=history.get("files")) if idle or history.get("files") else {}
+        if listed:
+            _keep(group_id, "files", listed)
+        if idle:
+            if listed.get("error"):
+                stats = {"total": 0, "success": 0, "failed": 1, "error": listed["error"]}
+            elif not allowed:
+                stats = {"total": 0, "success": 0, "failed": 0, "capped": True}
+            else:
+                stats = dl.download_pending(max_files=1)
+                if not stats.get("total") and not retry:
+                    stats = dl.download_retry(limit=1)       # nothing new is waiting: an old failure gets the round
+        _topic_page(group_id)
     finally:
         dl.close()
     if stats.get("success"):
@@ -75,9 +146,10 @@ def run_once(
         return {"time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "group": group_id, "paused": True}
 
     result = {"time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "group": group_id}
+    history = read_json(_history_file(group_id))
 
-    # 0. Also crawl the latest topics (research-report core-view text lives in the
-    #    topics; crawl daily to stay in sync)
+    # 0. Also read the latest topics (research-report core-view text lives in the
+    #    topics; read daily to stay in sync)
     if crawl_topics:
         task_progress("抓取最新话题")
         from tools.zsxq.crawler import ZSXQCrawler
@@ -91,11 +163,12 @@ def run_once(
                 crawl_interval_min=float(_cfg.get("zsxq.crawl_interval_min", 1.5)),
                 crawl_interval_max=float(_cfg.get("zsxq.crawl_interval_max", 2.5)),
             )
-            result["topics"] = crawler.crawl_latest(count=20)
+            result["topics"] = crawler.collect_topics(count=20, walk=history.get("topics"))
             crawler.close()
         except Exception as e:
             result["topics"] = {"error": str(e)}
             task_progress(warning=f"话题抓取失败: {e}")
+        _keep(group_id, "topics", result["topics"])
 
     dl = FileDownloader(cookie, str(group_id))
     dl.requeue_replaced()
@@ -103,10 +176,9 @@ def run_once(
     # 1. Collect the file list
     if not download_only_files:
         task_progress("收集待下载文件清单")
-        collect = dl.collect_files(max_pages=max_pages)
-        result["collect"] = collect
+        result["collect"] = dl.collect_files(max_pages=max_pages, walk=history.get("files"))
+        _keep(group_id, "files", result["collect"])
 
-    # Download one attachment at a time and persist its pending analysis.
     before_stats = dl.db.get_stats()
     pending_before = before_stats.get("pending", 0)
     result["pending_before"] = pending_before
@@ -210,7 +282,13 @@ def main():
         _check_today(group_id)
         return
 
-    result = run_once(group_id, max_fetch=args.max_fetch, max_pages=args.pages)
+    # The service's round and downloader hold this lock: two processes never ask the
+    # group's servers at the same time.
+    with file_lock(queue_root() / "report-round.lock") as acquired:
+        if not acquired:
+            print("服务正在采集或下载, 本次不运行")
+            sys.exit(2)
+        result = run_once(group_id, max_fetch=args.max_fetch, max_pages=args.pages)
 
     print("\n=== 抓取结果 ===")
     for k, v in result.items():
@@ -220,7 +298,7 @@ def main():
         sys.exit(1)
 
 
-def _check_today(group_id: str):
+def _check_today(group_id):
     """Check files added today (without downloading)."""
     pm = PathManager()
     db_path = pm.get_files_db_path(str(group_id))

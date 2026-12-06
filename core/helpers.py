@@ -40,6 +40,16 @@ def decrement_time(iso_time: str, milliseconds: int = 1) -> str:
     return dt.strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + '+0800'
 
 
+def reaches(iso_time, frontier) -> bool:
+    """Whether an item read newest first has come down to ``frontier``, the newest item
+    stored before the reading began. A time that cannot be read has not reached it."""
+    try:
+        return bool(frontier) and datetime.fromisoformat(iso_time.replace('+0800', '+08:00')) \
+            <= datetime.fromisoformat(frontier.replace('+0800', '+08:00'))
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def sanitize_filename(filename: str) -> str:
     """Sanitize a filename, removing illegal characters"""
     safe = "".join(c for c in filename if c.isalnum() or c in '._-（）()[]{} ')

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from tools.zsxq import downloader
+from tools.zsxq.anti_detect import AntiDetectManager
 from tools.zsxq.downloader import FileDownloader
 
 
@@ -152,3 +154,135 @@ def test_progress_reaches_the_tools_log_instead_of_print(downloader_, monkeypatc
     seen.info.assert_called_once_with("📥 话题附件: 研报.pdf")
     callback.assert_called_once_with("📥 话题附件: 研报.pdf")
     assert capsys.readouterr().out == ""
+
+
+def _page(*rows, index=None):
+    """One page of the group's file list: a (file_id, create_time) pair per file."""
+    return {"succeeded": True, "resp_data": {"index": index, "files": [
+        {"file": {"file_id": file_id, "name": f"{file_id}.pdf", "size": 10, "create_time": created}}
+        for file_id, created in rows]}}
+
+
+def _serve(monkeypatch, downloader_, pages):
+    """Answer each page request from ``pages`` by the cursor asked for; returns the cursors."""
+    asked = []
+
+    def fetch(count=20, index=None, sort="by_create_time"):
+        asked.append(index)
+        return pages.get(index)
+
+    monkeypatch.setattr(downloader_, "fetch_file_list", fetch)
+    monkeypatch.setattr(downloader.time, "sleep", lambda seconds: None)
+    return asked
+
+
+def test_the_list_is_read_back_to_the_files_listed_before_and_no_further(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(1, None, "stored.pdf", 10, create_time="2026-11-26T19:19:51.772+0800")
+    db.commit()
+    asked = _serve(monkeypatch, downloader_, {
+        None: _page((11, "2026-12-06T10:00:00.000+0800"), (10, "2026-12-06T09:00:00.000+0800"), index="p2"),
+        "p2": _page((9, "2026-12-05T09:00:00.000+0800"), (1, "2026-11-26T19:19:51.772+0800"), index="p3"),
+        "p3": _page((0, "2026-11-01T00:00:00.000+0800")),      # older than what was listed before: never read
+    })
+    listed = downloader_.collect_files(max_pages=10)
+    assert asked == [None, "p2"]
+    assert listed["done"] and listed["total"] == 4 and listed["unknown"] == 3
+    assert [row[0] for row in db.cursor.execute("SELECT file_id FROM files ORDER BY file_id")] == [1, 9, 10, 11]
+
+
+def test_a_list_stopped_by_its_page_budget_is_continued_where_it_stopped(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(9, None, "stored.pdf", 10, create_time="2026-12-05T09:00:00.000+0800")
+    db.commit()
+    asked = _serve(monkeypatch, downloader_, {
+        None: _page((3, "2026-12-06T10:00:00.000+0800"), (2, "2026-12-06T09:00:00.000+0800"), index="p2"),
+        "p2": _page((1, "2026-12-06T08:00:00.000+0800"), (9, "2026-12-05T09:00:00.000+0800")),
+    })
+    first = downloader_.collect_files(max_pages=1)
+    assert asked == [None] and not first["done"]
+    assert first["walk"] == {"frontier": "2026-12-05T09:00:00.000+0800", "index": "p2", "first": 3, "fails": 0}
+    second = downloader_.collect_files(max_pages=1, walk=first["walk"])
+    assert asked == [None, "p2"] and second["done"] and second["unknown"] == 1
+
+
+def test_a_walk_whose_pages_keep_failing_starts_again_at_the_newest_one(downloader_, monkeypatch):
+    """The place the list stopped may have gone stale. It is left for the newest page, but
+    the walk still ends where it began, so what lies behind is not passed over."""
+    walk = {"frontier": "2026-11-26T19:19:51.772+0800", "index": "p40", "first": 400, "fails": 0}
+    _serve(monkeypatch, downloader_, {})
+    failed = downloader_.collect_files(max_pages=1, walk=walk)
+    assert failed["error"] and not failed["done"] and failed["walk"] == {**walk, "fails": 1}
+    twice = downloader_.collect_files(max_pages=1, walk=failed["walk"])
+    thrice = downloader_.collect_files(max_pages=1, walk=twice["walk"])
+    assert not thrice["done"]
+    assert thrice["walk"] == {"frontier": "2026-11-26T19:19:51.772+0800", "index": None, "first": None, "fails": 0}
+
+
+def test_a_list_that_serves_the_same_page_again_is_left_alone(downloader_, monkeypatch):
+    asked = _serve(monkeypatch, downloader_, {
+        None: _page((5, "2026-12-06T10:00:00.000+0800"), index="p2"),
+        "p2": _page((5, "2026-12-06T10:00:00.000+0800"), index="p3"),
+    })
+    first = downloader_.collect_files(max_pages=1)
+    second = downloader_.collect_files(max_pages=1, walk=first["walk"])
+    assert asked == [None, "p2"] and second["done"]
+
+
+def test_an_answer_from_the_api_is_final_and_is_not_asked_for_again(downloader_, monkeypatch):
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        return SimpleNamespace(status_code=200, json=lambda: {"succeeded": False, "error": "没有找到文件"})
+
+    monkeypatch.setattr(downloader_, "session", SimpleNamespace(get=get))
+    monkeypatch.setattr(downloader.time, "sleep", lambda seconds: None)
+    assert downloader_.get_download_url(8) is None
+    assert len(asked) == 1 and downloader_.last_refusal == "接口返回 没有找到文件"
+
+
+def test_a_failing_server_is_asked_again(downloader_, monkeypatch):
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        return SimpleNamespace(status_code=503, json=lambda: {})
+
+    monkeypatch.setattr(downloader_, "session", SimpleNamespace(get=get))
+    monkeypatch.setattr(downloader.time, "sleep", lambda seconds: None)
+    assert downloader_.get_download_url(8) is None
+    assert len(asked) == 3 and downloader_.last_refusal is None
+
+
+def test_a_file_the_api_would_not_serve_is_counted_as_refused(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(8, None, "b.pdf", 4)
+    db.commit()
+
+    def get_download_url(file_id):
+        downloader_.last_refusal = "接口返回 没有找到文件"
+        return None
+
+    monkeypatch.setattr(downloader_, "get_download_url", get_download_url)
+    stats = downloader_.download_pending(max_files=1)
+    assert stats == {"total": 1, "success": 0, "failed": 1, "refused": 1}
+    assert "没有找到文件" in db.get_file_by_id(8)["last_error"]
+
+
+def test_the_session_names_the_browser_even_where_no_headers_are_passed(downloader_):
+    """A file download passes no headers of its own and used to announce python-requests."""
+    assert downloader_.session.headers["User-Agent"] == AntiDetectManager.USER_AGENT
+    assert downloader_.session.headers["Referer"] == "https://wx.zsxq.com/"
+
+
+def test_the_download_of_a_day_is_counted_by_when_it_ended(downloader_):
+    db = downloader_.db
+    assert db.add_file(1, None, "a.pdf", 10) and not db.add_file(1, None, "a.pdf", 10)
+    db.commit()
+    db.update_status(1, "completed", "somewhere/a.pdf")
+    db.cursor.execute("UPDATE files SET download_time = datetime('now', '-1 day') WHERE file_id = 1")
+    db.commit()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    assert db.downloaded_since(now) == 0
+    assert db.downloaded_since(now - timedelta(hours=25)) == 1
