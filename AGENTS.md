@@ -92,7 +92,8 @@ DB 实时角色校验）、`storage/pg.py`（PgClient 是上下文管理器，�
   每轮另把话题与文件清单各往回翻 1 页, 翻到不比断点(回补前库里最新的一条)更新的一页即止,
   位置记在 output/<群>/history.json, 重启可续——停采多久, 缺口都按最新→最旧补齐;
   本地没有待下载时读最新一页文件清单, 仍没有则 1 小时后再看(zsxq.idle_poll_sec)
-  每日下载不超过 zsxq.daily_download_cap(默认 240); 接口连续拒绝 3 个文件即休 6 小时
+  每日下载不超过 zsxq.daily_download_cap(默认 240); 接口连续拒绝 3 个文件即休 6 小时;
+  早于 zsxq.download_since 的文件既不下载也不重试(机主会把两个月前的文件迁走, 那一段是否补拉另行决定)
   ※ 中文翻译版(文件名"中文版-"等, is_chinese_translated)下载/入库层直接过滤, 保留英文原版
   ※ 接口一旦拒绝账号(401/403/405), tools/zsxq/pause.py 记下暂停, 采集/下载/手动操作全部不再发请求;
     cookie 更新、暂停到期或 python -m workflows.reports.fetch --resume 后恢复

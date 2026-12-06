@@ -60,6 +60,8 @@ class FileDownloader:
         _cfg = get_config()
         self.long_sleep_min = float(_cfg.get("zsxq.download_long_sleep_min", 60))
         self.long_sleep_max = float(_cfg.get("zsxq.download_long_sleep_max", 120))
+        # Files listed before this are left alone: the owner moves files that old away
+        self.download_since = _cfg.get("zsxq.download_since") or None
 
         # Stats
         self.download_count = 0
@@ -405,7 +407,8 @@ class FileDownloader:
         # Chinese-translated copies (leaving too few after filtering) —
         # otherwise "limit=1 lands on a translated copy -> empty batch ->
         # the caller's loop misreads 'no pending files' and exits the round"
-        files = self.db.get_pending_files(limit=max_files * 3, order_by='create_time DESC')
+        files = self.db.get_pending_files(limit=max_files * 3, order_by='create_time DESC',
+                                          since=self.download_since)
 
         # Skip Chinese-translated copies (keep the English originals):
         # mark skipped as a terminal state so they never re-enter pending
@@ -427,7 +430,7 @@ class FileDownloader:
 
     def download_retry(self, limit: int = 3) -> Dict[str, int]:
         """Download failed files whose retry is due."""
-        return self._download_rows(self.db.get_retry_files(limit=limit))
+        return self._download_rows(self.db.get_retry_files(limit=limit, since=self.download_since))
 
     def requeue_replaced(self) -> int:
         """Fail the completed records whose file was replaced by a same-name
