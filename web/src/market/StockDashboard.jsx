@@ -187,7 +187,10 @@ export default function StockDashboard({ user }) {
     <nav className="market-section-tabs" aria-label="股票行情功能"><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button><button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
     {section === 'review' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘后解读…</div>}><ClosingReview revision={snapshot?.run_id} /></Suspense> : section === 'limits' ? <Suspense fallback={<div className="trend-placeholder">正在打开涨停看板…</div>}><LimitBoard /></Suspense> : section === 'intraday' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘中观察…</div>}><IntradayWatch industries={industries} query={intradayQuery} onQueryChange={setIntradayQuery} /></Suspense> : section === 'tracking' ? <Suspense fallback={<div className="trend-placeholder">正在打开信号跟踪…</div>}><SignalTracking revision={`${snapshot?.run_id || ''}:${chartRevision}`} industries={industries} /></Suspense> : <>
     {error && <div className="trend-notice error" role="alert">{error}<button className="btn ghost" onClick={refreshSnapshot}>重试</button></div>}
-    {busy && !snapshot && <div className="trend-placeholder">正在读取行情与筛选结果…</div>}
+    {busy && !snapshot && <div className="trend-skeleton" role="status" aria-label="正在读取行情与筛选结果">
+      <div className="trend-skeleton-cards">{[0, 1, 2, 3].map((i) => <span key={i} />)}</div>
+      <div className="trend-skeleton-body"><span /><span /></div>
+    </div>}
     <MarketFreshness value={freshness} />
     {releaseMode && lookup && !rows.some((r) => r.ts_code === lookup) && <HistoryChart code={lookup} snapshot={snapshot} />}
     {snapshot && <>

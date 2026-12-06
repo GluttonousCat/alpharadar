@@ -1,6 +1,8 @@
 .trend-board { max-width: 1720px; margin: 0 auto; padding: 30px 34px 48px; --trend-gold: #dfb671; }
-.market-section-tabs { display:flex; gap:8px; border-bottom:1px solid var(--border); margin:0 0 24px; padding-bottom:10px; }
-.market-section-tabs button { padding:10px 18px; border:0; background:transparent; color:#9b9386; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; }
+.market-section-tabs { display:flex; gap:8px; border-bottom:1px solid var(--border); margin:0 0 24px; padding-bottom:10px; overflow-x:auto; scrollbar-width:none; }
+.market-section-tabs::-webkit-scrollbar { display:none; }
+.market-section-tabs button { padding:10px 18px; border:0; background:transparent; color:#9b9386; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; white-space:nowrap; flex-shrink:0; transition:background-color .15s, color .15s; }
+.market-section-tabs button:hover:not(.active) { color:#d6cbb8; background:#1a1712; }
 .market-section-tabs button.active { background:#302619; color:#dfb671; }
 .market-section-tabs small { margin-left:8px; font-size:10px; opacity:.65; }
 .trend-history-range { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:8px 0 13px; font-size:10px; color:#9b8b73; }
@@ -30,13 +32,17 @@
 .trend-stock-panel { padding: 16px 12px 0; position: sticky; top: 18px; }
 .trend-board input, .trend-board select { background: #181714; color: #cec9bf; border: 1px solid #343029; border-radius: 6px; padding: 9px 10px; outline: none; font: inherit; font-size: 12px; }
 .trend-board input:focus, .trend-board select:focus { border-color: #b79963; }
-.trend-stock-panel > select { width: 100%; margin: 10px 0 15px; }
+.trend-stock-panel > select { width: 100%; margin: 8px 0 0; }
+.trend-stock-panel > .trend-tabs { margin-top: 12px; }
+.trend-stock-panel > .trend-list-note { padding: 10px 4px 0; font-size: 11px; line-height: 1.7; }
 .trend-search { display: flex; align-items: center; background: #181714; border: 1px solid #343029; border-radius: 6px; padding-left: 12px; color: #a39b8b; }
 .trend-search input { border: 0; width: 100%; background: transparent; }
 .trend-tabs { display: flex; border-bottom: 1px solid #302b23; padding-bottom: 10px; gap: 4px; }
 .trend-tabs button { flex: 1; background: transparent; border: 0; color: #969084; padding: 7px 0; cursor: pointer; font-size: 12px; border-radius: 5px; }
 .trend-tabs button.active { background: #382d1e; color: var(--trend-gold); }
 .trend-list-heading { display: flex; align-items: center; padding: 10px 0; gap: 6px; font-size: 10px; color: #8d877d; }
+.trend-list-heading > span { white-space: nowrap; }
+.trend-list-heading > select { min-width: 0; max-width: 92px; text-overflow: ellipsis; }
 .trend-list-heading > select { margin-left: auto; border: 0; font-size: 10px; padding: 4px; background: transparent; }
 .trend-list-heading > button { border: 1px solid #3d3324; background: transparent; color: #bcb1a0; cursor: pointer; border-radius: 4px; }
 .trend-stock-list { height: 694px; overflow-y: auto; margin: 0 -12px; }
@@ -107,3 +113,29 @@
 .trend-freshness b { color: var(--text, #e7dfd1); }
 .trend-freshness p { margin: 7px 0 0; color: var(--text-muted, #a89e8f); line-height: 1.7; }
 .trend-freshness .trend-freshness-detail { font-size: 11px; }
+
+/* The strategy note between the breadth banner and the cards reads as a callout. */
+.trend-board > .trend-list-note { margin: 0 0 18px; padding: 12px 16px; border-left: 2px solid var(--trend-gold); background: #14120e; border-radius: 0 8px 8px 0; }
+
+/* First load: the page's own shapes instead of a line of text. */
+.trend-skeleton { display: grid; gap: 12px; }
+.trend-skeleton-cards { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 12px; }
+.trend-skeleton-cards span { height: 118px; }
+.trend-skeleton-body { display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 18px; }
+.trend-skeleton-body span { height: 520px; }
+.trend-skeleton span { border-radius: 10px; border: 1px solid var(--border); background: linear-gradient(100deg, #121110 30%, #1a1814 50%, #121110 70%) 0 0 / 300% 100%; animation: skeleton-sweep 1.6s ease-in-out infinite; }
+@media (max-width: 800px) { .trend-skeleton-cards { grid-template-columns: 1fr 1fr; } .trend-skeleton-body { grid-template-columns: 1fr; } }
+
+/* Lay out by the space the page actually has: with the sidebar open a mid-size window
+   leaves the board too narrow for two columns long before the viewport hits 800px. */
+.trend-board { container: market / inline-size; }
+@container market (max-width: 760px) {
+  .trend-workspace { grid-template-columns: 1fr; }
+  .trend-stock-panel { position: static; }
+  .trend-stock-list { height: 320px; }
+  .trend-checks { grid-template-columns: 1fr; }
+  .trend-stock-title { align-items: flex-start; }
+  .trend-stock-title h2 small { display: block; margin: 6px 0 0; }
+  .trend-skeleton-body { grid-template-columns: 1fr; }
+}
+
