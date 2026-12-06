@@ -101,22 +101,24 @@ export default function Monitor() {
   }
 
   return (
-    <div className="monitor">
-      <header className="mon-head">
+    <div className="monitor page-frame">
+      <header className="page-head">
         <div>
-          <h2>
-            运行观测
+          <h1 className="mon-title">
+            实时监控
             <span className={`live-dot ${live ? 'on' : ''}`} />
             <span className="live-word">{live ? 'LIVE' : '已暂停'}</span>
-          </h2>
-          <p className="mon-sub">
-            自服务启动 {fmtUp(m.uptime_s || 0)} · 口径 {m.day} · {err && <span className="mon-err">{err}</span>}
+          </h1>
+          <p>
+            自服务启动 {fmtUp(m.uptime_s || 0)} · 口径 {m.day}{err && <> · <span className="mon-err">{err}</span></>}
           </p>
         </div>
-        <button className="btn ghost" onClick={() => setLive(!live)}>{live ? '暂停' : '恢复'}</button>
+        <div className="page-actions">
+          <button className="btn ghost" onClick={() => setLive(!live)}>{live ? '暂停' : '恢复'}</button>
+        </div>
       </header>
 
-      <nav className="obs-tabs" aria-label="监控视图">
+      <nav className="page-tabs" aria-label="监控视图">
         {[['jobs', '后台任务'], ['logs', '运行日志'], ['agent', 'Agent监控']].map(([key, label]) => <button className={tab === key ? 'selected' : ''} aria-pressed={tab === key} onClick={() => setTab(key)} key={key}>{label}</button>)}
       </nav>
       {tab !== 'agent' ? <BackgroundMonitor state={st.background} mode={tab} live={live} /> : <>

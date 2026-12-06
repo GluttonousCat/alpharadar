@@ -60,6 +60,14 @@
   --ma-quick: #e48fc6;
   --ma-slow: #7dd3fc;
 
+  /* Layout: one frame and rhythm for every page. */
+  --sidebar-w: 224px;
+  --rail-w: 64px;
+  --page-x: 24px;
+  --page-y: 18px;
+  --page-max: 1640px;
+  --gap: 12px;
+
   /* Shape and depth. */
   --r-xs: 4px;
   --r-sm: 6px;

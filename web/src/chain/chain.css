@@ -1,15 +1,10 @@
 /* Industry chain page (ChainView) and its new-chain dialog. */
-.chain-page {
-  display: flex; flex-direction: column; height: 100%;
-  max-width: 1080px; margin: 0 auto; padding: 18px 22px;
-  overflow-y: auto;
-}
-.chain-head { flex: none; margin-bottom: 14px; }
-.chain-head h1 { margin: 0 0 16px; font-size: 24px; }
+.chain-page { display: flex; flex-direction: column; }
+.chain-head { flex: none; margin-bottom: var(--gap); }
 .chain-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chain-chip {
   border: 1px solid var(--border); background: var(--bg-2);
-  color: var(--text-dim); border-radius: var(--r-pill); padding: 6px 16px;
+  color: var(--text-dim); border-radius: var(--r-pill); padding: 5px 14px;
   font-size: 13px; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
 }
 .chain-chip:hover { border-color: var(--accent-line); color: var(--text); }
@@ -20,11 +15,6 @@
 .chain-sub { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12.5px; }
 .chain-desc { color: var(--text); }
 .chain-drivers { color: var(--text-dim); }
-.chain-toolbar {
-  display: flex; align-items: center; gap: 10px; margin-top: 12px;
-  font-size: 12px; color: var(--text-dim);
-}
-.chain-toolbar .spacer { flex: 1; }
 .chain-error {
   background: color-mix(in srgb, var(--danger) 8%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px;

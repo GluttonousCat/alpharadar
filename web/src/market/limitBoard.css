@@ -1,5 +1,5 @@
 .limit-board { display: grid; gap: 16px; min-width: 0; --limit-surface: var(--bg-2); --limit-line: var(--border); --limit-muted: var(--text-dim); }
-.limit-board h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.limit-board h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .limit-toolbar, .limit-detail-head, .limit-history-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .limit-toolbar > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
 .limit-toolbar span, .limit-history-title span, .limit-source { color: var(--limit-muted); font-size: 12px; }

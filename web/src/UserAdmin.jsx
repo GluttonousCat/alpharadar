@@ -38,13 +38,15 @@ export default function UserAdmin() {
   }
 
   return (
-    <div className="page">
+    <div className="page page-frame">
       <div className="page-head">
         <div>
-          <h2>用户管理</h2>
-          <p className="sub">账号列表与角色管理 · 仅管理员可见</p>
+          <h1>用户管理</h1>
+          <p>账号列表与角色管理 · 仅超级管理员可见</p>
         </div>
-        <button className="btn ghost" onClick={load}>刷新</button>
+        <div className="page-actions">
+          <button className="btn ghost" onClick={load}>刷新</button>
+        </div>
       </div>
 
       <div className="table-wrap">

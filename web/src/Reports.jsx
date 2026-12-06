@@ -334,12 +334,12 @@ export default function Reports() {
   }
 
   return (
-    <div className="page reports-page">
+    <div className="page page-frame reports-page">
       <div className="page-head">
         <div>
-          <h2>研报中心</h2>
+          <h1>研报中心</h1>
         </div>
-        <div className="controls">
+        <div className="controls page-actions">
           <div className="control">
             <input
               className="report-search"
