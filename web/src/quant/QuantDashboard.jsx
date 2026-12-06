@@ -70,8 +70,9 @@ export default function QuantDashboard() {
   const config = detail?.config?.base || detail?.config
   const hasBenchmark = (code) => detail?.equity?.some((point) => point.benchmarks?.[code] != null)
 
-  return <div className="quant-page">
-    <header className="quant-header"><div><div className="quant-eyebrow">ALPHA FINANCE RADAR / QUANT</div><h1>策略创作工作台</h1></div><nav className="quant-tabs" aria-label="量化工作区"><button aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button><button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button></nav>{tab === 'results' && <div className="quant-workspace-actions"><button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>{workspaceSelected && <button className="btn ghost" onClick={() => { setRunId(''); setPage(0) }}>查看正式回测</button>}</div>}</header>
+  return <div className="quant-page page-frame">
+    <header className="page-head"><div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>{tab === 'results' && <div className="page-actions"><button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>{workspaceSelected && <button className="btn ghost" onClick={() => { setRunId(''); setPage(0) }}>查看正式回测</button>}</div>}</header>
+    <nav className="page-tabs" aria-label="量化工作区"><button aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button><button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button></nav>
 
     <div hidden={tab !== 'workspace'}><StrategyWorkspace active={tab === 'workspace'} onView={(task) => { setRunId(`workspace:${task.id}`); setPage(0); setTab('results') }} /></div>
     {tab === 'results' && <>

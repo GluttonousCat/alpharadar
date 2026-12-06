@@ -109,7 +109,7 @@ export default function Platform({ user, onLogout }) {
       {!sidebarCollapsed && <button className="sidebar-backdrop" aria-label="收起侧边栏" onClick={collapseSidebar} />}
       <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="Alpha Finance Radar 导航" onKeyDown={(e) => { if (e.key === 'Escape') collapseSidebar() }}>
         <div className="side-brand">
-          <img className="logo-mark" src={brandMark} alt="" width="26" height="26" />
+          <img className="logo-mark" src={brandMark} alt="" width="24" height="24" />
           <div className="brand-copy">
             <div className="brand-name">Alpha Finance Radar</div>
             <div className="brand-sub">Insight Engine</div>

@@ -205,9 +205,26 @@ export default function ChainView({ canEdit = false }) {
   const activeMeta = chains.find((c) => c.chain_id === active)
 
   return (
-    <div className="chain-page">
+    <div className="chain-page page-frame">
+      <header className="page-head">
+        <div>
+          <h1>行业挖掘</h1>
+          <p>{data ? `基准 ${data.benchmark} · 120日窗口 · 市值加权` : '按产业链环节比较超额收益与资金热度'}</p>
+        </div>
+        <div className="page-actions">
+          {/* Saving replaces a chain every account shares, so only administrators get the entry. */}
+          {canEdit && (
+            <button className="btn ghost" onClick={() => setForgeOpen(true)}>＋ 新建链</button>
+          )}
+          <button className="btn ghost" onClick={() => setRefreshKey((k) => k + 1)} disabled={loading}>
+            {loading ? '计算中…' : '刷新'}
+          </button>
+          <button className="btn" onClick={askAI} disabled={!data || aiBusy}>
+            {aiBusy ? '解读生成中…' : '✦ AI 解读本链'}
+          </button>
+        </div>
+      </header>
       <div className="chain-head">
-        <h1>行业挖掘</h1>
         <div className="chain-chips">
           {chains.map((c) => (
             <button
@@ -228,22 +245,6 @@ export default function ChainView({ canEdit = false }) {
             )}
           </div>
         )}
-        <div className="chain-toolbar">
-          <span className="text-dim">
-            {data ? `基准 ${data.benchmark} · 120日窗口 · 市值加权` : ''}
-          </span>
-          <span className="spacer" />
-          {/* Saving replaces a chain every account shares, so only administrators get the entry. */}
-          {canEdit && (
-            <button className="btn ghost" onClick={() => setForgeOpen(true)}>＋ 新建链</button>
-          )}
-          <button className="btn ghost" onClick={() => setRefreshKey((k) => k + 1)} disabled={loading}>
-            {loading ? '计算中…' : '刷新'}
-          </button>
-          <button className="btn" onClick={askAI} disabled={!data || aiBusy}>
-            {aiBusy ? '解读生成中…' : '✦ AI 解读本链'}
-          </button>
-        </div>
       </div>
 
       {err && <div className="chain-error">❌ {err}</div>}
