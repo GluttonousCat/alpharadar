@@ -145,13 +145,15 @@ export default function StockDashboard({ user }) {
     listRef.current?.querySelector(`[data-code="${next.ts_code}"]`)?.focus()
   }
   // Once the open chart has loaded, fetch the neighbours' charts in the background.
+  // Rapid switching never reaches this point (the chart is still loading), so the
+  // prefetch starts right away and is usually done before the next stock is opened.
   const runId = snapshot?.run_id
   useEffect(() => {
     if (section !== 'screen' || !code || !runId || chartBusy) return
     const timer = setTimeout(() => {
       const at = rows.findIndex((r) => r.ts_code === code)
       for (const r of [rows[at + 1], rows[at - 1]]) if (r) prefetchStockChart(r.ts_code, runId, chartTimeframe, chartRevision)
-    }, 300)
+    }, 100)
     return () => clearTimeout(timer)
   }, [section, code, runId, chartTimeframe, chartRevision, chartBusy, rows])
   useEffect(() => {
