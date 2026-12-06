@@ -9,11 +9,11 @@ import time
 import random
 from typing import Dict, Optional
 
+from core.helpers import clean_cookie, reaches, sanitize_filename, is_chinese_translated
 from core.logger import get_logger
 from storage.sqlite.files import FilesDatabase
 from storage.sqlite.topics import TopicsDatabase
 from core.paths import PathManager
-from core.helpers import clean_cookie, sanitize_filename, is_chinese_translated
 from tools.zsxq.anti_detect import AntiDetectManager
 from tools.zsxq.pause import ZSXQSession, state as pause_state
 
@@ -46,10 +46,13 @@ class FileDownloader:
 
         # API config
         self.base_url = "https://api.zsxq.com"
-        self.session = ZSXQSession()
 
-        # Anti-detection
+        # Anti-detection: the session's own headers, so a file download that passes none
+        # still looks like the browser every other request names
         self.anti_detect = AntiDetectManager(self.cookie)
+        self.session = ZSXQSession()
+        self.session.headers.update(self.anti_detect.identity())
+        self.last_refusal = None          # the API's answer when it gave no download address
 
         # Download pacing config (config.yaml zsxq: section; falls back to
         # built-in defaults)
@@ -203,25 +206,27 @@ class FileDownloader:
                     data = resp.json()
                     if data.get('succeeded'):
                         return data
-                    else:
-                        self.log(f"⚠️ API返回失败: {data.get('error')}")
-                else:
-                    self.log(f"⚠️ HTTP {resp.status_code}")
-
-                time.sleep(2 * (retry + 1))
+                    self.log(f"⚠️ API返回失败: {data.get('error')}")
+                    return None            # the API has answered: asking again at once changes nothing
+                self.log(f"⚠️ HTTP {resp.status_code}")
+                if pause_state() or resp.status_code < 500:
+                    return None            # refused for now, or not the server's to recover from at once
             except Exception as e:
                 self.log(f"⚠️ 请求异常: {e}")
-                time.sleep(2 * (retry + 1))
+                if pause_state():
+                    return None
+            time.sleep(2 * (retry + 1))
 
         return None
 
     def get_download_url(self, file_id: int) -> Optional[str]:
-        """Fetch the download URL."""
+        """Fetch the download URL. An answer from the API is final for this file and is
+        not asked for again at once; only a failed connection or server is."""
         if pause_state():
             return None
         url = f"{self.base_url}/v2/files/{file_id}/download_url"
 
-        failure = "接口未返回下载地址"
+        failure, self.last_refusal = "接口未返回下载地址", None
         for retry in range(3):
             try:
                 headers = self.anti_detect.get_headers()
@@ -234,9 +239,14 @@ class FileDownloader:
                     failure = f"接口返回 {data.get('error')}"
                 else:
                     failure = f"HTTP {resp.status_code}"
+                if resp.status_code < 500:
+                    self.last_refusal = failure      # the API would not give an address
+                    break
             except Exception as e:
                 self.log(f"⚠️ 获取下载链接失败: {e}")
                 failure = type(e).__name__
+                if pause_state():
+                    break
             time.sleep(2 * (retry + 1))
 
         logger.warning(f"获取下载链接失败 file_id={file_id}: {failure}")
@@ -269,7 +279,8 @@ class FileDownloader:
         download_url = self.get_download_url(file_id)
         if not download_url:
             self.log(f"   ❌ 无法获取下载链接")
-            return self._fail(f"file_id={file_id} {file_name[:60]} 无法获取下载链接")
+            return self._fail(f"file_id={file_id} {file_name[:60]} 无法获取下载链接"
+                              + (f": {self.last_refusal}" if self.last_refusal else ""))
 
         try:
             # Streamed download
@@ -313,11 +324,17 @@ class FileDownloader:
         self._sleep(delay)
         self.log(f"😴 休眠结束")
 
-    def collect_files(self, max_pages: int = 100) -> Dict[str, int | str]:
-        """Collect the file list into the database."""
+    def collect_files(self, max_pages: int = 100, walk: Optional[Dict] = None) -> Dict[str, int | str]:
+        """Collect the file list into the database, newest first.
+
+        The pages stop on the first whose oldest file is not newer than ``walk["frontier"]``
+        — the newest file in the database when the walk begins, so the list is read back
+        to the files listed before and no further — or after ``max_pages``. ``walk`` is
+        then where the next call continues, and ``done`` says whether it has got there."""
+        walk = dict(walk) if walk else {"frontier": self.db.get_time_range().get("newest"),
+                                        "index": None, "first": None, "fails": 0}
         self.log(f"📊 开始收集文件列表...")
-        stats = {'total': 0, 'new': 0}
-        current_index = None
+        stats = {'total': 0, 'new': 0, 'unknown': 0, 'walk': walk, 'done': False}
 
         for page in range(1, max_pages + 1):
             if self.is_stopped():
@@ -325,21 +342,26 @@ class FileDownloader:
 
             self.log(f"\n📄 收集第{page}页...")
 
-            data = self.fetch_file_list(count=20, index=current_index)
+            data = self.fetch_file_list(count=20, index=walk.get("index"))
             if not data:
                 stats['error'] = '文件清单请求失败'
+                walk["fails"] += 1
+                if walk["fails"] >= 3:      # where the list stopped may no longer be readable: start at the newest page
+                    walk["index"], walk["first"], walk["fails"] = None, None, 0
                 break
 
-            files = data.get('resp_data', {}).get('files', [])
-            if not files:
+            listed = data.get('resp_data', {}).get('files', [])
+            if not listed:
                 self.log("📭 无更多文件")
+                stats['done'] = True
                 break
 
-            for file_info in files:
+            unknown, oldest = 0, ''
+            for file_info in listed:
                 file_data = file_info.get('file', {})
                 topic_data = file_info.get('topic', {})
 
-                self.db.add_file(
+                unknown += self.db.add_file(
                     file_id=file_data.get('file_id') or file_data.get('id'),
                     topic_id=topic_data.get('topic_id'),
                     name=file_data.get('name', ''),
@@ -348,24 +370,29 @@ class FileDownloader:
                     download_count=file_data.get('download_count', 0),
                     create_time=file_data.get('create_time', '')
                 )
+                oldest = file_data.get('create_time') or oldest
 
             self.db.commit()
-            stats['total'] += len(files)
+            stats['total'] += len(listed)
+            stats['unknown'] += unknown
+            stats['new'] = self.db.count_by_status("pending")
 
-            # Count files still pending download
-            new_count = self.db.count_by_status("pending")
-            stats['new'] = new_count
+            self.log(f"   ✅ 本页{len(listed)}个，首次见到{unknown}个，累计待下载{stats['new']}")
 
-            self.log(f"   ✅ 本页{len(files)}个，累计待下载{new_count}")
-
-            # Next page
-            current_index = data.get('resp_data', {}).get('index')
-            if not current_index:
+            index = data.get('resp_data', {}).get('index')
+            first = listed[0].get('file', {}).get('file_id') or listed[0].get('file', {}).get('id')
+            if reaches(oldest, walk.get("frontier")):
+                stats['done'] = True          # back at the files listed before
+                break
+            if not index or (first and first == walk.get("first")):
+                logger.warning(f"文件清单无法继续翻页, 已翻到 {oldest}")
+                stats['done'] = True          # nothing further can be read
                 break
 
+            walk.update(index=index, first=first, fails=0)
             time.sleep(random.uniform(2, 5))
 
-        self.log(f"\n🎉 收集完成: 共{stats['total']}个，待下载{stats['new']}")
+        self.log(f"\n🎉 收集完成: 共{stats['total']}个，待下载{stats['new']}" + ("" if stats['done'] else "，清单尚未追上已入库的文件"))
         return stats
 
     def download_pending(self, max_files: int = 1) -> Dict[str, int]:
@@ -450,6 +477,8 @@ class FileDownloader:
                 self.db.update_status(file_id, 'completed', self._local_path(file_id, name, size))
             else:
                 stats['failed'] += 1
+                if self.last_refusal:
+                    stats['refused'] = stats.get('refused', 0) + 1
                 self.db.update_status(file_id, 'failed', error=reason)
 
             self.db.commit()

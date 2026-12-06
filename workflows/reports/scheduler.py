@@ -17,6 +17,10 @@ from workflows.runtime.scheduled_task import ScheduledTask
 
 logger = get_logger(__name__)
 
+RETRY_WHILE_BACKLOG = timedelta(hours=1)    # an old failure has one round an hour while new files wait
+REFUSALS_IN_A_ROW = 3                       # files in a row that the API would not serve
+REST_AFTER_REFUSALS = 6 * 3600
+
 
 def latest_slot(now, hours):
     """Identify the latest scheduled round even after a process restart."""
@@ -43,9 +47,11 @@ class ZSXQScheduleScheduler(ScheduledTask):
         group = get_config().zsxq_group_id
         if not group:
             return {"error": "未配置 ZSXQ_GROUP_ID"}
-        # The round only discovers files; the all-day downloader owns every download.
+        # The round only discovers files; the all-day downloader owns every download. It
+        # reads one page of each list: the downloader takes them further back, a page per
+        # round, until they reach the files and topics stored before, so no round is a burst.
         task_progress("抓取话题、更新文件清单")
-        fetch = run_once(str(group), max_fetch=0, max_pages=10, crawl_topics=True)
+        fetch = run_once(str(group), max_fetch=0, max_pages=1, crawl_topics=True)
         self.last_run = local_time()
         self.last_result = {"hour": hour, "fetch": fetch}
         topics, files = fetch.get("topics", {}), fetch.get("collect", {})
@@ -60,9 +66,9 @@ class ZSXQScheduleScheduler(ScheduledTask):
             if not acquired:
                 return {"status": "busy"}
             path = root / "report-round.json"
-            state = read_json(path, strict=True)
-            if not force and state.get("slot") == slot.isoformat():
-                if not state.get("retry_at") or local_time().isoformat() < state["retry_at"]:
+            previous = read_json(path, strict=True)
+            if not force and previous.get("slot") == slot.isoformat():
+                if not previous.get("retry_at") or local_time().isoformat() < previous["retry_at"]:
                     return {"status": "waiting"}
             if zsxq_pause.state():             # the round waits with the downloads; nothing is asked
                 return {"status": "paused"}
@@ -73,7 +79,12 @@ class ZSXQScheduleScheduler(ScheduledTask):
                 result = {"error": type(exc).__name__}
             state = {"slot": slot.isoformat()}
             if result.get("error"):
-                state["retry_at"] = (local_time() + timedelta(minutes=30)).isoformat()
+                # A round that keeps failing waits longer each time, so the group's servers
+                # hear little of a fault that does not go away
+                fails = previous.get("fails", 0) + 1 if previous.get("slot") == state["slot"] else 1
+                state["fails"] = fails
+                state["retry_at"] = (local_time()
+                                     + timedelta(minutes=min(30 * 2 ** (fails - 1), 360))).isoformat()
             write_json(path, state)
             return result
 
@@ -96,7 +107,8 @@ class ZSXQScheduleScheduler(ScheduledTask):
 class ZSXQDownloadScheduler(ScheduledTask):
     """Downloads between the scheduled rounds: one file per round, a few minutes apart while
     anything is left; a round that finds nothing, the newest page of the file list included,
-    is repeated in an hour."""
+    is repeated in an hour. Each round also takes the file list and the topics one page
+    further back while they are behind the files and topics stored before."""
 
     def __init__(self):
         super().__init__("知识星球研报下载")
@@ -110,35 +122,45 @@ class ZSXQDownloadScheduler(ScheduledTask):
     def enabled(self):
         return get_config().get("zsxq_schedule.enabled", True)
 
-    def _download(self, group):
+    def _download(self, group, retry=True):
         from workflows.reports.fetch import download_next
 
         # The scheduled round holds this lock while it runs; downloads never overlap.
         with file_lock(queue_root() / "report-round.lock") as acquired:
-            return download_next(group) if acquired else {"status": "busy"}
+            return download_next(group, retry) if acquired else {"status": "busy"}
 
     async def _loop(self):
         group = get_config().zsxq_group_id
         logger.info("研报下载全天运行: 有文件时隔 %s–%s 秒一篇, 没有文件时每 %s 秒看一次最新列表",
                     *self.spacing, self.idle_poll)
-        failures = 0
+        failures = refusals = 0
+        retried = None
         while not self._stop.is_set():
             started = local_time()
+            # An old failure has one round an hour while new files are waiting, so the
+            # backlog is filled newest first
+            retry = retried is None or started - retried >= RETRY_WHILE_BACKLOG
             try:
-                result = await asyncio.to_thread(self._download, str(group)) if group else {}
+                result = await asyncio.to_thread(self._download, str(group), retry) if group else {}
             except Exception as error:
                 logger.exception("研报下载异常")
                 result = {"failed": 1}
             self.last_result = result
+            if retry and result.get("status") != "busy":
+                retried = started
             failures = failures + 1 if result.get("failed") else 0
+            refusals = refusals + 1 if result.get("refused") else 0
             # One file goes out per round, a random few minutes after the last. Each failure
             # doubles that wait up to an hour, so a vanished file is never hammered; a refused
-            # account never gets this far, the pause returns before any request. A round that
-            # finds nothing, the newest page of the file list included, is repeated in an hour.
+            # account never gets this far, the pause returns before any request. Files that
+            # the API itself will not serve, one after another, are the API speaking rather
+            # than the files: the rest of six hours is left to it. A round that finds
+            # nothing, the newest page of the file list included, is repeated in an hour.
             if result.get("status") == "busy":
                 wait = 60                                    # the round is running: look again in a minute
             elif result.get("failed"):
-                wait = min(random.uniform(*self.spacing) * 2 ** failures, 3600)
+                wait = (REST_AFTER_REFUSALS if refusals >= REFUSALS_IN_A_ROW
+                        else min(random.uniform(*self.spacing) * 2 ** failures, 3600))
             elif result.get("total"):
                 wait = random.uniform(*self.spacing)
             else:

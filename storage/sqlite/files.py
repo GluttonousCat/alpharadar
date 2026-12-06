@@ -57,13 +57,22 @@ class FilesDatabase(BaseDatabase):
         self.conn.commit()
 
     def add_file(self, file_id: int, topic_id: int, name: str, size: int,
-                 file_hash: str = '', download_count: int = 0, create_time: str = ''):
-        """Add a file record"""
+                 file_hash: str = '', download_count: int = 0, create_time: str = '') -> bool:
+        """Add a file record; False when the file was listed before"""
         self.cursor.execute('''
             INSERT OR IGNORE INTO files
             (file_id, topic_id, name, size, hash, download_count, create_time)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         ''', (file_id, topic_id, name, size, file_hash, download_count, create_time))
+        return self.cursor.rowcount > 0
+
+    def downloaded_since(self, moment: datetime) -> int:
+        """Files whose download ended since ``moment`` (UTC), successfully or not"""
+        self.cursor.execute('''
+            SELECT COUNT(*) FROM files
+            WHERE download_status IN ('completed', 'failed') AND download_time >= ?
+        ''', (moment.strftime('%Y-%m-%d %H:%M:%S'),))
+        return self.cursor.fetchone()[0]
 
     def get_pending_files(self, limit: int = 1, order_by: str = 'create_time DESC') -> List[tuple]:
         """Get files pending download (excludes audio and other non-report files)"""
