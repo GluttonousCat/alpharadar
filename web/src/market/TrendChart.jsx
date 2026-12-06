@@ -3,13 +3,19 @@ import { CandlestickSeries, CrosshairMode, HistogramSeries, LineSeries, createCh
 import { boundedCache, captureView, isReleaseMode, chartMarkers, chartRows, restoreView, seriesUpdate } from './chartData'
 import OpportunityBadge from './OpportunityBadge'
 import { opportunityFor } from './opportunities'
+import { alpha, chartChrome, token } from '../lib/theme'
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
 const minuteFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 const timeLabel = (time, timeframe) => typeof time === 'number' ? (timeframe === '1D' ? dateFormat : minuteFormat).format(time * 1000) : ''
 const candle = ({ time, open, high, low, close }) => ({ time, open, high, low, close })
 const average = (row, field) => Number.isFinite(row[field]) ? { time: row.time, value: row[field] } : { time: row.time }
-const turnover = (row) => Number.isFinite(row.volume) && row.volume >= 0 ? { time: row.time, value: row.volume, color: row.close >= row.open ? '#e8776866' : '#55ad9266' } : { time: row.time }
+let volumeTone = null
+const turnover = (row) => {
+  if (!(Number.isFinite(row.volume) && row.volume >= 0)) return { time: row.time }
+  volumeTone ||= { up: alpha(token('--up'), 0.4), down: alpha(token('--down'), 0.4) }
+  return { time: row.time, value: row.volume, color: row.close >= row.open ? volumeTone.up : volumeTone.down }
+}
 const latestRange = (length) => ({ from: Math.max(0, length - 120), to: length + 4 })
 const signalRange = (rows) => {
   const index = rows.findIndex((row) => row.tracking_signal)
@@ -52,21 +58,23 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
 
   // The canvas and series live for this component's lifetime, not per response.
   useEffect(() => {
+    const chrome = chartChrome()
     const chart = createChart(host.current, {
       autoSize: true,
-      layout: { background: { color: '#111110' }, textColor: '#97948c', fontFamily: 'Segoe UI, Microsoft YaHei, sans-serif', panes: { separatorColor: '#292721' } },
-      grid: { vertLines: { color: '#1b1b18' }, horzLines: { color: '#24231e' } },
-      crosshair: { mode: CrosshairMode.Normal },
+      layout: { ...chrome.layout, fontFamily: 'Segoe UI, Microsoft YaHei, sans-serif', panes: { separatorColor: token('--chart-border') } },
+      grid: chrome.grid,
+      crosshair: { ...chrome.crosshair, mode: CrosshairMode.Normal },
       kineticScroll: { mouse: true, touch: true },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
-      rightPriceScale: { borderColor: '#302b23' },
-      timeScale: { borderColor: '#302b23', rightOffset: 4, barSpacing: 8, minBarSpacing: .1, lockVisibleTimeRangeOnResize: true },
+      rightPriceScale: chrome.rightPriceScale,
+      timeScale: { ...chrome.timeScale, rightOffset: 4, barSpacing: 8, minBarSpacing: .1, lockVisibleTimeRangeOnResize: true },
     })
-    const candles = chart.addSeries(CandlestickSeries, { upColor: '#e87768', downColor: '#55ad92', wickUpColor: '#e87768', wickDownColor: '#55ad92', borderVisible: false })
-    const fast = chart.addSeries(LineSeries, { color: '#dfb671', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
-    const quick = chart.addSeries(LineSeries, { color: '#d89bc1', lineWidth: 1, priceLineVisible: false, lastValueVisible: false })
-    const slow = chart.addSeries(LineSeries, { color: '#98a9cb', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
+    const up = token('--up'), down = token('--down')
+    const candles = chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false })
+    const fast = chart.addSeries(LineSeries, { color: token('--ma-fast'), lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
+    const quick = chart.addSeries(LineSeries, { color: token('--ma-quick'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false })
+    const slow = chart.addSeries(LineSeries, { color: token('--ma-slow'), lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1)
     const markers = createSeriesMarkers(candles, [])
     chart.panes()[0].setStretchFactor(4)
@@ -147,7 +155,7 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
   useEffect(() => {
     const state = api.current
     if (state.priceLine) { state.candles.removePriceLine(state.priceLine); state.priceLine = null }
-    if (rows.length && stop > 0) state.priceLine = state.candles.createPriceLine({ price: stop, color: config?.selection_mode === 'tracking' ? '#dfb671' : '#c68979', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: stopLabel })
+    if (rows.length && stop > 0) state.priceLine = state.candles.createPriceLine({ price: stop, color: config?.selection_mode === 'tracking' ? token('--ma-fast') : token('--danger'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: stopLabel })
   }, [stop, stopLabel, rows.length, config?.selection_mode])
 
   useEffect(() => {
@@ -191,7 +199,7 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
       </select></label>}
     {timeframe === '1D' && <div className="trend-history-range" role="group" aria-label="日K历史范围"><span>日K · 近5年可用历史</span><button onClick={() => showDays(63)}>近3月</button><button onClick={() => showDays(252)}>近1年</button><button onClick={() => showDays(rows.length)}>近5年</button></div>}
     <div className="trend-chart-legend">
-      <span style={{ color: '#d89bc1' }}>M8{Number.isFinite(active?.ma8) ? ` · ${active.ma8.toFixed(2)}` : ''}</span><span className="trend-legend-fast">M13{Number.isFinite(active?.ma13) ? ` · ${active.ma13.toFixed(2)}` : ''}</span><span className="trend-legend-slow">M21{Number.isFinite(active?.ma21) ? ` · ${active.ma21.toFixed(2)}` : ''}</span>
+      <span className="trend-legend-quick">M8{Number.isFinite(active?.ma8) ? ` · ${active.ma8.toFixed(2)}` : ''}</span><span className="trend-legend-fast">M13{Number.isFinite(active?.ma13) ? ` · ${active.ma13.toFixed(2)}` : ''}</span><span className="trend-legend-slow">M21{Number.isFinite(active?.ma21) ? ` · ${active.ma21.toFixed(2)}` : ''}</span>
       {config?.selection_mode === 'mtf' && active?.trend_state && <span>60F背景：{active.trend_state}</span>}
       {config?.selection_mode !== 'tracking' && active && opportunityFor(active).key !== 'unknown' && <OpportunityBadge value={active} />}
       {config?.selection_mode !== 'tracking' && active?.parent_trend_label && <span>母趋势：{active.parent_trend_label}{active.parent_pullback_bars > 0 ? ` · 回调${active.parent_pullback_bars}根日K` : ''}{active.local_trigger_label ? ` · ${active.local_trigger_label}` : ''}</span>}

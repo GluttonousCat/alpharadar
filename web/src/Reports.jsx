@@ -4,6 +4,7 @@ import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { platformApi } from './platformApi'
 import { claimSections, insightTitles } from './reports/claimSections'
+import './reports/reports.css'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
 const MARKET_LABEL = { A股: 'A股', H股: 'H股', 台股: 'TW股', TW股: 'TW股', 日股: '日股', 韩股: '韩股', 美股: '美股', 欧洲股: '欧洲股', 东南亚股: '东南亚股', 宏观: '宏观', 商品: '商品', 行业: '行业', 其他: '其他' }
@@ -95,7 +96,7 @@ function AnalysisOverview({ data }) {
         <div className="report-meta">
           {materialLabel && <strong>{materialLabel}</strong>}
           {showRating && (
-            <span className="badge EARLY">{commentary ? '材料转述评级' : '材料所列评级'} · {data.rating}</span>
+            <span className="badge accent">{commentary ? '材料转述评级' : '材料所列评级'} · {data.rating}</span>
           )}
         </div>
       )}
@@ -338,14 +339,10 @@ export default function Reports() {
         <div>
           <h2>研报中心</h2>
         </div>
-        <div className="controls" style={{ padding: 0 }}>
+        <div className="controls">
           <div className="control">
             <input
-              style={{
-                background: 'var(--bg-2)', color: 'var(--text)',
-                border: '1px solid var(--border)', borderRadius: 7, padding: '7px 10px',
-                width: 220, fontSize: 13, outline: 'none',
-              }}
+              className="report-search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && search()}
@@ -395,28 +392,28 @@ export default function Reports() {
                     <td className="report-title" title={r.title || ''}>
                       {r.title || '(无标题)'}
                     </td>
-                    <td className="dim" style={{ whiteSpace: 'nowrap' }}>{r.org_name || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td className="dim">{r.org_name || '—'}</td>
+                    <td>
                       {r.target
-                        ? <span className="sym" style={{ fontSize: 13 }}>{r.target}</span>
+                        ? <span className="sym">{r.target}</span>
                         : <span className="dim">—</span>}
                     </td>
                     <td className="dim">{r.industry || '—'}</td>
                     <td className="dim">{r.region || '—'}</td>
                     <td>{r.market
-                      ? <span className="badge FORM">{MARKET_LABEL[r.market] || r.market}</span>
+                      ? <span className="badge">{MARKET_LABEL[r.market] || r.market}</span>
                       : <span className="dim">—</span>}</td>
                     <td className="dim">{r.publish_date || '—'}</td>
                     <td>
-                      <span className={`badge ${r.analysis_status === 'done' ? 'EARLY' : r.analysis_status === 'failed' ? 'EXH' : 'FORMATION'}`}>
+                      <span className={`badge ${r.analysis_status === 'done' ? 'success' : r.analysis_status === 'failed' ? 'danger' : 'warn'}`}>
                         {ANALYSIS_LABEL[r.analysis_status] || '未分析'}
                       </span>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {r.analysis_status === 'done' ? (
-                        <span className="dim" style={{ fontSize: 12 }}>✓</span>
+                        <span className="dim report-done">✓</span>
                       ) : (
-                        <button className="btn ghost" style={{ padding: '4px 12px' }} disabled={busyId != null}
+                        <button className="btn ghost sm" disabled={busyId != null}
                           onClick={() => analyze(r)}>
                           {busyId === r.report_id ? '分析中…' : 'AI 分析'}
                         </button>
@@ -459,10 +456,10 @@ export default function Reports() {
             ) : (
               <>
                 <div className="modal-head">
-                  <h2 style={{ fontSize: 17 }}>{detail.title || `研报 #${detail.report_id}`}</h2>
+                  <h2>{detail.title || `研报 #${detail.report_id}`}</h2>
                   <span className="code">{detail.ts_code || detail.symbols || '未识别标的'}</span>
                   {detail.file_path && (
-                    <button className="btn ghost" style={{ padding: '5px 14px', marginLeft: 'auto' }}
+                    <button className="btn ghost sm modal-head-action"
                       onClick={() => downloadOriginal(detail)}>
                       ⬇ 下载原文
                     </button>
@@ -477,9 +474,9 @@ export default function Reports() {
                   <span>{detail.org_name || '未知机构'}</span>
                   <span>{detail.author || '未知作者'}</span>
                   <span>{detail.publish_date || '日期未知'}</span>
-                  <span className="badge EARLY">{detail.report_type || '研报'}</span>
-                  {detail.market && <span className="badge FORM">{MARKET_LABEL[detail.market] || detail.market}</span>}
-                  {detail.analysis_status === 'done' && <span className="badge DIG">已 AI 分析</span>}
+                  <span className="badge accent">{detail.report_type || '研报'}</span>
+                  {detail.market && <span className="badge">{MARKET_LABEL[detail.market] || detail.market}</span>}
+                  {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}
                 </div>
                 {detail.file_name && (
                   <div className="report-filename" title={detail.file_name}>原始文件: {detail.file_name}</div>
@@ -508,14 +505,14 @@ export default function Reports() {
         <div className="modal-mask" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAi() } }}>
           <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="AI 分析" tabIndex={-1} ref={aiDialog} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h2 style={{ fontSize: 17 }}>AI 分析</h2>
-              <span className="code" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 520 }}>
+              <h2>AI 分析</h2>
+              <span className="code ai-title">
                 {ai.title || `研报 #${ai.id}`}
               </span>
               <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析">×</button>
             </div>
 
-            <div className="panel-title" style={{ marginTop: 10 }}>Agent 流程</div>
+            <div className="panel-title">Agent 流程</div>
             <div className="agent-steps">
               {ai.stages.map((s, i) => (
                 <div key={i} className={`agent-step ${s.status}`}>
@@ -544,10 +541,10 @@ export default function Reports() {
 
             {ai.data && (
               <div className="ai-result">
-                <div className="panel-title" style={{ marginTop: 16 }}>结构化结果</div>
+                <div className="panel-title">结构化结果</div>
                 <div className="report-meta">
-                  {ai.data.market && <span className="badge FORM">{MARKET_LABEL[ai.data.market] || ai.data.market}</span>}
-                  {ai.data.report_type && <span className="badge DIG">{ai.data.report_type}</span>}
+                  {ai.data.market && <span className="badge">{MARKET_LABEL[ai.data.market] || ai.data.market}</span>}
+                  {ai.data.report_type && <span className="badge violet">{ai.data.report_type}</span>}
                   <span>{ai.data.org_name || '未知机构'}</span>
                   <span className="code">{ai.data.ts_code || (ai.data.symbols || []).join(', ') || '未识别标的'}</span>
                 </div>

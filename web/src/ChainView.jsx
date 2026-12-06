@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from './platformApi'
 import Markdownish from './components/Markdownish'
+import './chain/chain.css'
 
 // New-chain modal: dual channels — LLM-generated draft (editable) / hand-written YAML; server validates before saving
 function ForgeModal({ onClose, onCreated }) {

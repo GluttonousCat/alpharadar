@@ -1,4 +1,4 @@
-import { opportunityFor } from './opportunities.js'
+import { MARKER, opportunityFor } from './opportunities.js'
 import { isVisibleVersion, visibleVersion } from './screenVersion.js'
 
 // Only choose incremental updates when historical prices are unchanged.
@@ -18,14 +18,14 @@ export function signalMarkers(rows, { dailyEntry = false } = {}) {
     const stage = confirmed ? dailyEntry ? '日K入场' : count : r.reversal_ignition ? r.context_pattern === 'trend_pullback' ? '局部反转观察' : '观察' : r.resume_watch ? '再起观察' : r.first_watch ? '首阳观察' : '起势背景'
     return {
       time: r.time, position: r.reversal_ignition ? 'aboveBar' : 'belowBar', shape: confirmed ? kind.shape : 'circle',
-      color: background ? '#97948c' : typed ? kind.color : confirmed ? '#68bea2' : '#dfb671',
+      color: background ? MARKER.muted : typed ? kind.color : confirmed ? MARKER.buy : MARKER.signal,
       text: typed ? `${kind.label} · ${stage}` : stage,
     }
   })
 }
 
 const replayMarker = (row) => ({
-  time: row.time, position: 'belowBar', shape: 'circle', color: '#a4b7bf', text: `复盘 · ${row.replay_watch}`,
+  time: row.time, position: 'belowBar', shape: 'circle', color: MARKER.replay, text: `复盘 · ${row.replay_watch}`,
 })
 
 export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabel, releaseLabel, showReplayWatches = false) {
@@ -33,10 +33,10 @@ export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabe
     case 'tracking':
       return rows.flatMap((r) => {
         if (timeframe === '30F' && r.probe_label) return [{
-          time: r.time, position: 'aboveBar', shape: 'circle', color: '#dfb671', text: r.probe_label,
+          time: r.time, position: 'aboveBar', shape: 'circle', color: MARKER.signal, text: r.probe_label,
         }]
         if (r.tracking_signal) return [{
-          time: r.time, position: 'aboveBar', shape: 'arrowDown', color: '#dfb671', text: referenceLabel,
+          time: r.time, position: 'aboveBar', shape: 'arrowDown', color: MARKER.signal, text: referenceLabel,
         }]
         return showReplayWatches && timeframe === '60F' && r.replay_watch ? [replayMarker(r)] : []
       })
@@ -52,11 +52,11 @@ export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabe
         const buy = stage === '回测买入', sell = stage === '回测卖出', entry = stage === '入场候选'
         return { time: row.time, position: buy || entry ? 'belowBar' : 'aboveBar',
           shape: sell ? 'arrowDown' : buy ? 'arrowUp' : entry ? 'square' : 'circle',
-          color: sell ? '#ed9d88' : buy || entry ? '#68bea2' : opportunityFor(family).color,
+          color: sell ? MARKER.sell : buy || entry ? MARKER.buy : opportunityFor(family).color,
           text: `${visibleVersion}${historical ? '复盘' : buy || sell ? '全池' : '已发布'} · ${opportunityFor(family).label} · ${stage}` }
       }))
       const tracked = rows.filter((r) => r.tracking_signal).map((r) => ({
-        time: r.time, position: 'aboveBar', shape: 'circle', color: '#dfb671', text: referenceLabel,
+        time: r.time, position: 'aboveBar', shape: 'circle', color: MARKER.signal, text: referenceLabel,
       }))
       return [...pinned, ...formal, ...replay, ...tracked].sort((a, b) => a.time - b.time)
     }
