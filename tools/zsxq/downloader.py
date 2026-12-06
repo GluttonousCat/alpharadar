@@ -348,8 +348,18 @@ class FileDownloader:
             if not data:
                 stats['error'] = '文件清单请求失败'
                 walk["fails"] += 1
-                if walk["fails"] >= 3:      # where the list stopped may no longer be readable: start at the newest page
+                if walk["fails"] >= 3 and walk.get("index") is not None:
+                    # The place the list stopped may no longer be readable: read from the
+                    # newest page again. Sent back twice without getting through, the walk
+                    # is given up rather than asked for over and over; what lies behind it
+                    # is put on record.
+                    walk["restarts"] = walk.get("restarts", 0) + 1
                     walk["index"], walk["first"], walk["fails"] = None, None, 0
+                    if walk["restarts"] >= 2:
+                        logger.error(f"文件清单两次从头重读仍翻不过去, 回补中止: {walk.get('frontier')} 之前还有未列出的文件")
+                        stats.update(error='文件清单无法翻页, 回补中止', done=True, unfilled=walk.get("frontier"))
+                elif walk["fails"] >= 3:
+                    walk["fails"] = 0      # already failing from the newest page: a round at a time
                 break
 
             listed = data.get('resp_data', {}).get('files', [])

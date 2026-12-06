@@ -361,6 +361,8 @@ def test_where_a_list_stopped_is_remembered_until_it_has_caught_up():
     assert read_json(fetch._history_file("g")) == {"files": {"index": "p2"}}
     fetch._keep("g", "files", {"walk": None, "done": True})
     assert read_json(fetch._history_file("g")) == {}
+    fetch._keep("g", "files", {"walk": None, "done": True, "unfilled": "2026-11-26T19:19:51.772+0800"})
+    assert read_json(fetch._history_file("g")) == {"files_unfilled": "2026-11-26T19:19:51.772+0800"}   # given up: on record
 
 
 def test_a_round_downloads_the_newest_file_and_takes_each_list_one_page_further(monkeypatch):

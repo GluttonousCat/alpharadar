@@ -46,7 +46,42 @@ def test_a_topic_walk_whose_pages_keep_failing_starts_again_at_the_newest(crawle
     monkeypatch.setattr(crawler_, "fetch_topics", lambda **kwargs: None)
     outcome = crawler_.collect_topics(walk=walk)
     assert outcome["errors"] == 1 and not outcome["done"]
-    assert outcome["walk"] == {"frontier": walk["frontier"], "end_time": None, "fails": 0}
+    assert outcome["walk"] == {"frontier": walk["frontier"], "end_time": None, "fails": 0, "restarts": 1}
+
+
+def test_a_topic_walk_sent_back_twice_without_getting_through_is_given_up(crawler_, monkeypatch):
+    """The same unreadable page is not asked for over and over; the part that was not
+    reached is put on record instead."""
+    frontier = "2026-11-26T19:31:57.841+0800"
+
+    def failing(walk):
+        for _ in range(3):
+            outcome = crawler_.collect_topics(walk=walk)
+            walk = outcome["walk"]
+        return outcome, walk
+
+    monkeypatch.setattr(crawler_, "fetch_topics", lambda **kwargs: None)
+    _, walk = failing({"frontier": frontier, "end_time": "2026-12-01T00:00:00.000+0800", "fails": 0})
+    assert walk["end_time"] is None and walk["restarts"] == 1
+    monkeypatch.setattr(crawler_, "fetch_topics",
+                        lambda **kwargs: _page((5, "2026-12-06T10:00:00.000+0800")))
+    served = crawler_.collect_topics(walk=walk)
+    assert not served["done"] and served["walk"]["end_time"] == "2026-12-06T09:59:59.999+0800"
+    monkeypatch.setattr(crawler_, "fetch_topics", lambda **kwargs: None)
+    outcome, _ = failing(served["walk"])
+    assert outcome["done"] and outcome["unfilled"] == frontier
+
+
+def test_a_topic_page_failing_from_the_newest_is_tried_again_a_round_at_a_time(crawler_, monkeypatch):
+    """A list that cannot be read at all is an outage, not a stale place: it is left for
+    the next round and never given up on."""
+    walk = {"frontier": "2026-11-26T19:31:57.841+0800", "end_time": None, "fails": 2}
+    monkeypatch.setattr(crawler_, "fetch_topics", lambda **kwargs: None)
+    for _ in range(4):
+        outcome = crawler_.collect_topics(walk=walk)
+        walk = outcome["walk"]
+        assert not outcome["done"] and "unfilled" not in outcome
+    assert walk == {"frontier": "2026-11-26T19:31:57.841+0800", "end_time": None, "fails": 0}
 
 
 def test_a_topic_page_that_no_longer_moves_back_is_left_alone(crawler_, monkeypatch):

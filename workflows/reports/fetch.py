@@ -44,13 +44,16 @@ def _history_file(group_id: str):
 
 def _keep(group_id: str, stream: str, outcome: dict) -> None:
     """Remember where a list stopped so that the next round continues there. A list that
-    has got back to the files and topics stored before leaves nothing behind."""
+    has got back to the files and topics stored before leaves nothing behind; one that
+    was given up leaves the point it did not get past."""
     if "walk" not in outcome:
         return                                  # nothing was read
     path = _history_file(group_id)
     history = read_json(path)
     if outcome["done"]:
         history.pop(stream, None)
+        if outcome.get("unfilled"):
+            history[f"{stream}_unfilled"] = outcome["unfilled"]
     else:
         history[stream] = outcome["walk"]
     write_json(path, history)

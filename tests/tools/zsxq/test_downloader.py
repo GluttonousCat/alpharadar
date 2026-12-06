@@ -212,14 +212,53 @@ def test_a_list_stopped_by_its_page_budget_is_continued_where_it_stopped(downloa
 def test_a_walk_whose_pages_keep_failing_starts_again_at_the_newest_one(downloader_, monkeypatch):
     """The place the list stopped may have gone stale. It is left for the newest page, but
     the walk still ends where it began, so what lies behind is not passed over."""
-    walk = {"frontier": "2026-11-26T19:19:51.772+0800", "index": "p40", "first": 400, "fails": 0}
+    frontier = "2026-11-26T19:19:51.772+0800"
     _serve(monkeypatch, downloader_, {})
-    failed = downloader_.collect_files(max_pages=1, walk=walk)
-    assert failed["error"] and not failed["done"] and failed["walk"] == {**walk, "fails": 1}
-    twice = downloader_.collect_files(max_pages=1, walk=failed["walk"])
-    thrice = downloader_.collect_files(max_pages=1, walk=twice["walk"])
-    assert not thrice["done"]
-    assert thrice["walk"] == {"frontier": "2026-11-26T19:19:51.772+0800", "index": None, "first": None, "fails": 0}
+    walk = {"frontier": frontier, "index": "p40", "first": 400, "fails": 0}
+    outcomes = []
+    for _ in range(3):
+        outcomes.append(downloader_.collect_files(max_pages=1, walk=walk))
+        walk = outcomes[-1]["walk"]
+    assert [outcome["walk"]["fails"] for outcome in outcomes] == [1, 2, 0]
+    assert outcomes[-1]["walk"] == {"frontier": frontier, "index": None, "first": None,
+                                    "fails": 0, "restarts": 1}
+    assert not any(outcome["done"] for outcome in outcomes)
+
+
+def test_a_walk_sent_back_twice_without_getting_through_is_given_up(downloader_, monkeypatch):
+    """Asking for the same unreadable page over and over is the one thing the account
+    must be spared; the part that was not reached is put on record instead."""
+    frontier = "2026-11-26T19:19:51.772+0800"
+
+    def failing(walk):
+        for _ in range(3):
+            outcome = downloader_.collect_files(max_pages=1, walk=walk)
+            walk = outcome["walk"]
+        return outcome, walk
+
+    _serve(monkeypatch, downloader_, {})
+    first, walk = failing({"frontier": frontier, "index": "p9", "first": 9, "fails": 0})
+    assert not first["done"] and walk["index"] is None                 # sent back to the newest page
+    _serve(monkeypatch, downloader_, {None: _page((5, "2026-12-06T10:00:00.000+0800"), index="p2")})
+    served = downloader_.collect_files(max_pages=1, walk=walk)
+    assert not served["done"] and served["walk"]["index"] == "p2"     # read again from the newest page
+    asked = _serve(monkeypatch, downloader_, {})
+    second, _ = failing(served["walk"])
+    assert second["done"] and second["error"] == "文件清单无法翻页, 回补中止"
+    assert second["unfilled"] == frontier and len(asked) == 3         # then no page is asked for again
+
+
+def test_a_list_failing_from_the_newest_page_is_tried_again_a_round_at_a_time(downloader_, monkeypatch):
+    """A list that cannot be read at all is an outage, not a stale place: it is left for
+    the next round and never given up on."""
+    walk = {"frontier": "2026-11-26T19:19:51.772+0800", "index": None, "first": None, "fails": 2}
+    asked = _serve(monkeypatch, downloader_, {})
+    for _ in range(4):
+        outcome = downloader_.collect_files(max_pages=1, walk=walk)
+        walk = outcome["walk"]
+        assert not outcome["done"] and "unfilled" not in outcome
+    assert len(asked) == 4 and walk == {"frontier": "2026-11-26T19:19:51.772+0800", "index": None,
+                                        "first": None, "fails": 0}
 
 
 def test_a_list_that_serves_the_same_page_again_is_left_alone(downloader_, monkeypatch):
