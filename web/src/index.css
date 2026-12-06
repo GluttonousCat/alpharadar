@@ -308,6 +308,8 @@ table.grid tbody td:last-child { border-right: 1px solid var(--border); border-r
 .logout-btn { width: 100%; min-height: 36px; padding: 8px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .logout-icon { flex-shrink: 0; }
 .main { flex: 1; min-width: 0; overflow: auto; }
+/* A kept-alive page lays out as if it were a direct child of .main; [hidden] still hides it. */
+.page-host:not([hidden]) { display: contents; }
 .sidebar-backdrop { display: none; }
 .sidebar.is-collapsed { width: var(--nav-rail-width); }
 .sidebar.is-collapsed .brand-copy, .sidebar.is-collapsed .side-brand .logo-mark,
@@ -923,3 +925,8 @@ table.grid tbody td:last-child { border-right: 1px solid var(--border); border-r
 /* Shared opportunity labels for stock charts, screeners and backtest trades. */
 .opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 35%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--opportunity-color) 9%, transparent); color: var(--opportunity-color); font-size: 10px; font-weight: 500; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
 .opportunity-badge > span { font-size: 11px; }
+
+/* Reports: the current page stays readable while the next one loads; rows open by keyboard. */
+.grid.is-refreshing tbody { opacity: .5; transition: opacity .12s ease-out; }
+.grid tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.modal:focus { outline: none; }

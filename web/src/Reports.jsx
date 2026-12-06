@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import useDialog from './components/useDialog'
+import { frameBatcher } from './lib/frameBatch'
+import { applyAnalysisEvent } from './reports/analysisEvents'
 import { platformApi } from './platformApi'
 import { claimSections, insightTitles } from './reports/claimSections'
 
@@ -212,6 +215,8 @@ export default function Reports() {
   const streamBoxRef = useRef(null)
 
   const pageSize = 15
+  const detailDialog = useDialog(Boolean(detail))
+  const aiDialog = useDialog(Boolean(ai))
 
   const load = async (p = page, searchQuery = query) => {
     reloadList.current = () => load(p, searchQuery)
@@ -304,24 +309,16 @@ export default function Reports() {
     setAi({ id: r.report_id, title: r.title, stages: [], text: '', data: null, error: null, done: false })
     let saved = false
     let streamFinished = false
+    // Model output arrives faster than the screen refreshes; apply it once per frame.
+    const events = frameBatcher((batch) => setAi((prev) => batch.reduce((state, ev) => applyAnalysisEvent(state, ev, r.report_id), prev)))
     const handle = platformApi.analyzeReportStream(r.report_id, (ev) => {
       if (ev.type === 'data') saved = true
       if (ev.type === 'done') streamFinished = true
-      setAi((prev) => {
-        if (!prev || prev.id !== r.report_id) return prev
-        if (ev.type === 'stage') {
-          // New stage arrived: mark all previous as done, current one becomes the active step
-          return { ...prev, stages: [...prev.stages.map((s) => ({ ...s, status: 'ok' })), { message: ev.message, status: 'active' }] }
-        }
-        if (ev.type === 'delta') return { ...prev, text: prev.text + ev.text }
-        if (ev.type === 'data') return { ...prev, data: ev.data }
-        if (ev.type === 'error') return { ...prev, error: ev.message, stages: prev.stages.map((s) => s.status === 'active' ? { ...s, status: 'failed' } : s) }
-        if (ev.type === 'done') return { ...prev, done: true, stages: prev.stages.map((s) => s.status === 'active' ? { ...s, status: 'ok' } : s) }
-        return prev
-      })
+      events.push(ev)
     })
     aiAbortRef.current = handle.abort
     handle.promise
+      .finally(() => events.flush())
       .then(() => {
         if (aiAbortRef.current === handle.abort && !streamFinished) throw new Error('分析连接中断，可在详情中查看已保存的结果。')
       })
@@ -374,15 +371,15 @@ export default function Reports() {
       </div>
 
       <div className="table-wrap">
-        {loading ? (
+        {loading && !items.length ? (
           <div className="loading"><div className="spinner" />加载中…</div>
         ) : error ? (
           <div className="error">{error}</div>
         ) : items.length === 0 ? (
-          <div className="empty">暂无研报。请先运行知识星球爬虫并同步到 PG (scripts/sync_zsxq_to_pg.py)。</div>
+          <div className="empty">暂无研报。请先运行知识星球采集并同步入库（python -m workflows.reports.sync）。</div>
         ) : (
           <>
-            <table className="grid">
+            <table className={`grid${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
               <thead>
                 <tr>
                   <th>标题</th><th>机构</th><th>标的</th><th>行业</th><th>地区</th>
@@ -391,7 +388,8 @@ export default function Reports() {
               </thead>
               <tbody>
                 {items.map((r) => (
-                  <tr key={r.report_id} onClick={() => openDetail(r.report_id)}>
+                  <tr key={r.report_id} tabIndex={0} title="Enter 打开详情" onClick={() => openDetail(r.report_id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.report_id) }}>
                     <td style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.title || ''}>
                       {r.title || '(无标题)'}
                     </td>
@@ -450,8 +448,8 @@ export default function Reports() {
       </div>
 
       {detail && (
-        <div className="modal-mask" onClick={closeDetail}>
-          <div className="modal report-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-mask" onClick={closeDetail} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeDetail() } }}>
+          <div className="modal report-modal" role="dialog" aria-modal="true" aria-label={detail.title || '研报详情'} tabIndex={-1} ref={detailDialog} onClick={(e) => e.stopPropagation()}>
             {detail.loading ? (
               <div className="loading"><div className="spinner" />加载研报…</div>
             ) : detail.error ? (
@@ -471,7 +469,7 @@ export default function Reports() {
                     onClick={() => { closeDetail(); analyze(detail) }}>
                     {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
                   </button>
-                  <button className="modal-close" onClick={closeDetail}>×</button>
+                  <button className="modal-close" onClick={closeDetail} aria-label="关闭详情">×</button>
                 </div>
                 <div className="report-meta">
                   <span>{detail.org_name || '未知机构'}</span>
@@ -505,14 +503,14 @@ export default function Reports() {
       )}
 
       {ai && (
-        <div className="modal-mask">
-          <div className="modal ai-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-mask" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAi() } }}>
+          <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="AI 分析" tabIndex={-1} ref={aiDialog} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h2 style={{ fontSize: 17 }}>AI 分析</h2>
               <span className="code" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 520 }}>
                 {ai.title || `研报 #${ai.id}`}
               </span>
-              <button className="modal-close" onClick={closeAi}>×</button>
+              <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析">×</button>
             </div>
 
             <div className="panel-title" style={{ marginTop: 10 }}>Agent 流程</div>
