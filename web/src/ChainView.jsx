@@ -197,6 +197,8 @@ export default function ChainView({ canEdit = false }) {
   function gotoAlpha(name) {
     sessionStorage.setItem('chat:pending', `${name}的预期差`)
     window.location.hash = 'chat'
+    // The chat page may already be open in the background; tell it a question is waiting.
+    window.dispatchEvent(new Event('chat:pending'))
   }
 
   const activeMeta = chains.find((c) => c.chain_id === active)

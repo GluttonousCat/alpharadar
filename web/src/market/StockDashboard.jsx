@@ -1,11 +1,11 @@
 import { isReleaseMode } from './chartData'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import { startPolling } from '../lib/polling'
 import TrendChart from './TrendChart'
 import MarketBreadth from './MarketBreadth'
 import MarketFreshness from './MarketFreshness'
-import useStockChart from './useStockChart'
+import useStockChart, { prefetchStockChart } from './useStockChart'
 import OpportunityBadge from './OpportunityBadge'
 import ScreenVersionBadge from './ScreenVersionBadge'
 import IndustryLabel from './IndustryLabel'
@@ -22,6 +22,14 @@ const SignalTracking = lazy(() => import('./SignalTracking'))
 const IntradayWatch = lazy(() => import('./IntradayWatch'))
 const ClosingReview = lazy(() => import('./ClosingReview'))
 const LimitBoard = lazy(() => import('./LimitBoard'))
+
+// One list entry. Selecting a stock or starring one re-renders only the rows it changes.
+const StockRow = memo(function StockRow({ row: r, selected, starred, industries, onSelect, onToggleStar }) {
+  return <div className={`trend-stock-row ${selected ? 'selected' : ''}`}>
+    <button className="trend-star" aria-label={`${starred ? '移出' : '加入'}自选 ${r.name}`} onClick={() => onToggleStar(r.ts_code)}>{starred ? '★' : '☆'}</button>
+    <button className="trend-stock-select" data-code={r.ts_code} aria-current={selected ? 'true' : undefined} onClick={() => onSelect(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board || "未分类"}</small><OpportunityBadge value={r} /></span><span><b className={r.eligible ? 'trend-gold' : ''}>{r.score.toFixed(2)}</b><small className={r.eligible ? 'trend-gold' : ''}>{r.state}</small></span></button>
+  </div>
+})
 
 function HistoryChart({ code, snapshot }) {
   const { detail, busy, error } = useStockChart(code, snapshot.run_id, '60F')
@@ -108,27 +116,52 @@ export default function StockDashboard({ user }) {
       stopPolling?.()
     }
   }, [refreshRequest])
+  // Typing stays responsive: the list follows the query at lower priority, and each
+  // stock's search text is built once per snapshot instead of on every keystroke.
+  const deferredQuery = useDeferredValue(query)
+  const searchText = useMemo(() => new Map((snapshot?.data || []).map((r) => [r, stockSearchText(r, industries)])), [snapshot, industries])
   const rows = useMemo(() => {
-    const search = query.trim().toUpperCase()
-    return (snapshot?.data || []).filter((r) => meetsDisplayScore(r) && (!search || stockSearchText(r, industries).includes(search))
+    const search = deferredQuery.trim().toUpperCase()
+    return (snapshot?.data || []).filter((r) => meetsDisplayScore(r) && (!search || searchText.get(r).includes(search))
       && (!index || r.indices.includes(index))
       && (!board || r.board === board)
       && (!pattern || opportunityFor(r).key === pattern)
       && (mode === 'all' || mode === 'star' && stars.includes(r.ts_code) || mode === 'candidate' && (riskMode ? r.setup_watch : freshMode ? r.trend60?.fresh : r.eligible) || mode === 'entry' && r.eligible || mode === 'first' && r.state === '首阳观察' || mode === 'resume' && r.state === '回调再起观察' || mode === 'observe' && ['形态观察', '市场暂停新仓', '首次回调观察', '早期反转观察', ...(freshMode ? [] : ['等待日K确认', '60F趋势未确认']), '回调再起观察', '趋势观察', '等待启动', '等待形态', '启动已过'].includes(r.state)))
       .sort((a, b) => sort === 'allocation' ? (a.opportunity_rank ?? Infinity) - (b.opportunity_rank ?? Infinity) || b.score - a.score : sort === 'efficiency' && freshMode ? (a.trend60?.age_bars ?? 1e9) - (b.trend60?.age_bars ?? 1e9) : sort === 'efficiency' ? (b.startup?.efficiency ?? b.metrics?.efficiency ?? 0) - (a.startup?.efficiency ?? a.metrics?.efficiency ?? 0) : sort === 'risk' ? (a.risk_pct ?? 1e9) - (b.risk_pct ?? 1e9) : b.score - a.score || a.ts_code.localeCompare(b.ts_code))
-  }, [snapshot, query, index, mode, sort, stars, pattern, board, freshMode, riskMode, industries])
+  }, [snapshot, deferredQuery, searchText, index, mode, sort, stars, pattern, board, freshMode, riskMode])
   const match = /^(\d{6})(?:\.(SH|SZ|BJ))?$/.exec(query.trim().toUpperCase())
   const lookup = match && `${match[1]}.${match[2] || (/^(?:[48]|92)/.test(match[1]) ? 'BJ' : match[1].startsWith('6') ? 'SH' : 'SZ')}`
   const selected = rows.find((r) => r.ts_code === code)
+  const listRef = useRef(null)
+  // ↑/↓ move through the visible list; focus follows so the list scrolls with it.
+  function onListKeyDown(e) {
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey) return
+    const visible = rows.slice(0, visibleCount)
+    const at = visible.findIndex((r) => r.ts_code === code)
+    const next = visible[Math.min(visible.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))]
+    if (!next) return
+    e.preventDefault()
+    setCode(next.ts_code)
+    listRef.current?.querySelector(`[data-code="${next.ts_code}"]`)?.focus()
+  }
+  // Once the open chart has loaded, fetch the neighbours' charts in the background.
+  const runId = snapshot?.run_id
+  useEffect(() => {
+    if (section !== 'screen' || !code || !runId || chartBusy) return
+    const timer = setTimeout(() => {
+      const at = rows.findIndex((r) => r.ts_code === code)
+      for (const r of [rows[at + 1], rows[at - 1]]) if (r) prefetchStockChart(r.ts_code, runId, chartTimeframe, chartRevision)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [section, code, runId, chartTimeframe, chartRevision, chartBusy, rows])
   useEffect(() => {
     if (rows.length && !rows.some((r) => r.ts_code === code)) setCode(rows[0].ts_code)
     if (!rows.length) setCode('')
   }, [rows, code])
-  function toggleStar(value) {
-    const next = stars.includes(value) ? stars.filter((s) => s !== value) : [...stars, value]
-    setStars(next)
-    try { localStorage.setItem(starKey, JSON.stringify(next)) } catch { /* Browsing remains usable if storage is unavailable. */ }
-  }
+  const toggleStar = useCallback((value) => setStars((old) => old.includes(value) ? old.filter((s) => s !== value) : [...old, value]), [])
+  useEffect(() => {
+    try { localStorage.setItem(starKey, JSON.stringify(stars)) } catch { /* Browsing remains usable if storage is unavailable. */ }
+  }, [starKey, stars])
   function exportCsv() {
     const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const csv = [['代码', '名称', '板块', '60F原始起点', '反转根数', '距起点ATR', '入场周期', '机会分类', '母趋势背景', '母趋势截止', '回调日K根数', '局部触发', '机会类型', '状态', snapshot.metadata.config.selection_mode === 'resonance' ? '量价共振分' : releaseMode ? '当日排序分' : '质量分', '60F趋势背景', '本轮转强时间', '前次起势背景时间', '结构证据', '收复位', '推进阳线数', '启动总根数', '本段效率', 'ER20', 'ADX', '参考止损', '风险距离%', '筛选解释', '策略截止', '筛选版本'], ...rows.map((r) => [r.ts_code, r.name, r.board, r.trend60?.origin, r.trend60?.age_bars, r.trend60?.gain_atr, SCREEN_TIMEFRAME, opportunityFor(r).label, r.parent_trend_label, r.parent_context_end, r.parent_pullback_bars, r.local_trigger_label, r.pattern_label, r.state, r.score, r.trend60?.state, r.startup?.start || (r.eligible ? r.bar_end : ''), r.startup?.parent_start, r.startup?.evidence, r.startup?.neckline, r.startup?.bullish_count, r.startup?.age_bars, r.startup?.efficiency, r.metrics?.efficiency, r.metrics?.adx, r.stop_price, r.risk_pct, r.reason, viewAsOf, snapshot.version])].map((r) => r.map(escape).join(',')).join('\r\n')
@@ -175,11 +208,9 @@ export default function StockDashboard({ user }) {
           {(dualMode || freshMode || riskMode) && <select aria-label="机会类型" value={pattern} onChange={e=>setPattern(e.target.value)}><option value="">趋势回调 / 底部反转 · 全部</option><option value="trend_pullback">↑ 趋势回调（含首次与后续）</option><option value="base_rebound">■ 底部反转（含阴跌 / 深坑修复）</option></select>}
           <div className="trend-tabs">{[['candidate', (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', '观察'], ['star', '自选'], ['all', '全部']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} onClick={() => setMode(key)}>{label}{key === 'star' ? ` ${stars.length}` : ''}</button>)}</div>
           <div className="trend-list-heading"><span><ScreenVersionBadge version={snapshot.version} />　{rows.length} 只股票 · {meta.config.selection_mode === 'resonance' ? `＞${meta.tracking_min_score}` : `≥${MIN_DISPLAY_SCORE}`}分</span><select aria-label="排序" value={sort} onChange={(e) => setSort(e.target.value)}><option value="score">评分排序</option>{meta.config.allocation_revision && <option value="allocation">次日候选优先级</option>}<option value="efficiency">{freshMode ? "反转起点新近排序" : "趋势效率排序"}</option><option value="risk">风险距离排序</option></select><button onClick={exportCsv} title="导出当前筛选" aria-label="导出当前筛选">↓</button></div>
-          <div className="trend-stock-list">
-            {rows.slice(0, visibleCount).map((r) => <div className={`trend-stock-row ${code === r.ts_code ? 'selected' : ''}`} key={r.ts_code}>
-              <button className="trend-star" aria-label={`${stars.includes(r.ts_code) ? '移出' : '加入'}自选 ${r.name}`} onClick={() => toggleStar(r.ts_code)}>{stars.includes(r.ts_code) ? '★' : '☆'}</button>
-              <button className="trend-stock-select" onClick={() => setCode(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board || "未分类"}</small><OpportunityBadge value={r} /></span><span><b className={r.eligible ? 'trend-gold' : ''}>{r.score.toFixed(2)}</b><small className={r.eligible ? 'trend-gold' : ''}>{r.state}</small></span></button>
-            </div>)}
+          <div className="trend-stock-list" ref={listRef} onKeyDown={onListKeyDown} aria-busy={query !== deferredQuery} title="选中股票后可用 ↑/↓ 切换">
+            {rows.slice(0, visibleCount).map((r) => <StockRow key={r.ts_code} row={r} selected={code === r.ts_code} starred={stars.includes(r.ts_code)}
+              industries={industries} onSelect={setCode} onToggleStar={toggleStar} />)}
             {rows.length > visibleCount && <button className="btn ghost" onClick={() => setVisibleCount(n => n + 250)}>继续显示（已显示 {visibleCount} / {rows.length}）</button>}
             {!rows.length && <div className="trend-empty">{query.trim() ? <>
               <p>当前筛选条件下未找到匹配标的。</p>

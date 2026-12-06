@@ -1,13 +1,28 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import FeatureBoundary from './components/FeatureBoundary'
-const AgentChat = lazy(() => import('./chat/AgentChat'))
-const Reports = lazy(() => import('./Reports'))
+import { whenIdle } from './lib/idle'
+
+// One promise per page chunk, shared by lazy() and the idle prefetch below. A failed
+// load is forgotten, so a network blip during prefetch does not break the page for good.
+const once = (load) => {
+  let promise
+  return () => (promise ??= load().catch((error) => { promise = undefined; throw error }))
+}
+const loadChat = once(() => import('./chat/AgentChat'))
+const loadMarket = once(() => import('./market/StockDashboard'))
+const loadReports = once(() => import('./Reports'))
+const AgentChat = lazy(loadChat)
+const Reports = lazy(loadReports)
 const ChainView = lazy(() => import('./ChainView'))
 const UserAdmin = lazy(() => import('./UserAdmin'))
 const Monitor = lazy(() => import('./monitor/Monitor'))
-const StockDashboard = lazy(() => import('./market/StockDashboard'))
+const StockDashboard = lazy(loadMarket)
 const QuantDashboard = lazy(() => import('./quant/QuantDashboard'))
+
+// The daily pages stay mounted once opened: switching back keeps filters, the selected
+// stock and scroll position, and an answer still streaming in the chat keeps going.
+const KEEP_ALIVE = new Set(['chat', 'market', 'reports'])
 
 // Navigation definition: items with adminOnly are greyed out and unclickable for non-admins
 
@@ -39,6 +54,19 @@ export default function Platform({ user, onLogout }) {
     const target = NAV.find((n) => n.key === window.location.hash.slice(1))
     return target && !(target.adminOnly && !isAdmin) && !(target.superOnly && !isSuper) ? target.key : 'chat'
   })
+  const [opened, setOpened] = useState(() => new Set(KEEP_ALIVE.has(nav) ? [nav] : []))
+  if (KEEP_ALIVE.has(nav) && !opened.has(nav)) setOpened(new Set(opened).add(nav))
+  const mainRef = useRef(null)
+  const navRef = useRef(nav)
+  const scrollTops = useRef(new Map())
+
+  useEffect(() => whenIdle(() => { for (const load of [loadChat, loadMarket, loadReports]) load().catch(() => {}) }), [])
+
+  // Each page keeps its own place in the shared scroll container.
+  useLayoutEffect(() => {
+    navRef.current = nav
+    if (mainRef.current) mainRef.current.scrollTop = scrollTops.current.get(nav) ?? 0
+  }, [nav])
 
   useEffect(() => {
     const onExpired = () => onLogout()
@@ -118,17 +146,25 @@ export default function Platform({ user, onLogout }) {
         </div>
       </aside>
 
-      <main className="main">
-        <FeatureBoundary key={nav}><Suspense fallback={<div className="loading"><div className="spinner" />正在加载页面…</div>}>
-        {nav === 'chat' && <AgentChat />}
-        {nav === 'market' && <StockDashboard key={user.username} user={user} />}
+      <main className="main" ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
+        {[...opened].map((key) => <div key={key} className="page-host" hidden={key !== nav}>
+          <FeatureBoundary><Suspense fallback={<PageLoading />}>
+            {key === 'chat' && <AgentChat />}
+            {key === 'market' && <StockDashboard key={user.username} user={user} />}
+            {key === 'reports' && <Reports />}
+          </Suspense></FeatureBoundary>
+        </div>)}
+        {!KEEP_ALIVE.has(nav) && <FeatureBoundary key={nav}><Suspense fallback={<PageLoading />}>
         {nav === 'quant' && <QuantDashboard />}
         {nav === 'chain' && <ChainView canEdit={isAdmin} />}
-        {nav === 'reports' && <Reports />}
         {nav === 'monitor' && isAdmin && <Monitor />}
         {nav === 'users' && isSuper && <UserAdmin />}
-        </Suspense></FeatureBoundary>
+        </Suspense></FeatureBoundary>}
       </main>
     </div>
   )
+}
+
+function PageLoading() {
+  return <div className="loading"><div className="spinner" />正在加载页面…</div>
 }
