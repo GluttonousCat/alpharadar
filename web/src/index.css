@@ -275,7 +275,7 @@ table.grid tbody td:last-child { border-right: 1px solid var(--border); border-r
   display: flex; align-items: center; gap: 8px; min-height: 82px; flex-shrink: 0;
   padding: 16px 10px 16px 14px; border-bottom: 1px solid var(--border);
 }
-.side-brand .logo-mark { color: var(--accent-soft); font-size: 20px; flex-shrink: 0; }
+.side-brand .logo-mark { flex-shrink: 0; width: 26px; height: 26px; border-radius: 7px; }
 .brand-copy { flex: 1; min-width: 0; }
 .side-brand .brand-name { font-weight: 700; font-size: 15px; }
 .side-brand .brand-sub { font-size: 11px; color: var(--text-dim); }
@@ -291,7 +291,10 @@ table.grid tbody td:last-child { border-right: 1px solid var(--border); border-r
 }
 .side-nav button:hover { background: var(--bg-3); color: var(--text); }
 .side-nav button.on { background: rgba(74, 163, 255, 0.14); color: var(--accent); font-weight: 600; }
-.nav-icon { width: 18px; flex-shrink: 0; text-align: center; }
+.nav-icon { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; }
+.nav-glyph { display: block; transition: transform .15s ease-out; }
+.side-nav button:hover:not(:disabled) .nav-glyph { transform: translateY(-1px); }
+.side-nav button:disabled .nav-icon { opacity: .6; }
 .sidebar-expanded .side-nav button { justify-content: flex-start; padding-inline-start: 50px; gap: 16px; }
 .side-nav .nav-label { font-size: 16px; line-height: 1.5; letter-spacing: .08em; }
 .side-foot { padding: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
@@ -332,6 +335,7 @@ table.grid tbody td:last-child { border-right: 1px solid var(--border); border-r
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
+  .nav-glyph { transition: none; }
   .page-host > *, .report-skeleton .skeleton-row span, .trend-skeleton span { animation: none !important; }
 }
 
