@@ -94,6 +94,15 @@ def test_crawler_and_downloader_ask_nothing_and_fail_no_file(tmp_path, monkeypat
     downloader.close()
 
 
+def test_no_test_reaches_the_group():
+    """The cookie in .env is a live account: a test that forgot to stub a scheduler must
+    not be able to spend it there."""
+    with pytest.raises(pause.Paused):
+        requests.Session().get("https://api.zsxq.com/v2/groups/1/files")
+    with pytest.raises(pause.Paused):
+        requests.Session().get("https://files.zsxq.com/report.pdf")
+
+
 def test_manual_crawl_and_download_routes_wait_with_the_scheduled_ones(cookie):
     from fastapi import HTTPException
 

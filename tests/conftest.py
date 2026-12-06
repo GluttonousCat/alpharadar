@@ -26,6 +26,37 @@ def isolate_zsxq_pause(tmp_path, monkeypatch):
     monkeypatch.setattr(pause, "_file", lambda: tmp_path / "zsxq-paused.json")
 
 
+@pytest.fixture(autouse=True)
+def isolate_zsxq_history(tmp_path, monkeypatch):
+    """Where the walk through the group's history stands is a file under output/: a test
+    must neither continue the service's walk nor leave one behind for it."""
+    from workflows.reports import fetch
+
+    monkeypatch.setattr(fetch, "_history_file", lambda group: tmp_path / f"history-{group}.json")
+
+
+@pytest.fixture(autouse=True)
+def keep_tests_off_the_group(monkeypatch):
+    """No test talks to the group's servers. The cookie in .env is a live account, and a
+    test that forgets to stub a scheduler would spend it there (the account was refused
+    for a week after two such runs). A test of the gate itself fakes the network on its own."""
+    from urllib.parse import urlsplit
+
+    import requests
+
+    from tools.zsxq import pause
+
+    send = requests.Session.request
+
+    def request(self, method, url, **kwargs):
+        host = urlsplit(str(url)).hostname or ""
+        if host == pause.HOST or host.endswith("." + pause.HOST):
+            raise pause.Paused(f"测试不访问星球: {method.upper()} {url}")
+        return send(self, method, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "request", request)
+
+
 def lifespan_scheduler_factories():
     """(module, name, label) for every scheduler factory the lifespan starts, in start order.
 
