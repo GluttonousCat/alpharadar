@@ -540,9 +540,11 @@ def _run_downloader(monkeypatch, outcomes, spacing=200):
 
 
 def test_an_old_failure_has_one_round_an_hour_while_new_files_are_waiting(monkeypatch):
+    """The first hour after a start belongs to the newest files as well: a restart does
+    not begin with an old failure, which mostly is refused and then costs a long wait."""
     success = {"total": 1, "success": 1, "failed": 0}
     flags, _ = _run_downloader(monkeypatch, [success] * 6, spacing=1500)
-    assert flags == [True, False, False, True, False, False]     # 0, 25, 50, 75, 100 and 125 minutes in
+    assert flags == [False, False, False, True, False, False]   # 0, 25, 50, 75, 100 and 125 minutes in
 
 
 def test_files_refused_in_a_row_are_given_six_hours_of_rest(monkeypatch):
