@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import BackgroundMonitor from './BackgroundMonitor'
+import './monitor.css'
 
 const PATH_LABEL = { fast: '快车道', subagent: '域子Agent', full: '全工具循环' }
 const EV_ICON = { session_start: '▶', session_end: '■', tool: '⚡', llm_fail: '✖', error: '✖' }

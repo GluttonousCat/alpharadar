@@ -66,7 +66,7 @@ export default function UserAdmin() {
                   <td className="dim">#{u.user_id}</td>
                   <td className="sym">{u.username}</td>
                   <td>
-                    <span className={`badge ${u.role === 'admin' ? 'EARLY' : 'FORMATION'}`}>
+                    <span className={`badge${u.role === 'admin' ? ' accent' : ''}`}>
                       {u.role === 'admin' ? '管理员' : '用户'}
                     </span>
                   </td>
@@ -75,8 +75,7 @@ export default function UserAdmin() {
                   <td className="dim">{u.created_at || '—'}</td>
                   <td onClick={(e) => e.stopPropagation()}>
                     <button
-                      className="btn ghost"
-                      style={{ padding: '4px 12px' }}
+                      className="btn ghost sm"
                       disabled={busyId === u.user_id}
                       onClick={() => toggleRole(u)}
                     >

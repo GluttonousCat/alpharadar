@@ -68,7 +68,7 @@ function PeriodChart({ spec }) {
             <text x={padL - 6} y={yOf(v) + 3.5} textAnchor="end" className="axis-val">{compactNum(v)}</text>
           </g>
         ))}
-        {min < 0 && <line x1={padL} x2={W - padR} y1={y0} y2={y0} stroke="#4a3a32" strokeWidth="1" />}
+        {min < 0 && <line x1={padL} x2={W - padR} y1={y0} y2={y0} className="zero-line" />}
         {spec.times.map((t, i) => {
           const cx = padL + slot * (i + 0.5)
           return (
@@ -81,7 +81,7 @@ function PeriodChart({ spec }) {
                 const h = Math.max(1.5, Math.abs(yOf(v) - y0))
                 return (
                   <rect key={mt.col} x={x} y={v >= 0 ? y : y0} width={barW} height={h} rx={2}
-                    fill={v >= 0 ? mt.color : '#10b981'} opacity={0.88}>
+                    fill={mt.color} className={v >= 0 ? undefined : 'bar-down'} opacity={0.88}>
                     <title>{`${fmtDateCol('end_date', t)} ${mt.label}: ${v.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`}</title>
                   </rect>
                 )
@@ -120,7 +120,7 @@ function BarChart({ spec }) {
         <span className="legend-item">{spec.metric.label}对比</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="bar-svg" role="img">
-        {min < 0 && <line x1={x0} x2={x0} y1={padT} y2={H - padB} stroke="#2c2420" />}
+        {min < 0 && <line x1={x0} x2={x0} y1={padT} y2={H - padB} className="zero-line" />}
         {rows.map((r, i) => {
           const y = padT + i * rowH
           const w = Math.max(2, (Math.abs(r.value) / span) * barMax)
@@ -130,7 +130,7 @@ function BarChart({ spec }) {
               <text x={labelW - 10} y={y + rowH / 2 + 4} textAnchor="end" className="bar-label">{r.label}</text>
               <rect
                 x={pos ? x0 : x0 - w} y={y + 5} width={w} height={rowH - 10} rx={5}
-                fill={pos ? '#f43f5e' : '#10b981'} opacity={0.82}
+                className={pos ? 'bar-up' : 'bar-down'} opacity={0.82}
               />
               <text
                 x={pos ? x0 + w + 8 : x0 - w - 8} y={y + rowH / 2 + 4}

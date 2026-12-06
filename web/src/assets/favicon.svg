@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="copper" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#aa6248"/>
-      <stop offset="1" stop-color="#663b2e"/>
+    <linearGradient id="brand" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#copper)"/>
-  <path d="M12 47 29 15h7l17 32H42L32 27 22 47z" fill="#fff0dd"/>
-  <circle cx="32" cy="43" r="4.5" fill="#e8ab7f"/>
+  <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#brand)"/>
+  <path d="M12 47 29 15h7l17 32H42L32 27 22 47z" fill="#eff6ff"/>
+  <circle cx="32" cy="43" r="4.5" fill="#93c5fd"/>
 </svg>

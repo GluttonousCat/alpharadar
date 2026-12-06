@@ -4,14 +4,14 @@
   white-space: nowrap;
   font: 600 0.72rem/1.5 system-ui, sans-serif;
   padding: 0 0.45em;
-  border: 1px solid #62584f;
+  border: 1px solid var(--border-strong);
   border-radius: 0.35em;
-  background: #2a2522;
-  color: #d0c5bb;
+  background: var(--bg-4);
+  color: var(--text-2);
 }
 
 .screen-version-release {
-  background: #3d291f;
-  border-color: #945e40;
-  color: #f5bc92;
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--accent-soft);
 }

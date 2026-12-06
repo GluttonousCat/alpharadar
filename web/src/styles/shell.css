@@ -1,0 +1,134 @@
+/* Application shell: the login screen, the sidebar frame and the page chrome. */
+
+/* ---------- Login ---------- */
+.login-page {
+  min-height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(900px 500px at 15% 10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    radial-gradient(700px 450px at 85% 90%, color-mix(in srgb, var(--accent-deep) 12%, transparent), transparent 60%),
+    var(--bg);
+  padding: 30px;
+}
+.login-card {
+  width: 400px; max-width: 94vw;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: 36px 36px 26px;
+}
+.login-brand { text-align: center; margin-bottom: 22px; }
+.login-brand .logo-mark { display: block; margin: 0 auto 10px; }
+.login-brand h1 {
+  margin: 8px 0 12px; font-size: 24px; letter-spacing: 1px;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.login-seg { margin-bottom: 18px; }
+.login-form { display: flex; flex-direction: column; gap: 14px; }
+.login-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.login-form input {
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: 11px 13px; font-size: 14px; outline: none;
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.login-form input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
+.login-btn { margin-top: 6px; padding: 12px; font-size: 15px; border-radius: 10px; }
+.login-msg { font-size: 13px; padding: 9px 12px; border-radius: var(--r-md); }
+.login-msg.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.login-msg.ok { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
+
+/* ---------- Frame and sidebar ---------- */
+.platform { --nav-rail-width: 78px; display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+.sidebar {
+  width: 260px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  background: linear-gradient(180deg, var(--bg-sidebar), var(--bg));
+  border-right: 1px solid var(--border);
+  overflow-x: hidden; transition: width var(--dur) ease;
+}
+.side-brand {
+  display: flex; align-items: center; gap: 8px; min-height: 82px; flex-shrink: 0;
+  padding: 16px 10px 16px 14px; border-bottom: 1px solid var(--border);
+}
+.side-brand .logo-mark { flex-shrink: 0; width: 26px; height: 26px; border-radius: 7px; }
+.brand-copy { flex: 1; min-width: 0; }
+.side-brand .brand-name { font-weight: 700; font-size: 15px; }
+.side-brand .brand-sub { font-size: 11px; color: var(--text-dim); }
+.sidebar-toggle {
+  width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-dim); cursor: pointer;
+  transition: color var(--dur-fast), background-color var(--dur-fast);
+}
+.sidebar-toggle:hover { color: var(--text); background: var(--bg-3); }
+.sidebar button:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+.side-nav { display: flex; flex-direction: column; gap: 4px; padding: 14px 10px; flex: 1; min-height: 0; overflow-y: auto; }
+.side-nav button {
+  position: relative;
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 42px; white-space: nowrap;
+  background: transparent; border: none; color: var(--text-dim);
+  padding: 11px 14px; font-size: 14px; border-radius: 10px; cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast);
+}
+.side-nav button:hover { background: var(--bg-3); color: var(--text); }
+.side-nav button.on { background: var(--accent-tint); color: var(--accent-strong); font-weight: 600; }
+/* The current page also carries an edge marker, so it reads without relying on colour. */
+.side-nav button.on::before {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--accent);
+}
+.nav-icon { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; }
+.nav-glyph { display: block; transition: transform var(--dur) var(--ease-out); }
+.side-nav button:hover:not(:disabled) .nav-glyph { transform: translateY(-1px); }
+.side-nav button.on .nav-icon { color: var(--accent-soft); }
+.side-nav button:disabled .nav-icon { opacity: .6; }
+.sidebar-expanded .side-nav button { justify-content: flex-start; padding-inline-start: 50px; gap: 16px; }
+.side-nav .nav-label { font-size: 16px; line-height: 1.5; letter-spacing: .08em; }
+.side-foot { padding: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.user-chip { display: flex; align-items: center; gap: 10px; }
+.user-meta { min-width: 0; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 15px; color: var(--on-accent);
+}
+.user-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-role { font-size: 11px; color: var(--text-dim); }
+.logout-btn { width: 100%; min-height: 36px; padding: 8px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.logout-icon { flex-shrink: 0; }
+.main { flex: 1; min-width: 0; overflow: auto; }
+/* A kept-alive page lays out as if it were a direct child of .main; [hidden] still hides it. */
+.page-host:not([hidden]) { display: contents; }
+/* Switching pages: the kept-alive page fades in instead of snapping. */
+.page-host:not([hidden]) > * { animation: page-in .16s ease-out; }
+.sidebar-backdrop { display: none; }
+.sidebar.is-collapsed { width: var(--nav-rail-width); }
+.sidebar.is-collapsed .brand-copy, .sidebar.is-collapsed .side-brand .logo-mark,
+.sidebar.is-collapsed .nav-label, .sidebar.is-collapsed .user-meta { display: none; }
+.sidebar.is-collapsed .side-brand { justify-content: center; padding: 16px 8px; }
+.sidebar.is-collapsed .side-nav { padding: 14px 8px; }
+.sidebar.is-collapsed .side-nav button { justify-content: center; min-height: 44px; padding: 11px 0; }
+.sidebar.is-collapsed .side-foot { padding: 14px 8px; }
+.sidebar.is-collapsed .user-chip { justify-content: center; }
+.sidebar.is-collapsed .logout-btn { padding: 8px 0; }
+@media (min-width: 1201px) {
+  .platform { --nav-rail-width: 88px; }
+  .sidebar.is-collapsed .side-nav, .sidebar.is-collapsed .side-foot { padding-inline: 12px; }
+}
+@media (max-width: 700px) {
+  .platform.sidebar-expanded .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; box-shadow: 12px 0 32px rgba(0, 0, 0, 0.5); }
+  .platform.sidebar-expanded .main { margin-left: var(--nav-rail-width); }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 39; border: 0; padding: 0; background: rgba(0, 0, 0, 0.5); cursor: pointer; }
+}
+
+/* ---------- Page chrome ---------- */
+.page { min-height: 100%; display: flex; flex-direction: column; }
+.page-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; padding: 24px 28px 6px;
+}
+.page-head h2 { margin: 0 0 4px; font-size: 20px; }
+.page-head .sub { margin: 0; color: var(--text-dim); font-size: 13px; }

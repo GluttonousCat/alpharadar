@@ -27,7 +27,7 @@ function Sparkline({ path = [] }) {
     connected = true
     return point
   }).join(' ')
-  return <svg width="110" height="36" viewBox="0 0 110 36" role="img" aria-label="入选后收盘走势，缺失行情断开显示"><path d={`M0,${y(0)}H110`} stroke="#443e32" strokeDasharray="2 3" /><path d={line} fill="none" stroke={values.at(-1) >= 0 ? '#e87768' : '#55ad92'} strokeWidth="1.8" /></svg>
+  return <svg width="110" height="36" viewBox="0 0 110 36" role="img" aria-label="入选后收盘走势，缺失行情断开显示"><path d={`M0,${y(0)}H110`} className="tracking-spark-zero" strokeDasharray="2 3" /><path d={line} fill="none" className={values.at(-1) >= 0 ? 'tracking-spark-up' : 'tracking-spark-down'} strokeWidth="1.8" /></svg>
 }
 
 function Horizon({ value }) {
