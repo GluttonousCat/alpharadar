@@ -16,7 +16,10 @@ from tools.zsxq.downloader import FileDownloader
 
 
 @pytest.fixture
-def downloader_(tmp_path):
+def downloader_(tmp_path, monkeypatch):
+    # Built-in settings only: what config.yaml happens to say must not reach these tests
+    monkeypatch.setattr("core.config.get_config",
+                        lambda: SimpleNamespace(get=lambda key, default=None: default))
     instance = FileDownloader("cookie", "1", db_path=str(tmp_path / "files.db"),
                               download_dir=str(tmp_path / "downloads"))
     yield instance
@@ -274,6 +277,46 @@ def test_the_session_names_the_browser_even_where_no_headers_are_passed(download
     """A file download passes no headers of its own and used to announce python-requests."""
     assert downloader_.session.headers["User-Agent"] == AntiDetectManager.USER_AGENT
     assert downloader_.session.headers["Referer"] == "https://wx.zsxq.com/"
+
+
+def test_files_listed_before_a_date_are_left_alone(downloader_):
+    db = downloader_.db
+    db.add_file(1, None, "september.pdf", 10, create_time="2026-09-20T10:00:00.000+0800")
+    db.add_file(2, None, "october.pdf", 10, create_time="2026-10-02T10:00:00.000+0800")
+    db.add_file(3, None, "september-failure.pdf", 10, create_time="2026-09-21T10:00:00.000+0800")
+    db.commit()
+    db.update_status(3, "failed")
+    db.cursor.execute("UPDATE files SET download_time = datetime('now', '-2 days') WHERE file_id = 3")
+    db.commit()
+    assert [row[0] for row in db.get_pending_files(limit=5)] == [2, 1]
+    assert [row[0] for row in db.get_retry_files()] == [3]
+    since = "2026-10-01T00:00:00.000+0800"
+    assert [row[0] for row in db.get_pending_files(limit=5, since=since)] == [2]
+    assert db.get_retry_files(since=since) == []             # an old failure is not asked for either
+
+
+def test_the_downloader_keeps_to_the_date_it_is_configured_with(tmp_path, monkeypatch):
+    settings = {"zsxq.download_since": "2026-10-01T00:00:00.000+0800"}
+    monkeypatch.setattr("core.config.get_config",
+                        lambda: SimpleNamespace(get=lambda key, default=None: settings.get(key, default)))
+    held = FileDownloader("cookie", "1", db_path=str(tmp_path / "files.db"),
+                          download_dir=str(tmp_path / "downloads"))
+    try:
+        db = held.db
+        db.add_file(1, None, "september.pdf", 10, create_time="2026-09-20T10:00:00.000+0800")
+        db.add_file(2, None, "october.pdf", 10, create_time="2026-10-02T10:00:00.000+0800")
+        db.add_file(3, None, "september-failure.pdf", 10, create_time="2026-09-21T10:00:00.000+0800")
+        db.commit()
+        db.update_status(3, "failed")
+        db.cursor.execute("UPDATE files SET download_time = datetime('now', '-2 days') WHERE file_id = 3")
+        db.commit()
+        monkeypatch.setattr(held, "download_file", lambda info: None)
+        assert held.download_retry() == {"total": 0, "success": 0, "failed": 0}
+        assert held.download_pending(max_files=5) == {"total": 1, "success": 1, "failed": 0}
+        assert (db.get_file_by_id(1)["download_status"], db.get_file_by_id(3)["download_status"]) == (
+            "pending", "failed")
+    finally:
+        held.close()
 
 
 def test_the_download_of_a_day_is_counted_by_when_it_ended(downloader_):
