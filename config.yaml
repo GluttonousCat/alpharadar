@@ -23,7 +23,7 @@ llm:
     analysis:
       model: deepseek-v4.1-flash-1017
     vision:
-      model: qwen3.8-omni-flash
+      model: qwen3.8-flash
       enable_thinking: false
     embedding:
       model: text-embedding-v3
