@@ -4,16 +4,16 @@ Zhixingqiu crawler data → PG research-report warehouse sync script.
 
 Data flow:
   output/{group_id}/topics_{group_id}.db (sqlite)
-    ├── topics table        → fin.report_meta.title/text      (separate topic commentary)
+    ├── topics table        → fin.report_meta.title/text      (a post kept as text only when it
+    │                                                           carries no document of its own)
     └── topic_files table   → fin.report_meta (file_path = locally downloaded file, extract body)
   output/{group_id}/downloads/*   → fin.report_meta (attachment extraction; supports pdf/docx/txt/md)
 
 Usage:
   python -m workflows.reports.sync [--group <group_id>] [--only-args] [--limit N]
 
-Topic text is stored independently. Attachments are identified by file ID.
-Missing files remain pending until the original arrives, including downloads that
-complete after the ingestion watermark.
+Attachments are identified by file ID. Missing files remain pending until the original
+arrives, including downloads that complete after the ingestion watermark.
 """
 from __future__ import annotations
 
@@ -99,16 +99,23 @@ class ZSXQ2PGSync:
 
     # ---------- Topic-text sync ----------
     def _sync_topics(self):
-        """topics table of the topics DB → report_meta (source='zsxq_topic')."""
+        """topics table of the topics DB → report_meta: a post is kept as text only when it carries
+        no document. With a PDF the report is the PDF and the post beside it is not stored a
+        second time; what the PDF does not yield is for its parsing to improve."""
         with PgClient() as pg:
-            last_topic_id = report_ingestion.sync_marker(pg, "last_topic_id")
-            total = 0
-            skipped = 0
-            max_topic_id = last_topic_id
+            ingested = report_ingestion.ingested_topics(pg)
+            documents = self.db.topics_with_documents()
+            if self.files_db is not None:
+                documents |= self.files_db.topics_with_documents()
+            total = skipped = 0
 
-            for row in self.db.fetch_topics_after(last_topic_id, self.limit):
-                topic_id = row["topic_id"]
-                max_topic_id = max(max_topic_id, topic_id)
+            for topic_id, _, text_length in self.db.fetch_topic_text_lengths():
+                if topic_id in documents or topic_id in ingested:
+                    continue
+                if text_length < MIN_REPORT_CHARS:
+                    skipped += 1
+                    continue
+                row = self.db.get_topic(topic_id)
                 text = _nn(strip_zsxq_tags(row.get("text") or ""))
                 title = _nn((row.get("title") or "").strip())
                 create_time = row.get("create_time") or ""
@@ -119,19 +126,18 @@ class ZSXQ2PGSync:
                     skipped += 1
                     continue
 
-                # Idempotent: skip if already synced
-                if not report_ingestion.topic_ingested(pg, topic_id):
-                    report_ingestion.save_topic(pg, {
-                        "topic_id": topic_id,
-                        "title": title if title else self._derive_title(text),
-                        "text": text[:MAX_TEXT_CHARS],
-                        "content_chars": len(text),
-                        "file_name": self._derive_filename(topic_id, title),
-                        "publish_date": self._parse_date(create_time),
-                    })
+                report_ingestion.save_topic(pg, {
+                    "topic_id": topic_id,
+                    "title": title if title else self._derive_title(text),
+                    "text": text[:MAX_TEXT_CHARS],
+                    "content_chars": len(text),
+                    "file_name": self._derive_filename(topic_id, title),
+                    "publish_date": self._parse_date(create_time),
+                })
                 total += 1
+                if self.limit and total >= self.limit:
+                    break
 
-            report_ingestion.set_sync_marker(pg, "last_topic_id", value_int=max_topic_id)
             logger.info(f"📄 话题文本已同步 (本批次 {total} 条, 跳过 {skipped} 条短内容)")
 
     def _sync_files(self):

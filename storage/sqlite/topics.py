@@ -5,7 +5,7 @@ Consolidates the core functionality of the former zsxq_database.py
 """
 from typing import Dict, Any, Optional, List
 
-from storage.sqlite.base import BaseDatabase
+from storage.sqlite.base import DOCUMENT_NAME, BaseDatabase
 
 
 class TopicsDatabase(BaseDatabase):
@@ -318,16 +318,18 @@ class TopicsDatabase(BaseDatabase):
         cols = [d[0] for d in self.cursor.description]
         return dict(zip(cols, row))
 
-    def fetch_topics_after(self, min_topic_id: int = 0, limit: int = None) -> List[Dict]:
-        """Fetch topics in ascending primary-key order; for full syncs"""
-        sql = "SELECT * FROM topics WHERE topic_id > ? ORDER BY topic_id ASC"
-        params: list = [min_topic_id]
-        if limit:
-            sql += " LIMIT ?"
-            params.append(limit)
-        self.cursor.execute(sql, params)
-        cols = [d[0] for d in self.cursor.description]
-        return [dict(zip(cols, row)) for row in self.cursor.fetchall()]
+    def fetch_topic_text_lengths(self) -> List[tuple]:
+        """Topic id, posting time and text length of every stored topic, oldest first: enough to
+        find the posts that are not in the report store yet without reading the text itself"""
+        self.cursor.execute(
+            "SELECT topic_id, create_time, COALESCE(LENGTH(text), 0) FROM topics ORDER BY create_time")
+        return self.cursor.fetchall()
+
+    def topics_with_documents(self) -> set:
+        """Topics that carry a PDF or Word attachment of their own"""
+        self.cursor.execute(
+            f"SELECT DISTINCT topic_id FROM topic_files WHERE topic_id IS NOT NULL AND {DOCUMENT_NAME}")
+        return {row[0] for row in self.cursor.fetchall()}
 
     def get_topic_files_after(self, min_file_id: int = 0, limit: int = None) -> List[Dict]:
         """Fetch attachments in ascending primary-key order; for full syncs"""

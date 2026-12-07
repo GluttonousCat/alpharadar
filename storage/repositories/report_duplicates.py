@@ -58,8 +58,8 @@ def _delete_row(pg, row):
 
 def merge():
     ensure_report_schema()   # the tables it reads: checked once per process, not a DDL pass per merge
-    # A topic may contain independent PDFs or Word documents and a separate
-    # commentary. Only attachment identity or a paired translation proves duplication.
+    # A topic may contain independent PDFs or Word documents. Only attachment identity or a
+    # paired translation proves duplication among them.
     attachments = (
         "source IN ('zsxq','zsxq_file') AND "
         "file_name ~* '\\.(pdf|docx?)$'"
@@ -81,16 +81,17 @@ def merge():
                 _delete_row(pg, row)
                 deleted += 1
 
-        pg.execute(
-            "UPDATE fin.report_meta topic SET source='zsxq_topic_pdf_absent' "
-            "WHERE topic.source='zsxq_topic' AND NOT EXISTS "
-            f"(SELECT 1 FROM fin.report_meta WHERE topic_id=topic.topic_id AND {attachments})"
+        # A post that carries a document is represented by the document: its text is not
+        # kept beside it. Only a post without a document stays in the store as text.
+        commentary = pg.fetch_all(
+            "SELECT report_id, file_id, topic_id, file_name FROM fin.report_meta topic "
+            "WHERE source IN ('zsxq_topic','zsxq_topic_pdf_absent') AND EXISTS ("
+            f"SELECT 1 FROM fin.report_meta WHERE topic_id=topic.topic_id AND {attachments}) "
+            "ORDER BY report_id FOR UPDATE"
         )
-        pg.execute(
-            "UPDATE fin.report_meta topic SET source='zsxq_topic' "
-            "WHERE topic.source='zsxq_topic_pdf_absent' AND EXISTS "
-            f"(SELECT 1 FROM fin.report_meta WHERE topic_id=topic.topic_id AND {attachments})"
-        )
+        for row in commentary:
+            _delete_row(pg, row)
+            deleted += 1
         audio = pg.fetch_all(
             "SELECT report_id, file_id, topic_id, file_name FROM fin.report_meta "
             "WHERE source IN ('zsxq','zsxq_file') AND file_name ILIKE '%.mp3' ORDER BY report_id FOR UPDATE"

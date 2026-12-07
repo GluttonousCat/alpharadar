@@ -52,7 +52,7 @@
 │ PostgreSQL: fin schema                                            │
 │   fin.report_meta      研报元数据 + 提取文本 (F4 校验数据源)        │
 │   fin.report_forecast  研报预测抽取 (M4 待做)                      │
-│   fin.report_sync_meta 同步水位线 (last_topic_id / last_file_id)   │
+│   fin.report_sync_meta 旧同步水位线 (2026-12-07 起没有代码读写)             │
 │   (v_report_ready 视图已删 2026-10-11, 零消费; 等价直查 report_meta) │
 └───────────────────────────────────────────────────────────────────┘
 ```
@@ -171,19 +171,20 @@ CREATE TABLE fin.report_sync_meta (...); -- 同步水位线
 
 | 通道 | 源 | 触发条件 | source |
 |------|-----|---------|--------|
-| `_sync_topics` | topics 表 | 话题正文 (长文研报) | `zsxq_topic` |
+| `_sync_topics` | topics 表 | 话题正文（仅限不带 PDF/Word 附件的帖子） | `zsxq_topic` |
 | `_sync_files` | topic_files 表 | 话题内附件 (研报 PDF) | `zsxq` |
 | `_sync_group_files` | files 表 | 群文件列表 (独立研报文件) | `zsxq_file` |
 
 **幂等保证**:
-- 同步前查 `fin.report_meta` 是否已存在 (`source + topic_id` 或 `file_id`)
-- `fin.report_sync_meta` 记录水位 (`last_topic_id` / `last_file_id` / `group_file_id_{gid}`)
-- 水位按**实际最大主键**推进 (非累加), 防止边界死循环
+- 附件同步前按 `file_id` 查 `fin.report_meta` 与合并墓碑表 `fin.report_meta_merged`
+- 话题正文逐条对照 `fin.report_meta` 里已有的 `topic_id`。星球的 `topic_id` 不按时间递增，不能拿编号当水位线：旧实现按「编号大于上次同步到的编号」取新帖，水位线停在一条 9 月帖子的全库最大编号上，此后每轮都是 0 条（2026-12-07 修正）
+- `fin.report_sync_meta` 表还在库里，已没有代码读写
 
 **准入过滤**:
 - 正文 < 30 字的短内容 (追问/闲聊) 自动跳过
-- `<e type="web" href="...">` 富文本标签同步前清洗
-- 话题附件未下载时降级用话题文本 (`pending` 状态)
+- `<e type="web" href="...">` 富文本标签同步前清理
+- 帖子带 PDF/Word 附件时只入库附件，话题正文不入库：同一篇研报不存两份正文，PDF 侧丢了信息靠提升解析和分析解决（2026-12-07 裁定）。判断依据是爬虫的两个清单库，不是研报库里有没有附件行；附件进库之后，对应的话题正文行由去重合并删除
+- 话题正文行不进研报目录、解析、检索和早报（各查询按 `source` 排除）；没有 PDF 的帖子要不要进正常流程，尚待决定
 
 **手动同步**:
 ```bash
@@ -215,7 +216,7 @@ text = get_extractor().extract("path/to/report.pdf")
 
 **扫描版 PDF 的处理**:
 - 抽样的研报 PDF 为**扫描图片版** (16 页 fitz 提取文本为空)
-- 当前策略: **用关联话题文本 (核心观点全文) 作为研报正文**, PDF 附件作为原始文件保存
+- 早期策略曾用关联话题文本充当研报正文；2026-12-07 起不再这样做，正文只取自 PDF 本身，缺什么靠改进 PDF 的解析和分析（版面解析、闲时队列见 [研报中心文档](../frontend/reports.md)）
 - OCR 支持 (PaddleOCR) 未引入 (依赖较重, 后续按需加)
 
 ## 7. 每日定时抓取
@@ -340,7 +341,7 @@ curl -X POST "http://localhost:9001/crawl/latest" -H "Content-Type: application/
 
 **关键发现**:
 - 文件 JSON 字段为 `file_id` 而非 `id`（已修复下载器）
-- 研报 PDF 为**扫描版无文本层**（fitz 提取为空），正文以关联话题文本为主
+- 研报 PDF 为**扫描版无文本层**（fitz 提取为空），当时正文以关联话题文本为主（2026-12-07 起正文只取自 PDF，话题文本不再充当正文）
 - 两个文件通道（topic_files / files）并存，幂等去重
 - 多个文件共享同一 topic 时，该 topic 无正文（纯附件说明）
 

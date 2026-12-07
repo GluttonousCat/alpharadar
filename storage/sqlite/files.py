@@ -6,7 +6,7 @@ Consolidates the core functionality of the former zsxq_file_database.py
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timedelta, timezone
 
-from storage.sqlite.base import BaseDatabase
+from storage.sqlite.base import DOCUMENT_NAME, BaseDatabase
 
 # Hours to wait before retrying a failed download; the index is the failure count minus one.
 _RETRY_HOURS = (1, 12, 24, 48, 96, 168)
@@ -154,6 +154,12 @@ class FilesDatabase(BaseDatabase):
         )
         cols = [d[0] for d in self.cursor.description]
         return [dict(zip(cols, row)) for row in self.cursor.fetchall()]
+
+    def topics_with_documents(self) -> set:
+        """Topics that carry a PDF or Word attachment in the group's file list"""
+        self.cursor.execute(
+            f"SELECT DISTINCT topic_id FROM files WHERE topic_id IS NOT NULL AND {DOCUMENT_NAME}")
+        return {row[0] for row in self.cursor.fetchall()}
 
     def get_stats(self) -> Dict[str, int]:
         """Get statistics"""

@@ -4,6 +4,9 @@ Database base class
 """
 import sqlite3
 
+# A post that carries a document is represented by the document; its text is not kept beside it.
+DOCUMENT_NAME = "(lower(name) LIKE '%.pdf' OR lower(name) LIKE '%.doc' OR lower(name) LIKE '%.docx')"
+
 
 class BaseDatabase:
     """Database base class"""
