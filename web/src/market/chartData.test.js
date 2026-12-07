@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boundedCache, captureView, chartMarkers, chartRows, restoreView, seriesUpdate, signalMarkers } from './chartData.js'
-import { opportunityFor } from './opportunities.js'
+import { MARKER, opportunityFor } from './opportunities.js'
 
 const bar = (time, close = 10) => ({ time, open: 10, high: 12, low: 9, close, volume: 100, ma13: 10, ma21: null })
 
@@ -48,7 +48,7 @@ test('chart distinguishes non-tradable background, original first and pullback r
     { time: 5 },
   ])
   assert.deepEqual(markers.map((m) => m.text), ['起势背景', '首阳观察', '趋势回调 · 再起观察', '趋势回调 · 再起第2阳确认'])
-  assert.equal(markers[0].color, '#97948c')
+  assert.equal(markers[0].color, MARKER.muted)
   assert.equal(markers[2].shape, 'circle')
   assert.equal(markers[3].shape, 'arrowUp')
 })
@@ -122,7 +122,7 @@ test('opportunity family and confirmation stage remain distinct across periods',
   assert.notEqual(markers[0].color, markers[1].color)
   assert.equal(markers[2].shape, 'circle')
   assert.equal(markers[2].color, markers[1].color)
-  assert.equal(markers[3].color, '#97948c')
+  assert.equal(markers[3].color, MARKER.muted)
   assert.equal(markers[3].text, '起势背景')
   assert.deepEqual(signalMarkers(rows.slice(0, 2), { dailyEntry: true }).map(m => m.text), ['趋势回调 · 日K入场', '底部反转 · 日K入场'])
 })

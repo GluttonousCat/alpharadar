@@ -67,7 +67,9 @@ if _WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
     async def index():
         """Platform index (login + console, React SPA)"""
-        return FileResponse(_WEB_DIST / "index.html")
+        # The page names the hashed bundles of the current build, so browsers must revalidate
+        # it (cheap with the ETag) or keep showing the previous build after a deploy.
+        return FileResponse(_WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
 if __name__ == "__main__":
     from run_server import main

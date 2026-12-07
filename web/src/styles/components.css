@@ -1,0 +1,283 @@
+/* Building blocks shared by several pages: buttons, tables, badges, dialogs,
+   loading states and the conversation pieces that chat, chain and reports reuse. */
+
+/* ---------- Buttons and segmented controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--accent); border: 1px solid transparent; color: var(--on-accent);
+  padding: 8px 18px; border-radius: var(--r-md); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+  transition: background-color var(--dur-fast), border-color var(--dur-fast), box-shadow var(--dur), transform var(--dur-fast);
+}
+.btn:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 32%, transparent); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn.ghost { background: var(--bg-3); border-color: var(--border); color: var(--text); font-weight: 500; }
+.btn.ghost:hover:not(:disabled) { background: var(--bg-4); border-color: var(--border-strong); box-shadow: none; }
+.btn.sm { padding: 3px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.seg { display: flex; gap: 2px; padding: 3px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.seg button {
+  flex: 1; background: transparent; border: none; color: var(--text-dim); border-radius: var(--r-sm);
+  padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast);
+}
+.seg button:hover:not(.on) { color: var(--text); background: var(--bg-3); }
+.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* ---------- Tables ----------
+   One flat, bordered table everywhere: a quiet header band and hairline row dividers. */
+.table-wrap { overflow-x: auto; }
+table.grid {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden;
+}
+table.grid thead th {
+  text-align: right; font-size: 12px; color: var(--text-dim); font-weight: 500;
+  padding: 9px 12px; white-space: nowrap; user-select: none;
+  background: var(--bg-3); border-bottom: 1px solid var(--border);
+}
+table.grid thead th:first-child, table.grid thead th:nth-child(2) { text-align: left; }
+table.grid tbody tr { transition: background-color var(--dur-fast); }
+table.grid tbody tr:hover { background: var(--bg-3); }
+table.grid tbody td {
+  padding: 8px 12px; font-size: 13px; text-align: right;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+table.grid tbody td:first-child { text-align: left; }
+table.grid tbody tr:last-child td { border-bottom: 0; }
+.grid.is-refreshing tbody { opacity: .5; transition: opacity .12s ease-out; }
+.grid tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sym { font-weight: 600; }
+.sym .code { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+
+/* ---------- Badges ---------- */
+.badge {
+  --badge: var(--text-dim);
+  display: inline-block; padding: 2px 9px; border-radius: var(--r-pill);
+  font-size: 11px; font-weight: 600; line-height: 1.6;
+  color: var(--badge); background: color-mix(in srgb, var(--badge) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge) 24%, transparent);
+}
+.badge.accent { --badge: var(--accent-soft); }
+.badge.violet { --badge: var(--violet); }
+.badge.warn { --badge: var(--gold); }
+.badge.danger { --badge: var(--danger); }
+.badge.success { --badge: var(--success); }
+
+/* Shared opportunity labels for stock charts, screeners and backtest trades. */
+.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 35%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 9%, transparent); color: var(--opportunity-color); font-size: 10px; font-weight: 500; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
+.opportunity-badge > span { font-size: 11px; }
+
+/* ---------- Dialogs ---------- */
+.modal-mask {
+  position: fixed; inset: 0; background: rgba(3, 5, 9, 0.68);
+  backdrop-filter: blur(4px); z-index: 100;
+  display: flex; align-items: center; justify-content: center; padding: 30px;
+}
+.modal {
+  width: 980px; max-width: 96vw; max-height: 92vh; overflow: auto;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--r-xl); box-shadow: var(--shadow); padding: 22px 26px;
+}
+.modal:focus { outline: none; }
+.modal-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 4px; }
+.modal-head h2 { margin: 0; font-size: 20px; }
+.modal-head .code { color: var(--text-dim); font-size: 14px; }
+.modal-close {
+  margin-left: auto; width: 34px; height: 34px; flex: none; cursor: pointer; font-size: 16px;
+  background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim); border-radius: var(--r-md);
+  transition: color var(--dur-fast), background-color var(--dur-fast);
+}
+.modal-close:hover { color: var(--text); background: var(--bg-4); }
+
+/* ---------- Loading, empty and error states ---------- */
+.loading, .empty, .error { padding: 80px 20px; text-align: center; color: var(--text-dim); font-size: 14px; }
+.error { color: var(--danger); }
+.spinner {
+  width: 34px; height: 34px; margin: 0 auto 14px;
+  border: 3px solid var(--border); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin 0.9s linear infinite;
+}
+.spinner-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  animation: blink 1.2s infinite ease-in-out;
+}
+
+/* ---------- Form helpers ---------- */
+.pwd-wrap { position: relative; display: flex; }
+.pwd-wrap .pwd-input { width: 100%; padding-right: 42px; }
+.pwd-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  background: transparent; border: none; cursor: pointer;
+  font-size: 16px; line-height: 1; padding: 6px;
+  opacity: 0.6; transition: opacity var(--dur-fast);
+}
+.pwd-toggle:hover { opacity: 1; }
+.field-hint { font-style: normal; font-size: 11px; color: var(--text-dim); margin-left: 6px; }
+
+/* ---------- Conversation pieces (chat, chain AI, report analysis) ---------- */
+.chat-page {
+  position: relative;
+  display: flex; flex-direction: column; height: 100%;
+  max-width: 880px; margin: 0 auto; padding: 0 20px;
+}
+/* The transcript is the only vertical scroller; it never scrolls the frame. */
+.chat-window {
+  flex: 1; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px 6px 8px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.chat-type-badge {
+  --tone: var(--text-dim);
+  display: inline-flex; width: fit-content; align-items: center; gap: 6px;
+  font-size: 12px; padding: 4px 11px; border-radius: var(--r-pill);
+  color: var(--tone); background: var(--bg-3); border: 1px solid var(--border);
+}
+.chat-type-badge .icon { font-size: 13px; }
+.chat-type-badge.query, .chat-type-badge.compare, .chat-type-badge.report {
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 24%, transparent);
+}
+.chat-type-badge.query { --tone: var(--accent-soft); }
+.chat-type-badge.compare { --tone: var(--gold); }
+.chat-type-badge.report { --tone: var(--violet); }
+.chat-msg { display: flex; animation: msg-in 0.18s ease-out; }
+.chat-msg.user { justify-content: flex-end; }
+.chat-msg.assistant { gap: 10px; align-items: flex-start; }
+.chat-avatar {
+  width: 28px; height: 28px; flex-shrink: 0; margin-top: 2px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+  border-radius: var(--r-md);
+}
+.chat-avatar.sm { width: 22px; height: 22px; font-size: 12px; }
+.chat-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.chat-bubble { max-width: 78%; border-radius: var(--r-xl); padding: 12px 16px; font-size: 14px; line-height: 1.7; }
+.chat-msg.assistant .chat-bubble { max-width: 100%; width: fit-content; }
+.chat-bubble.user { background: var(--accent); color: var(--on-accent); border-bottom-right-radius: var(--r-xs); }
+.chat-bubble.md { background: var(--bg-2); border: 1px solid var(--border); border-bottom-left-radius: var(--r-xs); }
+.chat-bubble.md h3 { margin: 4px 0 8px; font-size: 15px; color: var(--accent-soft); }
+.chat-bubble.md h4 { margin: 4px 0 6px; font-size: 14px; color: var(--accent-soft); }
+.chat-bubble.md p { margin: 6px 0; }
+.md-li { padding-left: 14px; position: relative; margin: 4px 0; }
+.md-li::before { content: '·'; position: absolute; left: 2px; color: var(--accent-soft); }
+/* Streaming cursor. */
+.chat-bubble.streaming > *:last-child::after {
+  content: '';
+  display: inline-block; width: 7px; height: 14px; margin-left: 4px;
+  background: var(--accent-soft); vertical-align: -2px;
+  border-radius: 1.5px;
+  animation: cursor-blink 0.9s steps(1) infinite;
+}
+.chat-bubble.typing { display: flex; gap: 5px; align-items: center; padding: 16px 18px; }
+.chat-bubble.typing span {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--text-dim);
+  animation: blink 1.2s infinite ease-in-out;
+}
+.chat-bubble.typing span:nth-child(2) { animation-delay: 0.2s; }
+.chat-bubble.typing span:nth-child(3) { animation-delay: 0.4s; }
+/* Stage hint while the answer streams in. */
+.chat-stage, .chat-table-caption {
+  display: inline-flex; width: fit-content; align-items: center; gap: 8px;
+  color: var(--accent-soft); background: var(--accent-wash);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: var(--r-pill);
+}
+.chat-stage { font-size: 12.5px; padding: 7px 13px; margin-bottom: 2px; animation: pulse 1.6s ease-in-out infinite; }
+/* Result table: scrolls inside a capped height with a sticky header. */
+.chat-table-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chat-table-caption { font-size: 12px; font-weight: 600; padding: 4px 12px; }
+.chat-chart {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 12px 12px 8px; max-width: 100%;
+}
+.chart-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 0 4px 6px; font-size: 12px; color: var(--text-dim);
+}
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-dot { width: 9px; height: 9px; border-radius: 2.5px; display: inline-block; }
+.legend-val { color: var(--text); font-variant-numeric: tabular-nums; }
+.legend-time { margin-left: auto; font-size: 11px; }
+.chart-canvas { height: 230px; }
+.bar-svg { width: 100%; height: auto; display: block; }
+.bar-svg .bar-label { fill: var(--text); font-size: 12px; }
+.bar-svg .bar-val { fill: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bar-svg .grid-line { stroke: var(--line); stroke-width: 1; }
+.bar-svg .zero-line { stroke: var(--border-strong); stroke-width: 1; }
+.bar-svg .bar-up { fill: var(--up); }
+.bar-svg .bar-down { fill: var(--down); }
+.bar-svg .axis-val { fill: var(--text-dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.bar-svg .axis-label { fill: var(--text-dim); font-size: 10.5px; }
+.chart-note { padding: 4px 6px 2px; font-size: 11px; color: var(--text-dim); }
+.chat-table {
+  max-width: 100%; min-width: 0;
+  max-height: 320px; overflow: auto; overscroll-behavior: contain;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg);
+}
+.chat-table table.grid { border-spacing: 0; width: 100%; }
+.chat-table table.grid thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--bg-3); text-align: right; cursor: default;
+  font-size: 12px; color: var(--text-dim); font-weight: 500;
+  padding: 9px 12px; white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.chat-table table.grid thead th:first-child { text-align: left; }
+/* The scroller carries the border, so the table inside drops its own frame. */
+.chat-table table.grid { border: 0; border-radius: 0; overflow: visible; background: transparent; }
+.chat-table table.grid tbody tr { background: transparent; cursor: default; }
+.chat-table table.grid tbody tr:hover { background: var(--accent-wash); }
+.chat-table table.grid tbody td {
+  padding: 8px 12px; font-size: 12.5px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  border-top: none; border-bottom: 1px solid var(--line);
+}
+.chat-table table.grid tbody td:first-child { border-left: none; border-radius: 0; text-align: left; }
+.chat-table table.grid tbody td:last-child { border-right: none; border-radius: 0; }
+.chat-table table.grid tbody tr:last-child td { border-bottom: none; }
+/* Composer. */
+.chat-inputbar { padding: 12px 2px 18px; }
+.chat-input-shell {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--r-xl); padding: 6px 6px 6px 16px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  transition: border-color var(--dur), box-shadow var(--dur);
+}
+.chat-input-shell:focus-within { border-color: var(--accent-line); box-shadow: var(--focus-ring), 0 10px 28px rgba(0, 0, 0, 0.35); }
+
+/* Agent timeline. */
+.agent-steps {
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 12px 16px;
+}
+.agent-step { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-dim); padding: 4px 0; }
+.agent-step.active { color: var(--accent-soft); }
+.agent-dot {
+  --dot: var(--text-dim);
+  width: 18px; height: 18px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; flex: none; color: var(--dot);
+  background: color-mix(in srgb, var(--dot) 12%, transparent);
+}
+.agent-step.active .agent-dot { --dot: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--dot) 40%, transparent); }
+.agent-step.ok .agent-dot { --dot: var(--success); }
+.agent-step.failed .agent-dot { --dot: var(--danger); }
+/* A parallel batch: a label and an indented group. */
+.agent-batch-label { font-size: 12px; color: var(--accent-soft); opacity: 0.9; margin: 4px 0 1px; letter-spacing: 0.5px; }
+.agent-step.batched { padding-left: 16px; border-left: 1px dashed var(--border); margin-left: 9px; }
+/* Raw model output while it streams. */
+.stream-out {
+  white-space: pre-wrap; word-break: break-word;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 14px 16px; font-size: 12px; line-height: 1.7;
+  font-family: var(--font-mono); color: var(--text-dim);
+  max-height: 30vh; overflow-y: auto; margin: 0;
+}
+.stream-out.streaming::after { content: '▌'; color: var(--accent); animation: blink 1.2s infinite ease-in-out; }

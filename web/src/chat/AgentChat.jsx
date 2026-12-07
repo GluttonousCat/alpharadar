@@ -3,6 +3,8 @@ import { platformApi } from '../platformApi'
 import ResultChart from './ResultChart'
 import { buildChartSpec, COL_LABELS, parseNum, fmtDateCol } from './resultData'
 import Markdownish from '../components/Markdownish'
+import { splitStable } from '../components/markdownSplit'
+import { frameBatcher } from '../lib/frameBatch'
 import useChatWorkspace from './useChatWorkspace'
 import brandMark from '../assets/favicon.svg?no-inline'
 import './chat.css'
@@ -95,6 +97,71 @@ const ChatResults = memo(function ChatResults({ tables, data, columns }) {
                     ))}</>
 })
 
+// Finished paragraphs of a streaming answer stay memoized; only the one being written re-parses.
+function AnswerText({ text, streaming }) {
+  if (!streaming) return <AnswerMarkdown text={text} />
+  const [stable, tail] = splitStable(text)
+  return <>{stable && <AnswerMarkdown text={stable} />}{tail && <AnswerMarkdown text={tail} />}</>
+}
+
+// One transcript entry. While an answer streams only the last entry receives new props,
+// so earlier answers, their tables and charts are not rendered again for every token.
+const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry }) {
+  return (
+    <div className={`chat-msg ${m.role}`}>
+      {m.role === 'assistant' ? (
+        <>
+          <img className="chat-avatar" src={brandMark} alt="Alpha Radar" width="28" height="28" />
+          <div className="chat-body">
+            {INTENT_META[m.intent] && (
+              <div className={`chat-type-badge ${m.intent}`}>
+                <span className="icon">{INTENT_META[m.intent].icon}</span>
+                {INTENT_META[m.intent].label}
+              </div>
+            )}
+            {m.stages?.length > 0 ? (
+              <details className="chat-process"><summary>{streaming ? (m.stage || "正在生成回答") : `研究过程 · ${m.stages.length} 个步骤`}</summary><div className="agent-steps">
+                {m.stages.map((s, j) => {
+                  // Same batch (>1 call) is a parallel group: prefix the first entry with a ⚡并行×N label, indent within the batch
+                  const prev = m.stages[j - 1]
+                  const parallel = s.batch != null && s.batchSize > 1
+                  const firstOfBatch = parallel && (!prev || prev.batch !== s.batch)
+                  return (
+                    <Fragment key={j}>
+                      {firstOfBatch && <div className="agent-batch-label">⚡ 并行 ×{s.batchSize}</div>}
+                      <div className={`agent-step ${parallel ? 'batched' : ''} ${s.failed ? 'failed' : s.ok ? 'ok' : 'active'}`}>
+                        <span className="agent-dot">{s.failed ? '⚠' : s.ok ? '✓' : ''}</span>
+                        {s.message}{s.meta ? ` (${s.meta})` : ''}
+                      </div>
+                    </Fragment>
+                  )
+                })}
+              </div></details>
+            ) : (m.stage && (
+              <div className="chat-stage">
+                <span className="spinner-dot" /> {m.stage}
+              </div>
+            ))}
+            {(m.text || (streaming && !m.stage)) && (
+              <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}>
+                {m.text ? <AnswerText text={m.text} streaming={streaming} /> : (
+                  <div className="chat-bubble typing"><span></span><span></span><span></span></div>
+                )}
+              </div>
+            )}
+            <ChatResults tables={m.tables} data={m.data} columns={m.columns} />
+            {m.error && <div className="chat-error" role="alert">{m.error}<button disabled={busy} onClick={() => onRetry(retryText)}>重试</button></div>}
+            {m.notice && <div className="chat-notice">{m.notice}</div>}
+            {!streaming && m.text && <div className="chat-actions"><button onClick={() => onCopy(m.text, index)}>{copied ? '已复制' : '复制回答'}</button></div>}
+          </div>
+        </>
+      ) : (
+        <div className="chat-bubble user">{m.text}</div>
+      )}
+    </div>
+  )
+})
+
 // Agent chat: natural language -> agent autonomous decision + tool loop (SSE streaming output, multi-turn follow-ups supported)
 export default function AgentChat() {
   const workspace = useChatWorkspace()
@@ -114,6 +181,12 @@ export default function AgentChat() {
   const positions = useRef(new Map())
   const stickRef = useRef(true) // follow new content while user is at bottom; don't disturb while scrolled up
   const sessionId = 'web-' + workspace.chat.id
+  // Stable handlers for ChatMessage; they always call the latest copy/send.
+  const latest = useRef(null)
+  const [actions] = useState(() => ({
+    copy: (text, index) => latest.current.copyAnswer(text, index),
+    retry: (text) => latest.current.send(text),
+  }))
   const empty = !messages.length && !busy
 
   useEffect(() => () => streamRef.current?.abort(), [])
@@ -150,6 +223,7 @@ export default function AgentChat() {
     if (!historyOpen && !busy) return
     function onEscape(e) {
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+      if (scrollRef.current?.closest('[hidden]:not(.chat-window)')) return
       if (historyOpen) closeHistory()
       else streamRef.current?.abort()
     }
@@ -163,18 +237,24 @@ export default function AgentChat() {
   }
 
   // Cross-page linkage: other pages (e.g. chain-view stock chips) write chat:pending then jump here, auto-sending the question
+  // The page stays mounted, so a question can also arrive while it is open.
   useEffect(() => {
-    const pending = sessionStorage.getItem('chat:pending')
-    if (pending) {
+    let timer
+    const take = () => {
+      clearTimeout(timer)
       // Defer the side effect so StrictMode's setup/cleanup replay does not
       // consume the question and immediately abort its only request.
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
+        const pending = sessionStorage.getItem('chat:pending')
+        if (!pending) return
         sessionStorage.removeItem('chat:pending')
-        send(pending)
+        if (streamRef.current) latest.current.setInput(pending)
+        else latest.current.send(pending)
       }, 0)
-      return () => clearTimeout(timer)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    take()
+    window.addEventListener('chat:pending', take)
+    return () => { clearTimeout(timer); window.removeEventListener('chat:pending', take) }
   }, [])
 
   function scrollToBottom() {
@@ -220,13 +300,13 @@ export default function AgentChat() {
     setMessages((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: '', stage: '' }])
     setBusy(true)
 
-    const updateLast = (fn) => {
-      setMessages((m) => {
-        const copy = [...m]
-        copy[copy.length - 1] = fn(copy[copy.length - 1])
-        return copy
-      })
-    }
+    // Stream events arrive faster than the screen refreshes; apply them once per frame.
+    const pendingUpdates = frameBatcher((fns) => setMessages((m) => {
+      const copy = [...m]
+      copy[copy.length - 1] = fns.reduce((msg, fn) => fn(msg), copy[copy.length - 1])
+      return copy
+    }))
+    const updateLast = (fn) => pendingUpdates.push(fn)
 
     let receivedDone = false
     let failed = false
@@ -301,10 +381,12 @@ export default function AgentChat() {
         ...msg, stage: '',
         stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
       }))
+      pendingUpdates.flush()
       streamRef.current = null
       setBusy(false)
     }
   }
+  useLayoutEffect(() => { latest.current = { copyAnswer, send, setInput } })
 
   return (
     <div className="chat-workspace">
@@ -334,62 +416,10 @@ export default function AgentChat() {
         </div>}
       <div className="chat-window" ref={scrollRef} hidden={empty} onScroll={onScroll} role="region" aria-label="对话消息" tabIndex={0}>
         <div className="chat-transcript" ref={transcriptRef}>
-        {messages.map((m, i) => {
-          const streaming = busy && i === messages.length - 1 && m.role === 'assistant'
-          return (
-            <div key={i} className={`chat-msg ${m.role}`}>
-              {m.role === 'assistant' ? (
-                <>
-                  <img className="chat-avatar" src={brandMark} alt="Alpha Radar" width="28" height="28" />
-                  <div className="chat-body">
-                    {INTENT_META[m.intent] && (
-                      <div className={`chat-type-badge ${m.intent}`}>
-                        <span className="icon">{INTENT_META[m.intent].icon}</span>
-                        {INTENT_META[m.intent].label}
-                      </div>
-                    )}
-                    {m.stages?.length > 0 ? (
-                      <details className="chat-process"><summary>{streaming ? (m.stage || "正在生成回答") : `研究过程 · ${m.stages.length} 个步骤`}</summary><div className="agent-steps">
-                        {m.stages.map((s, j) => {
-                          // Same batch (>1 call) is a parallel group: prefix the first entry with a ⚡并行×N label, indent within the batch
-                          const prev = m.stages[j - 1]
-                          const parallel = s.batch != null && s.batchSize > 1
-                          const firstOfBatch = parallel && (!prev || prev.batch !== s.batch)
-                          return (
-                            <Fragment key={j}>
-                              {firstOfBatch && <div className="agent-batch-label">⚡ 并行 ×{s.batchSize}</div>}
-                              <div className={`agent-step ${parallel ? 'batched' : ''} ${s.failed ? 'failed' : s.ok ? 'ok' : 'active'}`}>
-                                <span className="agent-dot">{s.failed ? '⚠' : s.ok ? '✓' : ''}</span>
-                                {s.message}{s.meta ? ` (${s.meta})` : ''}
-                              </div>
-                            </Fragment>
-                          )
-                        })}
-                      </div></details>
-                    ) : (m.stage && (
-                      <div className="chat-stage">
-                        <span className="spinner-dot" /> {m.stage}
-                      </div>
-                    ))}
-                    {(m.text || (streaming && !m.stage)) && (
-                      <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}>
-                        {m.text ? <AnswerMarkdown text={m.text} /> : (
-                          <div className="chat-bubble typing"><span></span><span></span><span></span></div>
-                        )}
-                      </div>
-                    )}
-                    <ChatResults tables={m.tables} data={m.data} columns={m.columns} />
-                    {m.error && <div className="chat-error" role="alert">{m.error}<button disabled={busy} onClick={() => send(messages[i - 1]?.text)}>重试</button></div>}
-                    {m.notice && <div className="chat-notice">{m.notice}</div>}
-                    {!streaming && m.text && <div className="chat-actions"><button onClick={() => copyAnswer(m.text, i)}>{copied === i ? '已复制' : '复制回答'}</button></div>}
-                  </div>
-                </>
-              ) : (
-                <div className="chat-bubble user">{m.text}</div>
-              )}
-            </div>
-          )
-        })}
+        {messages.map((m, i) => <ChatMessage key={i} m={m} index={i}
+          streaming={busy && i === messages.length - 1 && m.role === 'assistant'}
+          busy={busy} copied={copied === i} retryText={messages[i - 1]?.text}
+          onCopy={actions.copy} onRetry={actions.retry} />)}
         </div>
       </div>
 

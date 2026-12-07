@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import useDialog from './components/useDialog'
+import { frameBatcher } from './lib/frameBatch'
+import { applyAnalysisEvent } from './reports/analysisEvents'
 import { platformApi } from './platformApi'
 import { claimSections, insightTitles } from './reports/claimSections'
+import './reports/reports.css'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
 const MARKET_LABEL = { A股: 'A股', H股: 'H股', 台股: 'TW股', TW股: 'TW股', 日股: '日股', 韩股: '韩股', 美股: '美股', 欧洲股: '欧洲股', 东南亚股: '东南亚股', 宏观: '宏观', 商品: '商品', 行业: '行业', 其他: '其他' }
@@ -92,7 +96,7 @@ function AnalysisOverview({ data }) {
         <div className="report-meta">
           {materialLabel && <strong>{materialLabel}</strong>}
           {showRating && (
-            <span className="badge EARLY">{commentary ? '材料转述评级' : '材料所列评级'} · {data.rating}</span>
+            <span className="badge accent">{commentary ? '材料转述评级' : '材料所列评级'} · {data.rating}</span>
           )}
         </div>
       )}
@@ -212,6 +216,8 @@ export default function Reports() {
   const streamBoxRef = useRef(null)
 
   const pageSize = 15
+  const detailDialog = useDialog(Boolean(detail))
+  const aiDialog = useDialog(Boolean(ai))
 
   const load = async (p = page, searchQuery = query) => {
     reloadList.current = () => load(p, searchQuery)
@@ -304,24 +310,16 @@ export default function Reports() {
     setAi({ id: r.report_id, title: r.title, stages: [], text: '', data: null, error: null, done: false })
     let saved = false
     let streamFinished = false
+    // Model output arrives faster than the screen refreshes; apply it once per frame.
+    const events = frameBatcher((batch) => setAi((prev) => batch.reduce((state, ev) => applyAnalysisEvent(state, ev, r.report_id), prev)))
     const handle = platformApi.analyzeReportStream(r.report_id, (ev) => {
       if (ev.type === 'data') saved = true
       if (ev.type === 'done') streamFinished = true
-      setAi((prev) => {
-        if (!prev || prev.id !== r.report_id) return prev
-        if (ev.type === 'stage') {
-          // New stage arrived: mark all previous as done, current one becomes the active step
-          return { ...prev, stages: [...prev.stages.map((s) => ({ ...s, status: 'ok' })), { message: ev.message, status: 'active' }] }
-        }
-        if (ev.type === 'delta') return { ...prev, text: prev.text + ev.text }
-        if (ev.type === 'data') return { ...prev, data: ev.data }
-        if (ev.type === 'error') return { ...prev, error: ev.message, stages: prev.stages.map((s) => s.status === 'active' ? { ...s, status: 'failed' } : s) }
-        if (ev.type === 'done') return { ...prev, done: true, stages: prev.stages.map((s) => s.status === 'active' ? { ...s, status: 'ok' } : s) }
-        return prev
-      })
+      events.push(ev)
     })
     aiAbortRef.current = handle.abort
     handle.promise
+      .finally(() => events.flush())
       .then(() => {
         if (aiAbortRef.current === handle.abort && !streamFinished) throw new Error('分析连接中断，可在详情中查看已保存的结果。')
       })
@@ -336,19 +334,15 @@ export default function Reports() {
   }
 
   return (
-    <div className="page">
+    <div className="page page-frame reports-page">
       <div className="page-head">
         <div>
-          <h2>研报中心</h2>
+          <h1>研报中心</h1>
         </div>
-        <div className="controls" style={{ padding: 0 }}>
+        <div className="controls page-actions">
           <div className="control">
             <input
-              style={{
-                background: 'var(--bg-2)', color: 'var(--text)',
-                border: '1px solid var(--border)', borderRadius: 7, padding: '7px 10px',
-                width: 220, fontSize: 13, outline: 'none',
-              }}
+              className="report-search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && search()}
@@ -374,15 +368,17 @@ export default function Reports() {
       </div>
 
       <div className="table-wrap">
-        {loading ? (
-          <div className="loading"><div className="spinner" />加载中…</div>
+        {loading && !items.length ? (
+          <div className="report-skeleton" role="status" aria-label="正在加载研报">
+            {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row"><span /><span /><span /><span /></div>)}
+          </div>
         ) : error ? (
           <div className="error">{error}</div>
         ) : items.length === 0 ? (
-          <div className="empty">暂无研报。请先运行知识星球爬虫并同步到 PG (scripts/sync_zsxq_to_pg.py)。</div>
+          <div className="empty">暂无研报。请先运行知识星球采集并同步入库（python -m workflows.reports.sync）。</div>
         ) : (
           <>
-            <table className="grid">
+            <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
               <thead>
                 <tr>
                   <th>标题</th><th>机构</th><th>标的</th><th>行业</th><th>地区</th>
@@ -391,32 +387,33 @@ export default function Reports() {
               </thead>
               <tbody>
                 {items.map((r) => (
-                  <tr key={r.report_id} onClick={() => openDetail(r.report_id)}>
-                    <td style={{ maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.title || ''}>
+                  <tr key={r.report_id} tabIndex={0} title="Enter 打开详情" onClick={() => openDetail(r.report_id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.report_id) }}>
+                    <td className="report-title" title={r.title || ''}>
                       {r.title || '(无标题)'}
                     </td>
-                    <td className="dim" style={{ whiteSpace: 'nowrap' }}>{r.org_name || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td className="dim">{r.org_name || '—'}</td>
+                    <td>
                       {r.target
-                        ? <span className="sym" style={{ fontSize: 13 }}>{r.target}</span>
+                        ? <span className="sym">{r.target}</span>
                         : <span className="dim">—</span>}
                     </td>
                     <td className="dim">{r.industry || '—'}</td>
                     <td className="dim">{r.region || '—'}</td>
                     <td>{r.market
-                      ? <span className="badge FORM">{MARKET_LABEL[r.market] || r.market}</span>
+                      ? <span className="badge">{MARKET_LABEL[r.market] || r.market}</span>
                       : <span className="dim">—</span>}</td>
                     <td className="dim">{r.publish_date || '—'}</td>
                     <td>
-                      <span className={`badge ${r.analysis_status === 'done' ? 'EARLY' : r.analysis_status === 'failed' ? 'EXH' : 'FORMATION'}`}>
+                      <span className={`badge ${r.analysis_status === 'done' ? 'success' : r.analysis_status === 'failed' ? 'danger' : 'warn'}`}>
                         {ANALYSIS_LABEL[r.analysis_status] || '未分析'}
                       </span>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {r.analysis_status === 'done' ? (
-                        <span className="dim" style={{ fontSize: 12 }}>✓</span>
+                        <span className="dim report-done">✓</span>
                       ) : (
-                        <button className="btn ghost" style={{ padding: '4px 12px' }} disabled={busyId != null}
+                        <button className="btn ghost sm" disabled={busyId != null}
                           onClick={() => analyze(r)}>
                           {busyId === r.report_id ? '分析中…' : 'AI 分析'}
                         </button>
@@ -450,8 +447,8 @@ export default function Reports() {
       </div>
 
       {detail && (
-        <div className="modal-mask" onClick={closeDetail}>
-          <div className="modal report-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-mask" onClick={closeDetail} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeDetail() } }}>
+          <div className="modal report-modal" role="dialog" aria-modal="true" aria-label={detail.title || '研报详情'} tabIndex={-1} ref={detailDialog} onClick={(e) => e.stopPropagation()}>
             {detail.loading ? (
               <div className="loading"><div className="spinner" />加载研报…</div>
             ) : detail.error ? (
@@ -459,10 +456,10 @@ export default function Reports() {
             ) : (
               <>
                 <div className="modal-head">
-                  <h2 style={{ fontSize: 17 }}>{detail.title || `研报 #${detail.report_id}`}</h2>
+                  <h2>{detail.title || `研报 #${detail.report_id}`}</h2>
                   <span className="code">{detail.ts_code || detail.symbols || '未识别标的'}</span>
                   {detail.file_path && (
-                    <button className="btn ghost" style={{ padding: '5px 14px', marginLeft: 'auto' }}
+                    <button className="btn ghost sm modal-head-action"
                       onClick={() => downloadOriginal(detail)}>
                       ⬇ 下载原文
                     </button>
@@ -471,15 +468,15 @@ export default function Reports() {
                     onClick={() => { closeDetail(); analyze(detail) }}>
                     {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
                   </button>
-                  <button className="modal-close" onClick={closeDetail}>×</button>
+                  <button className="modal-close" onClick={closeDetail} aria-label="关闭详情">×</button>
                 </div>
                 <div className="report-meta">
                   <span>{detail.org_name || '未知机构'}</span>
                   <span>{detail.author || '未知作者'}</span>
                   <span>{detail.publish_date || '日期未知'}</span>
-                  <span className="badge EARLY">{detail.report_type || '研报'}</span>
-                  {detail.market && <span className="badge FORM">{MARKET_LABEL[detail.market] || detail.market}</span>}
-                  {detail.analysis_status === 'done' && <span className="badge DIG">已 AI 分析</span>}
+                  <span className="badge accent">{detail.report_type || '研报'}</span>
+                  {detail.market && <span className="badge">{MARKET_LABEL[detail.market] || detail.market}</span>}
+                  {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}
                 </div>
                 {detail.file_name && (
                   <div className="report-filename" title={detail.file_name}>原始文件: {detail.file_name}</div>
@@ -505,17 +502,17 @@ export default function Reports() {
       )}
 
       {ai && (
-        <div className="modal-mask">
-          <div className="modal ai-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-mask" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAi() } }}>
+          <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="AI 分析" tabIndex={-1} ref={aiDialog} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h2 style={{ fontSize: 17 }}>AI 分析</h2>
-              <span className="code" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 520 }}>
+              <h2>AI 分析</h2>
+              <span className="code ai-title">
                 {ai.title || `研报 #${ai.id}`}
               </span>
-              <button className="modal-close" onClick={closeAi}>×</button>
+              <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析">×</button>
             </div>
 
-            <div className="panel-title" style={{ marginTop: 10 }}>Agent 流程</div>
+            <div className="panel-title">Agent 流程</div>
             <div className="agent-steps">
               {ai.stages.map((s, i) => (
                 <div key={i} className={`agent-step ${s.status}`}>
@@ -544,10 +541,10 @@ export default function Reports() {
 
             {ai.data && (
               <div className="ai-result">
-                <div className="panel-title" style={{ marginTop: 16 }}>结构化结果</div>
+                <div className="panel-title">结构化结果</div>
                 <div className="report-meta">
-                  {ai.data.market && <span className="badge FORM">{MARKET_LABEL[ai.data.market] || ai.data.market}</span>}
-                  {ai.data.report_type && <span className="badge DIG">{ai.data.report_type}</span>}
+                  {ai.data.market && <span className="badge">{MARKET_LABEL[ai.data.market] || ai.data.market}</span>}
+                  {ai.data.report_type && <span className="badge violet">{ai.data.report_type}</span>}
                   <span>{ai.data.org_name || '未知机构'}</span>
                   <span className="code">{ai.data.ts_code || (ai.data.symbols || []).join(', ') || '未识别标的'}</span>
                 </div>

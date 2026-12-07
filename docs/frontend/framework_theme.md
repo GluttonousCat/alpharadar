@@ -1,7 +1,7 @@
 # 前端框架与主题设计文档
 
 > Alpha Finance Radar 平台 · 整体前端架构 / 品牌 / 视觉主题
-> 更新：2026-11-20
+> 更新：2026-12-06
 
 ## 一、系统设计
 
@@ -23,7 +23,19 @@ web/src/
 ├── UserAdmin.jsx       # 用户管理 (仅超级管理员)
 ├── monitor/Monitor.jsx         # 实时监控 (adminOnly)
 ├── platformApi.js      # 平台 API 客户端 (JWT + SSE)
-└── index.css           # 全局主题 (CSS 变量体系)
+├── lib/theme.js        # 画布图表读取主题变量 (token / chartChrome)
+└── styles/             # 全局样式，按职责分层，由 main.jsx 依次引入
+    ├── tokens.css      #   设计变量：颜色、圆角、阴影、动效 (唯一定义处)
+    ├── base.css        #   重置、滚动条、颜色工具类、公共 keyframes
+    ├── components.css  #   按钮/表格/徽章/弹层/加载态/对话组件等跨页复用件
+    └── shell.css       #   登录页、侧边栏框架、页面头
+```
+
+页面专属样式与页面组件放在一起并由页面自己引入（随懒加载分包）：
+`chat/chat.css`、`market/*.css`、`quant/quant.css`、`reports/reports.css`、`chain/chain.css`、`monitor/monitor.css`。
+新样式只引用 `tokens.css` 的变量，不再写颜色字面量（阴影/遮罩的黑色除外）。
+
+```
 ```
 
 ### 1.2 页面路由
@@ -40,20 +52,31 @@ hash 路由（`window.location.hash`）：`#chat`（默认）→ 智能对话；
 
 ### 1.4 导航收起与展开
 
-`Platform.jsx` 统一管理导航状态。展开宽 260px，收起时桌面宽 88px，1200px 及以下宽 78px。
+`Platform.jsx` 统一管理导航状态。展开宽 224px，收起为 64px 图标栏（宽度见 `tokens.css` 的 `--sidebar-w` / `--rail-w`）。
 收起时隐藏品牌文字、菜单名称和用户详情，保留导航图标、头像、退出按钮；
 图标入口保留中文`aria-label`和悬停提示，当前页带`aria-current`。
 收起状态通过浏览器`localStorage`的`alpha:sidebar-collapsed`保存，存储不可用时仍可切换。
 首次使用窄屏默认收起；窄屏展开为浮层，点击遮罩、选择页面或在导航内按Escape即可收起。
 折叠仅改变布局，不卸载当前页面，对话与流式输出继续保留；图表沿用ResizeObserver适配可用宽度。
-平台布局及窄屏导航规则归`index.css`，不再由`chat.css`强制缩窄全局导航。
+平台布局及窄屏导航规则归`styles/shell.css`，不再由`chat.css`强制缩窄全局导航。
+
+### 1.5 页面框架（2026-12-06 统一）
+
+每个页面用同一套骨架，不再各写各的页头：
+
+- `.page-frame`：统一页边距（`--page-x` 24px / `--page-y` 18px，窄屏 14px）与最大宽度 `--page-max`。
+- `.page-head`：左侧 `h1`（20px，与侧边栏名称一致）+ 可选一行说明 `p`，右侧 `.page-actions` 放按钮/筛选。
+- `.page-tabs`：页内分区标签（行情五个分区、量化的创作/报告、监控的三个视图）统一为下划线样式。
+- 区块标题统一 15px；卡片、提示条、面板之间统一用 `--gap`（12px）。
+- 表格统一为扁平带边框样式（`table.grid`），研报、用户、产业链成员、预测表共用；对话里的结果表由外层滚动框承担边框。
+- 对话页历史栏 248px，顶栏 52px；页面标题不再带 "ALPHA FINANCE RADAR / …" 眉标。
 
 ## 二、品牌命名（本轮需求 2）
 
 | 位置 | 文案 |
 |------|------|
 | 浏览器标题（index.html） | Alpha Finance Radar |
-| 标签页图标、登录页与对话头像 | 共用 `web/src/assets/favicon.svg`，暖棕底配米白色 A；构建时生成带内容哈希的图标 URL |
+| 标签页图标、登录页、侧边栏与对话头像 | 共用 `web/src/assets/favicon.svg`，科技蓝渐变底配浅色 A；构建时生成带内容哈希的图标 URL |
 | 登录页主标题 | Alpha Finance Radar |
 | 登录页副标题 | 上市公司财务与研报智能分析平台 |
 | 侧边栏品牌名 / 副名 | Alpha Finance Radar / Insight Engine |
@@ -64,41 +87,33 @@ hash 路由（`window.location.hash`）：`#chat`（默认）→ 智能对话；
 
 命名逻辑：**Alpha**（超额收益）+ **Finance**（财务/金融域）+ **Radar**（雷达，呼应 Radar 扫描/发现意象）；副名 Insight Engine 表「洞察引擎」。改文案只需 grep 这几处字符串。
 
-## 三、视觉主题（本轮需求 3）：深黑 + 暗棕
+## 三、视觉主题：深色 + 科技蓝（2026-12-06 起）
 
-### 3.1 色板（取自参考站 skillsmp.com dark 主题 CSS 变量）
+2026-12-06 由深黑暗棕改为深色科技蓝，同时把散落在 9 个样式表和图表代码里的约 400 个手调颜色收敛为 `styles/tokens.css` 的变量。
+
+### 3.1 色板
 
 | CSS 变量 | 值 | 用途 |
 |----------|-----|------|
-| `--bg` | `#0a0a0a` | 页面背景 |
-| `--bg-2` | `#111111` | 卡片/表格行背景 |
-| `--bg-3` | `#1a1a1a` | 悬浮/次级面板 |
-| `--border` | `#2c2420` | 边框（偏棕的深灰） |
-| `--text` | `#ededed` | 主文字 |
-| `--text-dim` | `#a3a3a3` | 次要文字 |
-| `--accent` | `#ad5e48` | **暗棕主色**（按钮/选中态/主强调） |
-| `--accent-soft` | `#d99178` | 亮棕（hover/高亮文字/导航选中） |
-| `--accent-deep` | `#7f3e2c` | 深棕（背景色块） |
-| `--up` / `--down` | `#f43f5e` / `#10b981` | 对话页的红涨/绿跌 |
-| `--mkt-up` / `--mkt-down` | `#e87768` / `#55ad92` | 行情页（信号跟踪表、走势图）的涨跌色 |
-| `--limit-up` / `--limit-down` | `#f09484` / `#79b6a0` | 涨停复盘的涨跌色 |
-| `--quant-up` / `--quant-down` | `#e58a79` / `#74b599` | 量化页的盈亏色 |
-| `--gold` | `#f5b942` | 金色（分数/上沿） |
-| `--purple` | `#b08968` | 底部反转标记等次要强调色 |
+| `--bg` → `--bg-5` | `#0a0c10` `#0f1218` `#151a22` `#1b212b` `#232a36` | 页面底 → 卡片/面板 → 输入框/悬浮 → 选中 → 强调块，逐级变亮 |
+| `--line` / `--border` / `--border-strong` | `#1a2029` / `#252d3a` / `#344052` | 行分隔线 / 常规边框 / 控件与强调边框 |
+| `--text` / `--text-2` / `--text-dim` / `--text-faint` | `#e6e9ef` / `#b6bfcc` / `#8b95a5` / `#687284` | 主文字 / 次级正文 / 说明 / 脚注 |
+| `--accent` | `#3b82f6` | **主色**：按钮、选中态、焦点 |
+| `--accent-soft` / `--accent-strong` / `--accent-deep` | `#60a5fa` / `#93c5fd` / `#1d4ed8` | 强调文字 / 选中文字 / 深色块与头像渐变 |
+| `--accent-wash` / `--accent-tint` / `--accent-line` | 主色 8% / 16% / 42% 透明叠加 | 浅底 / 选中底 / 强调边框；`--accent-tint-solid` 为不透明版，给吸顶单元格用 |
+| `--up` / `--down` | `#ef5350` / `#26a69a` | 全站统一的红涨绿跌（`--mkt-*`、`--limit-*`、`--quant-*` 现为它们的别名） |
+| `--danger` / `--success` | `#f87171` / `#34d399` | 系统状态：失败/错误、完成/命中（与行情涨跌语义分开） |
+| `--gold` / `--violet` | `#f5b942` / `#a78bfa` | 提醒/自选星标/均线快线；次要分类（底部反转、研报类型） |
+| `--chart-*`、`--ma-*` | 见 tokens.css | 图表底色、网格、坐标轴、十字线；M13/M8/M21 均线 |
 
-### 3.2 落地范围
+### 3.2 落地规则
 
-- `:root` 变量整体替换（原蓝灰暗色系 → 暗棕黑）
-- 主按钮渐变：`#ad5e48 → #c46f56`；登录页品牌字/顶栏 logo 渐变：`#d99178 → #ad5e48`
-- 侧边栏：`#141010 → #0a0a0a` 渐变底，导航选中态棕底亮棕字，头像 `#ad5e48 → #7f3e2c` 渐变
-- 登录页背景光晕：棕色 radial-gradient
-- 全部徽章（状态/市场/涨跌）从蓝/紫系改棕色系
-- 全站通过 `var(--accent)` 等变量引用，后续换主色只改 `:root` 一处。涨跌色按页面分三组变量（见 3.1），样式表只引用变量；
-  画布与 SVG 图表（`market/TrendChart.jsx`、`market/SignalTracking.jsx`、`chat/ResultChart.jsx`）里是同值的字面量，改色时要一并改
-
-### 3.3 全站页面适配
-
-各页面（Agent 问答/产业链/研报中心/实时监控/用户管理）同用 index.css 变量自动换肤。
+- 换主色只改 `tokens.css`。`lightweight-charts` 画布取不到 CSS 变量，由 `lib/theme.js` 的 `token()` / `chartChrome()` 在运行时读取；
+  其离线兜底值由 `lib/theme.test.js` 校验与 `tokens.css` 一致，不会再出现「样式改了、图表没改」。
+- SVG 图表（`chat/ResultChart.jsx`、`market/SignalTracking.jsx`）用 class 取色，不写字面量。
+- 走势图标记颜色是纯函数里的数据编码，集中在 `market/opportunities.js` 的 `MARKER`。
+- 徽章用语义变体：`badge`（中性）、`badge accent`、`badge success`、`badge warn`、`badge danger`、`badge violet`。
+- 侧边栏选中项除蓝底外还有左侧竖条，不只靠颜色区分；`prefers-reduced-motion` 下全站动画降为瞬时。
 
 ## 四、历史问题与处理记录
 
@@ -108,10 +123,11 @@ hash 路由（`window.location.hash`）：`#chat`（默认）→ 智能对话；
 | 入口名称与用户使用习惯不一致 | Agent偏技术命名，股票看板/产业链限制模块表达范围 | 2026-11-13统一导航及页面标题为智能对话/股票行情/行业挖掘，保留原hash与领域业务名 | ✅ 已修复 |
 | 区间看板「加载失败: 未登录」 | 看板用旧 `api.js` 裸 fetch 不带 token，被全局鉴权中间件 401 | `api.js` 重写为带 JWT + 401 跳登录 | ✅ 已修复 |
 | 品牌名「智能投研助手/财务 Agent 平台」过时 | 初版命名 | 全站更名 Alpha Finance Radar（本节二） | ✅ 本轮 |
-| 蓝灰暗色主题与新品牌调性不符 | 初版默认配色 | 深黑+暗棕主题（本节三） | ✅ 本轮 |
+| 蓝灰暗色主题与新品牌调性不符 | 初版默认配色 | 深黑+暗棕主题（2026-12-06 起改为深色科技蓝，见本节三） | ✅ 已替换 |
 | 研报中心副标题冗余（功能说明堆砌） | 初版文案 | 移除副标题，仅保留页面标题 | ✅ 本轮 |
 | 需要桌面双击启动平台（非打开浏览器） | 初版快捷方式指向 URL | 桌面快捷方式 → `start_platform.bat`：未运行则拉起服务（窗口内实时日志）+6s 后自动开浏览器；已在运行则直接开页面。bat 全 ASCII（中文 GBK 断句坑）；日志同时写 `logs\server.log` | ✅ 本轮 |
 | 导航需按角色分级（区间看板/用户管理 admin 专属） | 初版导航无权限概念 | NAV 项加 `adminOnly`：非 admin 置灰 🔒；新增 UserAdmin 页（角色切换）；hash 直达回落 | ✅ 本轮 |
+| 颜色散落、图表与样式表需手工同步 | 约 400 个手调颜色字面量分布在 9 个样式表与图表代码 | 2026-12-06 拆分 index.css 为 styles/ 分层，颜色收敛为变量，图表运行时读变量并有测试守护 | ✅ 已修复 |
 | 用户管理仅超级管理员可见 | 所有 admin 均可管理用户过宽 | NAV 加 `superOnly`（非超管不渲染该项）+ API `_require_super`；区间看板维持 admin 可见 | ✅ 本轮 |
 
 2026-11-17历史问题与处理：静态导入所有业务导致入口包含未使用的图表；改为会话hook独立、

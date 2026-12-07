@@ -1,0 +1,90 @@
+/* Design tokens: the one place the theme's colours, radii and motion are defined.
+   Canvas charts read the same custom properties at runtime (lib/theme.js), and
+   theme.test.js keeps that module's offline fallbacks equal to the values here. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, darkest first. */
+  --bg: #0a0c10;
+  --bg-2: #0f1218;
+  --bg-3: #151a22;
+  --bg-4: #1b212b;
+  --bg-5: #232a36;
+  --bg-sidebar: #0e131b;
+
+  /* Lines. */
+  --line: #1a2029;
+  --border: #252d3a;
+  --border-strong: #344052;
+
+  /* Text, strongest first. */
+  --text: #e6e9ef;
+  --text-2: #b6bfcc;
+  --text-dim: #8b95a5;
+  --text-faint: #687284;
+  --on-accent: #ffffff;
+
+  /* Brand: a calm technical blue. */
+  --accent: #3b82f6;
+  --accent-hover: #4b8ff8;
+  --accent-soft: #60a5fa;
+  --accent-strong: #93c5fd;
+  --accent-deep: #1d4ed8;
+  --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-tint: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 42%, transparent);
+  /* Opaque tint, for sticky cells and overlays that must hide what scrolls beneath. */
+  --accent-tint-solid: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
+
+  /* Market direction: A shares rise red and fall green. */
+  --up: #ef5350;
+  --down: #26a69a;
+  --mkt-up: var(--up);   --mkt-down: var(--down);
+  --limit-up: var(--up); --limit-down: var(--down);
+  --quant-up: var(--up); --quant-down: var(--down);
+
+  /* Status and data hues. */
+  --danger: #f87171;
+  --success: #34d399;
+  --gold: #f5b942;
+  --violet: #a78bfa;
+  --purple: var(--violet);
+
+  /* Charts. */
+  --chart-bg: #0f1218;
+  --chart-grid: #1a2029;
+  --chart-border: #252d3a;
+  --chart-text: #8b95a5;
+  --chart-crosshair: #60a5fa;
+  --ma-fast: #f5b942;
+  --ma-quick: #e48fc6;
+  --ma-slow: #7dd3fc;
+
+  /* Layout: one frame and rhythm for every page. */
+  --sidebar-w: 224px;
+  --rail-w: 64px;
+  --page-x: 24px;
+  --page-y: 18px;
+  --page-max: 1640px;
+  --gap: 12px;
+
+  /* Shape and depth. */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+
+  /* Motion. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 160ms;
+
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-synthesis: none;
+}

@@ -60,6 +60,8 @@ class FileDownloader:
         _cfg = get_config()
         self.long_sleep_min = float(_cfg.get("zsxq.download_long_sleep_min", 60))
         self.long_sleep_max = float(_cfg.get("zsxq.download_long_sleep_max", 120))
+        # Files listed before this are left alone: the owner moves files that old away
+        self.download_since = _cfg.get("zsxq.download_since") or None
 
         # Stats
         self.download_count = 0
@@ -346,8 +348,18 @@ class FileDownloader:
             if not data:
                 stats['error'] = '文件清单请求失败'
                 walk["fails"] += 1
-                if walk["fails"] >= 3:      # where the list stopped may no longer be readable: start at the newest page
+                if walk["fails"] >= 3 and walk.get("index") is not None:
+                    # The place the list stopped may no longer be readable: read from the
+                    # newest page again. Sent back twice without getting through, the walk
+                    # is given up rather than asked for over and over; what lies behind it
+                    # is put on record.
+                    walk["restarts"] = walk.get("restarts", 0) + 1
                     walk["index"], walk["first"], walk["fails"] = None, None, 0
+                    if walk["restarts"] >= 2:
+                        logger.error(f"文件清单两次从头重读仍翻不过去, 回补中止: {walk.get('frontier')} 之前还有未列出的文件")
+                        stats.update(error='文件清单无法翻页, 回补中止', done=True, unfilled=walk.get("frontier"))
+                elif walk["fails"] >= 3:
+                    walk["fails"] = 0      # already failing from the newest page: a round at a time
                 break
 
             listed = data.get('resp_data', {}).get('files', [])
@@ -405,7 +417,8 @@ class FileDownloader:
         # Chinese-translated copies (leaving too few after filtering) —
         # otherwise "limit=1 lands on a translated copy -> empty batch ->
         # the caller's loop misreads 'no pending files' and exits the round"
-        files = self.db.get_pending_files(limit=max_files * 3, order_by='create_time DESC')
+        files = self.db.get_pending_files(limit=max_files * 3, order_by='create_time DESC',
+                                          since=self.download_since)
 
         # Skip Chinese-translated copies (keep the English originals):
         # mark skipped as a terminal state so they never re-enter pending
@@ -427,7 +440,7 @@ class FileDownloader:
 
     def download_retry(self, limit: int = 3) -> Dict[str, int]:
         """Download failed files whose retry is due."""
-        return self._download_rows(self.db.get_retry_files(limit=limit))
+        return self._download_rows(self.db.get_retry_files(limit=limit, since=self.download_since))
 
     def requeue_replaced(self) -> int:
         """Fail the completed records whose file was replaced by a same-name

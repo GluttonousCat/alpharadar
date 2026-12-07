@@ -1,24 +1,41 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import FeatureBoundary from './components/FeatureBoundary'
-const AgentChat = lazy(() => import('./chat/AgentChat'))
-const Reports = lazy(() => import('./Reports'))
+import NavIcon from './components/NavIcon'
+import brandMark from './assets/favicon.svg?no-inline'
+import { whenIdle } from './lib/idle'
+
+// One promise per page chunk, shared by lazy() and the idle prefetch below. A failed
+// load is forgotten, so a network blip during prefetch does not break the page for good.
+const once = (load) => {
+  let promise
+  return () => (promise ??= load().catch((error) => { promise = undefined; throw error }))
+}
+const loadChat = once(() => import('./chat/AgentChat'))
+const loadMarket = once(() => import('./market/StockDashboard'))
+const loadReports = once(() => import('./Reports'))
+const AgentChat = lazy(loadChat)
+const Reports = lazy(loadReports)
 const ChainView = lazy(() => import('./ChainView'))
 const UserAdmin = lazy(() => import('./UserAdmin'))
 const Monitor = lazy(() => import('./monitor/Monitor'))
-const StockDashboard = lazy(() => import('./market/StockDashboard'))
+const StockDashboard = lazy(loadMarket)
 const QuantDashboard = lazy(() => import('./quant/QuantDashboard'))
+
+// The daily pages stay mounted once opened: switching back keeps filters, the selected
+// stock and scroll position, and an answer still streaming in the chat keeps going.
+const KEEP_ALIVE = new Set(['chat', 'market', 'reports'])
 
 // Navigation definition: items with adminOnly are greyed out and unclickable for non-admins
 
 const NAV = [
-  { key: 'chat', label: '智能对话', icon: '✦' },
-  { key: 'market', label: '股票行情', icon: '▥' },
-  { key: 'quant', label: '量化策略', icon: '∿' },
-  { key: 'chain', label: '行业挖掘', icon: '⛓' },
-  { key: 'reports', label: '研报中心', icon: '▤' },
-  { key: 'monitor', label: '实时监控', icon: '◉', adminOnly: true },
-  { key: 'users', label: '用户管理', icon: '⚙', superOnly: true },       // rendered for super admin only
+  { key: 'chat', label: '智能对话' },
+  { key: 'market', label: '股票行情' },
+  { key: 'quant', label: '量化策略' },
+  { key: 'chain', label: '行业挖掘' },
+  { key: 'reports', label: '研报中心' },
+  { key: 'monitor', label: '实时监控', adminOnly: true },
+  { key: 'users', label: '用户管理', superOnly: true },       // rendered for super admin only
 ]
 
 const SIDEBAR_PREFERENCE = 'alpha:sidebar-collapsed'
@@ -39,6 +56,19 @@ export default function Platform({ user, onLogout }) {
     const target = NAV.find((n) => n.key === window.location.hash.slice(1))
     return target && !(target.adminOnly && !isAdmin) && !(target.superOnly && !isSuper) ? target.key : 'chat'
   })
+  const [opened, setOpened] = useState(() => new Set(KEEP_ALIVE.has(nav) ? [nav] : []))
+  if (KEEP_ALIVE.has(nav) && !opened.has(nav)) setOpened(new Set(opened).add(nav))
+  const mainRef = useRef(null)
+  const navRef = useRef(nav)
+  const scrollTops = useRef(new Map())
+
+  useEffect(() => whenIdle(() => { for (const load of [loadChat, loadMarket, loadReports]) load().catch(() => {}) }), [])
+
+  // Each page keeps its own place in the shared scroll container.
+  useLayoutEffect(() => {
+    navRef.current = nav
+    if (mainRef.current) mainRef.current.scrollTop = scrollTops.current.get(nav) ?? 0
+  }, [nav])
 
   useEffect(() => {
     const onExpired = () => onLogout()
@@ -79,7 +109,7 @@ export default function Platform({ user, onLogout }) {
       {!sidebarCollapsed && <button className="sidebar-backdrop" aria-label="收起侧边栏" onClick={collapseSidebar} />}
       <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="Alpha Finance Radar 导航" onKeyDown={(e) => { if (e.key === 'Escape') collapseSidebar() }}>
         <div className="side-brand">
-          <span className="logo-mark" aria-hidden="true">◆</span>
+          <img className="logo-mark" src={brandMark} alt="" width="24" height="24" />
           <div className="brand-copy">
             <div className="brand-name">Alpha Finance Radar</div>
             <div className="brand-sub">Insight Engine</div>
@@ -101,7 +131,7 @@ export default function Platform({ user, onLogout }) {
                 aria-current={nav === n.key ? 'page' : undefined}
                 onClick={() => { setNav(n.key); if (window.matchMedia('(max-width: 700px)').matches) collapseSidebar() }}
               >
-                <span className="nav-icon" aria-hidden="true">{locked ? '🔒' : n.icon}</span><span className="nav-label">{n.label}</span>
+                <span className="nav-icon" aria-hidden="true"><NavIcon name={locked ? 'lock' : n.key} /></span><span className="nav-label">{n.label}</span>
               </button>
             )
           })}
@@ -118,17 +148,25 @@ export default function Platform({ user, onLogout }) {
         </div>
       </aside>
 
-      <main className="main">
-        <FeatureBoundary key={nav}><Suspense fallback={<div className="loading"><div className="spinner" />正在加载页面…</div>}>
-        {nav === 'chat' && <AgentChat />}
-        {nav === 'market' && <StockDashboard key={user.username} user={user} />}
+      <main className="main" ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
+        {[...opened].map((key) => <div key={key} className="page-host" hidden={key !== nav}>
+          <FeatureBoundary><Suspense fallback={<PageLoading />}>
+            {key === 'chat' && <AgentChat />}
+            {key === 'market' && <StockDashboard key={user.username} user={user} />}
+            {key === 'reports' && <Reports />}
+          </Suspense></FeatureBoundary>
+        </div>)}
+        {!KEEP_ALIVE.has(nav) && <FeatureBoundary key={nav}><Suspense fallback={<PageLoading />}>
         {nav === 'quant' && <QuantDashboard />}
         {nav === 'chain' && <ChainView canEdit={isAdmin} />}
-        {nav === 'reports' && <Reports />}
         {nav === 'monitor' && isAdmin && <Monitor />}
         {nav === 'users' && isSuper && <UserAdmin />}
-        </Suspense></FeatureBoundary>
+        </Suspense></FeatureBoundary>}
       </main>
     </div>
   )
+}
+
+function PageLoading() {
+  return <div className="loading"><div className="spinner" />正在加载页面…</div>
 }
