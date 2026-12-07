@@ -134,12 +134,12 @@ class ZSXQDownloadScheduler(ScheduledTask):
         logger.info("研报下载全天运行: 有文件时隔 %s–%s 秒一篇, 没有文件时每 %s 秒看一次最新列表",
                     *self.spacing, self.idle_poll)
         failures = refusals = 0
-        retried = None
+        retried = local_time()                  # after a start the newest files come first for an hour
         while not self._stop.is_set():
             started = local_time()
             # An old failure has one round an hour while new files are waiting, so the
             # backlog is filled newest first
-            retry = retried is None or started - retried >= RETRY_WHILE_BACKLOG
+            retry = started - retried >= RETRY_WHILE_BACKLOG
             try:
                 result = await asyncio.to_thread(self._download, str(group), retry) if group else {}
             except Exception as error:

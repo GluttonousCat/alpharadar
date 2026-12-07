@@ -16,7 +16,10 @@ from tools.zsxq.downloader import FileDownloader
 
 
 @pytest.fixture
-def downloader_(tmp_path):
+def downloader_(tmp_path, monkeypatch):
+    # Built-in settings only: what config.yaml happens to say must not reach these tests
+    monkeypatch.setattr("core.config.get_config",
+                        lambda: SimpleNamespace(get=lambda key, default=None: default))
     instance = FileDownloader("cookie", "1", db_path=str(tmp_path / "files.db"),
                               download_dir=str(tmp_path / "downloads"))
     yield instance
@@ -209,14 +212,53 @@ def test_a_list_stopped_by_its_page_budget_is_continued_where_it_stopped(downloa
 def test_a_walk_whose_pages_keep_failing_starts_again_at_the_newest_one(downloader_, monkeypatch):
     """The place the list stopped may have gone stale. It is left for the newest page, but
     the walk still ends where it began, so what lies behind is not passed over."""
-    walk = {"frontier": "2026-11-26T19:19:51.772+0800", "index": "p40", "first": 400, "fails": 0}
+    frontier = "2026-11-26T19:19:51.772+0800"
     _serve(monkeypatch, downloader_, {})
-    failed = downloader_.collect_files(max_pages=1, walk=walk)
-    assert failed["error"] and not failed["done"] and failed["walk"] == {**walk, "fails": 1}
-    twice = downloader_.collect_files(max_pages=1, walk=failed["walk"])
-    thrice = downloader_.collect_files(max_pages=1, walk=twice["walk"])
-    assert not thrice["done"]
-    assert thrice["walk"] == {"frontier": "2026-11-26T19:19:51.772+0800", "index": None, "first": None, "fails": 0}
+    walk = {"frontier": frontier, "index": "p40", "first": 400, "fails": 0}
+    outcomes = []
+    for _ in range(3):
+        outcomes.append(downloader_.collect_files(max_pages=1, walk=walk))
+        walk = outcomes[-1]["walk"]
+    assert [outcome["walk"]["fails"] for outcome in outcomes] == [1, 2, 0]
+    assert outcomes[-1]["walk"] == {"frontier": frontier, "index": None, "first": None,
+                                    "fails": 0, "restarts": 1}
+    assert not any(outcome["done"] for outcome in outcomes)
+
+
+def test_a_walk_sent_back_twice_without_getting_through_is_given_up(downloader_, monkeypatch):
+    """Asking for the same unreadable page over and over is the one thing the account
+    must be spared; the part that was not reached is put on record instead."""
+    frontier = "2026-11-26T19:19:51.772+0800"
+
+    def failing(walk):
+        for _ in range(3):
+            outcome = downloader_.collect_files(max_pages=1, walk=walk)
+            walk = outcome["walk"]
+        return outcome, walk
+
+    _serve(monkeypatch, downloader_, {})
+    first, walk = failing({"frontier": frontier, "index": "p9", "first": 9, "fails": 0})
+    assert not first["done"] and walk["index"] is None                 # sent back to the newest page
+    _serve(monkeypatch, downloader_, {None: _page((5, "2026-12-06T10:00:00.000+0800"), index="p2")})
+    served = downloader_.collect_files(max_pages=1, walk=walk)
+    assert not served["done"] and served["walk"]["index"] == "p2"     # read again from the newest page
+    asked = _serve(monkeypatch, downloader_, {})
+    second, _ = failing(served["walk"])
+    assert second["done"] and second["error"] == "文件清单无法翻页, 回补中止"
+    assert second["unfilled"] == frontier and len(asked) == 3         # then no page is asked for again
+
+
+def test_a_list_failing_from_the_newest_page_is_tried_again_a_round_at_a_time(downloader_, monkeypatch):
+    """A list that cannot be read at all is an outage, not a stale place: it is left for
+    the next round and never given up on."""
+    walk = {"frontier": "2026-11-26T19:19:51.772+0800", "index": None, "first": None, "fails": 2}
+    asked = _serve(monkeypatch, downloader_, {})
+    for _ in range(4):
+        outcome = downloader_.collect_files(max_pages=1, walk=walk)
+        walk = outcome["walk"]
+        assert not outcome["done"] and "unfilled" not in outcome
+    assert len(asked) == 4 and walk == {"frontier": "2026-11-26T19:19:51.772+0800", "index": None,
+                                        "first": None, "fails": 0}
 
 
 def test_a_list_that_serves_the_same_page_again_is_left_alone(downloader_, monkeypatch):
@@ -274,6 +316,46 @@ def test_the_session_names_the_browser_even_where_no_headers_are_passed(download
     """A file download passes no headers of its own and used to announce python-requests."""
     assert downloader_.session.headers["User-Agent"] == AntiDetectManager.USER_AGENT
     assert downloader_.session.headers["Referer"] == "https://wx.zsxq.com/"
+
+
+def test_files_listed_before_a_date_are_left_alone(downloader_):
+    db = downloader_.db
+    db.add_file(1, None, "september.pdf", 10, create_time="2026-09-20T10:00:00.000+0800")
+    db.add_file(2, None, "october.pdf", 10, create_time="2026-10-02T10:00:00.000+0800")
+    db.add_file(3, None, "september-failure.pdf", 10, create_time="2026-09-21T10:00:00.000+0800")
+    db.commit()
+    db.update_status(3, "failed")
+    db.cursor.execute("UPDATE files SET download_time = datetime('now', '-2 days') WHERE file_id = 3")
+    db.commit()
+    assert [row[0] for row in db.get_pending_files(limit=5)] == [2, 1]
+    assert [row[0] for row in db.get_retry_files()] == [3]
+    since = "2026-10-01T00:00:00.000+0800"
+    assert [row[0] for row in db.get_pending_files(limit=5, since=since)] == [2]
+    assert db.get_retry_files(since=since) == []             # an old failure is not asked for either
+
+
+def test_the_downloader_keeps_to_the_date_it_is_configured_with(tmp_path, monkeypatch):
+    settings = {"zsxq.download_since": "2026-10-01T00:00:00.000+0800"}
+    monkeypatch.setattr("core.config.get_config",
+                        lambda: SimpleNamespace(get=lambda key, default=None: settings.get(key, default)))
+    held = FileDownloader("cookie", "1", db_path=str(tmp_path / "files.db"),
+                          download_dir=str(tmp_path / "downloads"))
+    try:
+        db = held.db
+        db.add_file(1, None, "september.pdf", 10, create_time="2026-09-20T10:00:00.000+0800")
+        db.add_file(2, None, "october.pdf", 10, create_time="2026-10-02T10:00:00.000+0800")
+        db.add_file(3, None, "september-failure.pdf", 10, create_time="2026-09-21T10:00:00.000+0800")
+        db.commit()
+        db.update_status(3, "failed")
+        db.cursor.execute("UPDATE files SET download_time = datetime('now', '-2 days') WHERE file_id = 3")
+        db.commit()
+        monkeypatch.setattr(held, "download_file", lambda info: None)
+        assert held.download_retry() == {"total": 0, "success": 0, "failed": 0}
+        assert held.download_pending(max_files=5) == {"total": 1, "success": 1, "failed": 0}
+        assert (db.get_file_by_id(1)["download_status"], db.get_file_by_id(3)["download_status"]) == (
+            "pending", "failed")
+    finally:
+        held.close()
 
 
 def test_the_download_of_a_day_is_counted_by_when_it_ended(downloader_):

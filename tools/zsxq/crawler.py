@@ -247,8 +247,17 @@ class ZSXQCrawler:
         if not data:
             result["errors"] = 1
             walk["fails"] += 1
-            if walk["fails"] >= 3:      # where the list stopped may no longer be readable: start at the newest page
+            if walk["fails"] >= 3 and walk.get("end_time"):
+                # The page may no longer be where the list stopped: read from the newest
+                # again. Sent back twice without getting through, the walk is given up
+                # rather than asked for over and over.
+                walk["restarts"] = walk.get("restarts", 0) + 1
                 walk["end_time"], walk["fails"] = None, 0
+                if walk["restarts"] >= 2:
+                    logger.error(f"话题两次从头重读仍翻不过去, 回补中止: {walk.get('frontier')} 之前还有未读的话题")
+                    result.update(done=True, unfilled=walk.get("frontier"))
+            elif walk["fails"] >= 3:
+                walk["fails"] = 0          # already failing from the newest page: a round at a time
             return result
 
         topics = data.get('resp_data', {}).get('topics', [])

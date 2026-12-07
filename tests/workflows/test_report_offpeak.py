@@ -361,6 +361,8 @@ def test_where_a_list_stopped_is_remembered_until_it_has_caught_up():
     assert read_json(fetch._history_file("g")) == {"files": {"index": "p2"}}
     fetch._keep("g", "files", {"walk": None, "done": True})
     assert read_json(fetch._history_file("g")) == {}
+    fetch._keep("g", "files", {"walk": None, "done": True, "unfilled": "2026-11-26T19:19:51.772+0800"})
+    assert read_json(fetch._history_file("g")) == {"files_unfilled": "2026-11-26T19:19:51.772+0800"}   # given up: on record
 
 
 def test_a_round_downloads_the_newest_file_and_takes_each_list_one_page_further(monkeypatch):
@@ -538,9 +540,11 @@ def _run_downloader(monkeypatch, outcomes, spacing=200):
 
 
 def test_an_old_failure_has_one_round_an_hour_while_new_files_are_waiting(monkeypatch):
+    """The first hour after a start belongs to the newest files as well: a restart does
+    not begin with an old failure, which mostly is refused and then costs a long wait."""
     success = {"total": 1, "success": 1, "failed": 0}
     flags, _ = _run_downloader(monkeypatch, [success] * 6, spacing=1500)
-    assert flags == [True, False, False, True, False, False]     # 0, 25, 50, 75, 100 and 125 minutes in
+    assert flags == [False, False, False, True, False, False]   # 0, 25, 50, 75, 100 and 125 minutes in
 
 
 def test_files_refused_in_a_row_are_given_six_hours_of_rest(monkeypatch):

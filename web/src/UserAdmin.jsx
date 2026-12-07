@@ -38,13 +38,15 @@ export default function UserAdmin() {
   }
 
   return (
-    <div className="page">
+    <div className="page page-frame">
       <div className="page-head">
         <div>
-          <h2>用户管理</h2>
-          <p className="sub">账号列表与角色管理 · 仅管理员可见</p>
+          <h1>用户管理</h1>
+          <p>账号列表与角色管理 · 仅超级管理员可见</p>
         </div>
-        <button className="btn ghost" onClick={load}>刷新</button>
+        <div className="page-actions">
+          <button className="btn ghost" onClick={load}>刷新</button>
+        </div>
       </div>
 
       <div className="table-wrap">
@@ -66,7 +68,7 @@ export default function UserAdmin() {
                   <td className="dim">#{u.user_id}</td>
                   <td className="sym">{u.username}</td>
                   <td>
-                    <span className={`badge ${u.role === 'admin' ? 'EARLY' : 'FORMATION'}`}>
+                    <span className={`badge${u.role === 'admin' ? ' accent' : ''}`}>
                       {u.role === 'admin' ? '管理员' : '用户'}
                     </span>
                   </td>
@@ -75,8 +77,7 @@ export default function UserAdmin() {
                   <td className="dim">{u.created_at || '—'}</td>
                   <td onClick={(e) => e.stopPropagation()}>
                     <button
-                      className="btn ghost"
-                      style={{ padding: '4px 12px' }}
+                      className="btn ghost sm"
                       disabled={busyId === u.user_id}
                       onClick={() => toggleRole(u)}
                     >

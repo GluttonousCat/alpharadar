@@ -33,7 +33,8 @@ const PERIOD_LABELS = { '03-31': '一季报', '06-30': '中报', '09-30': '三�
 const PERIOD_SHORT = { '03-31': 'Q1', '06-30': 'H1', '09-30': 'Q3', '12-31': '年报' }
 const DATE_COLS = ['end_date', 'ann_date', 'trade_date']
 const NAME_COLS = ['stock_name', 'name']
-const SERIES_COLORS = ['#f43f5e', '#f5b942', '#b8a8f5', '#4aa3ff']
+// Categorical series hues for the dark blue theme: blue, gold, violet, teal.
+const SERIES_COLORS = ['#60a5fa', '#f5b942', '#a78bfa', '#2dd4bf']
 const BAR_MAX_ROWS = 12
 const ANNUAL_TRIGGER = 20 // report periods beyond this count -> aggregate into annual bars
 

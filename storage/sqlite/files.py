@@ -74,8 +74,10 @@ class FilesDatabase(BaseDatabase):
         ''', (moment.strftime('%Y-%m-%d %H:%M:%S'),))
         return self.cursor.fetchone()[0]
 
-    def get_pending_files(self, limit: int = 1, order_by: str = 'create_time DESC') -> List[tuple]:
-        """Get files pending download (excludes audio and other non-report files)"""
+    def get_pending_files(self, limit: int = 1, order_by: str = 'create_time DESC',
+                          since: str = None) -> List[tuple]:
+        """Get files pending download (excludes audio and other non-report files, and
+        files listed before ``since``)"""
         self.cursor.execute(f'''
             SELECT file_id, name, size, download_count, create_time
             FROM files
@@ -85,22 +87,24 @@ class FilesDatabase(BaseDatabase):
               AND lower(name) NOT LIKE '%.wav'
               AND lower(name) NOT LIKE '%.aac'
               AND lower(name) NOT LIKE '%.flac'
+              AND (? IS NULL OR create_time >= ?)
             ORDER BY {order_by}
             LIMIT ?
-        ''', (limit,))
+        ''', (since, since, limit))
         return self.cursor.fetchall()
 
-    def get_retry_files(self, limit: int = 3) -> List[tuple]:
-        """Failed files whose retry is due, longest-waiting first. The wait
-        doubles after each failure (capped at a week) instead of giving up, so
-        a transient fault is retried on the next round and a broken file fades
+    def get_retry_files(self, limit: int = 3, since: str = None) -> List[tuple]:
+        """Failed files listed at ``since`` or later whose retry is due, longest-waiting
+        first. The wait doubles after each failure (capped at a week) instead of giving
+        up, so a transient fault is retried on the next round and a broken file fades
         into the background."""
         self.cursor.execute('''
             SELECT file_id, name, size, download_count, create_time, fail_count, download_time
             FROM files
             WHERE download_status = 'failed' AND lower(name) NOT LIKE '%.mp3'
+              AND (? IS NULL OR create_time >= ?)
             ORDER BY download_time
-        ''')
+        ''', (since, since))
         now = datetime.now(timezone.utc)
         due = []
         for row in self.cursor.fetchall():

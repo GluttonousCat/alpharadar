@@ -1,27 +1,45 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { platformApi } from '../platformApi'
 import { boundedCache } from './chartData'
 
-// Page-local, snapshot-bound cache. Abort obsolete requests when quickly switching.
+// Snapshot-bound chart cache shared by every chart on the page, so a stock prefetched
+// while the user reads its neighbour opens without waiting.
+const cache = boundedCache(40)
+const prefetching = new Map()
+const cacheKey = (code, runId, timeframe, revision) => `${runId}:${code}:${timeframe}:${revision}`
+
+// Warm the cache for a stock the user is likely to open next. Prefetches are not
+// aborted: their result is kept even if the user has moved on.
+export function prefetchStockChart(code, runId, timeframe, revision = 0) {
+  if (!code || !runId) return
+  const key = cacheKey(code, runId, timeframe, revision)
+  if (cache.get(key) || prefetching.has(key)) return
+  const request = platformApi.marketStock(code, runId, timeframe)
+    .then((detail) => { cache.set(key, detail); return detail })
+    .finally(() => prefetching.delete(key))
+  request.catch(() => { /* A failed prefetch is retried when the stock is opened. */ })
+  prefetching.set(key, request)
+}
+
+// Abort obsolete requests when quickly switching.
 export default function useStockChart(code, runId, timeframe, revision = 0) {
-  const cache = useRef(null)
   const [view, setView] = useState({ key: '', identity: '', detail: null, status: 'idle', error: '' })
   const identity = code && runId ? `${runId}:${code}:${timeframe}` : ''
-  const key = identity ? `${identity}:${revision}` : ''
+  const key = identity ? cacheKey(code, runId, timeframe, revision) : ''
 
   useEffect(() => {
     if (!key) return
-    if (!cache.current) cache.current = boundedCache(20)
-    const saved = cache.current.get(key)
+    const saved = cache.get(key)
     if (saved) {
       setView({ key, identity, detail: saved, status: 'ready', error: '' })
       return
     }
     const controller = new AbortController()
     setView((old) => ({ key, identity, detail: old.identity === identity ? old.detail : null, status: 'loading', error: '' }))
-    platformApi.marketStock(code, runId, timeframe, { signal: controller.signal }).then((detail) => {
+    const request = prefetching.get(key) || platformApi.marketStock(code, runId, timeframe, { signal: controller.signal })
+    request.then((detail) => {
       if (controller.signal.aborted) return
-      cache.current.set(key, detail)
+      cache.set(key, detail)
       setView({ key, identity, detail, status: 'ready', error: '' })
     }).catch((e) => {
       if (!controller.signal.aborted) setView((old) => ({ ...old, key, identity, status: 'error', error: e.message }))

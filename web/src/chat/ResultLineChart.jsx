@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createChart, ColorType, LineSeries } from 'lightweight-charts'
 import { compactNum, parseNum } from './resultData'
+import { chartChrome } from '../lib/theme'
 
 export default function LineChart({ spec }) {
   const ref = useRef(null)
@@ -13,25 +14,17 @@ export default function LineChart({ spec }) {
     const el = ref.current
     if (!el) return undefined
     const s = specRef.current
+    const chrome = chartChrome()
     const chart = createChart(el, {
+      ...chrome,
       layout: {
+        ...chrome.layout,
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#a3a3a3',
         fontFamily: "'PingFang SC', 'Segoe UI', system-ui, sans-serif",
         fontSize: 11,
       },
-      grid: {
-        vertLines: { color: 'rgba(44,36,32,0.45)' },
-        horzLines: { color: 'rgba(44,36,32,0.45)' },
-      },
       // Follow the container: a sidebar collapse changes its width without a window resize.
       autoSize: true,
-      timeScale: { borderColor: '#2c2420' },
-      rightPriceScale: { borderColor: '#2c2420' },
-      crosshair: {
-        vertLine: { color: '#d99178', labelBackgroundColor: '#7f3e2c' },
-        horzLine: { color: '#d99178', labelBackgroundColor: '#7f3e2c' },
-      },
       localization: { priceFormatter: compactNum },
     })
     for (const m of s.metrics) {

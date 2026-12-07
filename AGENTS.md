@@ -92,7 +92,8 @@ DB 实时角色校验）、`storage/pg.py`（PgClient 是上下文管理器，�
   每轮另把话题与文件清单各往回翻 1 页, 翻到不比断点(回补前库里最新的一条)更新的一页即止,
   位置记在 output/<群>/history.json, 重启可续——停采多久, 缺口都按最新→最旧补齐;
   本地没有待下载时读最新一页文件清单, 仍没有则 1 小时后再看(zsxq.idle_poll_sec)
-  每日下载不超过 zsxq.daily_download_cap(默认 240); 接口连续拒绝 3 个文件即休 6 小时
+  每日下载不超过 zsxq.daily_download_cap(默认 240); 接口连续拒绝 3 个文件即休 6 小时;
+  早于 zsxq.download_since 的文件既不下载也不重试(机主会把两个月前的文件迁走, 那一段是否补拉另行决定)
   ※ 中文翻译版(文件名"中文版-"等, is_chinese_translated)下载/入库层直接过滤, 保留英文原版
   ※ 接口一旦拒绝账号(401/403/405), tools/zsxq/pause.py 记下暂停, 采集/下载/手动操作全部不再发请求;
     cookie 更新、暂停到期或 python -m workflows.reports.fetch --resume 后恢复
@@ -199,7 +200,7 @@ vision=qwen3.8-omni-flash。**思考开关由 `llm.enable_thinking` 全局控制
 | 量化策略与回测 | [docs/agents/quant_backtesting.md](docs/agents/quant_backtesting.md) | 注册策略/真实限价/T+1资金组合/2026样本内研究/固定名单偏差与实际已知名单对照 |
 | 研报中心与早报 | [docs/frontend/reports.md](docs/frontend/reports.md) | 研报解析与去重、出处核对、AI 分析弹窗、07:30 观点邮件；版面解析与结构化 v1.0（金标评测 `python -m evals.report_structure_eval`） |
 | 运行观测 | [docs/frontend/monitor.md](docs/frontend/monitor.md) | 后台采集阶段/跨进程任务历史/日志筛选脱敏/Agent监控，仅管理员 |
-| 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/深黑暗棕主题/桌面入口 |
+| 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/深色科技蓝主题/桌面入口 |
 | 模型体系 | [docs/agents/llm_models.md](docs/agents/llm_models.md) | 用途路由/两个模型的坑 |
 | MCP 工具层 | [harness/mcp/README.md](harness/mcp/README.md) | 33 工具(30 只读)/ToolSpec 规范/中文description约定/stdio 服务(默认只读) |
 | Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；沙盒参数与五域定义在 config.yaml `agent:` 段，全量轨迹落 logs/trajectories/ |
