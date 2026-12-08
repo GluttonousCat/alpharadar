@@ -10,8 +10,9 @@ from storage.schema import aliases, connection, financial, industry, reports, st
 class Cursor:
     """Answers the existence probes and records every statement."""
 
-    def __init__(self, present, columns=2, missing=(), empty=False):
+    def __init__(self, present, columns=2, missing=(), empty=False, fact_widths=()):
         self.present, self.columns, self.missing, self.empty = present, columns, set(missing), empty
+        self.fact_widths = list(fact_widths)
         self.statements, self.batches, self.sql, self.params = [], [], None, None
 
     def execute(self, sql, params=None):
@@ -20,6 +21,9 @@ class Cursor:
 
     def executemany(self, sql, seq_of_params):
         self.batches.append((sql, list(seq_of_params)))
+
+    def fetchall(self):
+        return self.fact_widths if "report_fact" in self.sql else []     # widths of the fact table's text columns
 
     def fetchone(self):
         if "information_schema.columns" in self.sql:                 # the stock_basic column probe
@@ -45,12 +49,13 @@ def ddl(monkeypatch):
     monkeypatch.setattr(stock, "_ensured", False)
     monkeypatch.setattr(financial, "_ensured", False)
     monkeypatch.setattr(reports, "_report_schema_ensured", False)
+    monkeypatch.setattr(reports, "_report_structure_ensured", False)
     monkeypatch.setattr(views, "_ensured", False)
     monkeypatch.setattr(aliases, "_ensured", False)
     monkeypatch.setattr(industry, "_ensured", set())
 
-    def use(present, columns=2, missing=(), empty=False):
-        state["cursor"] = Cursor(present, columns, missing, empty)
+    def use(present, columns=2, missing=(), empty=False, fact_widths=()):
+        state["cursor"] = Cursor(present, columns, missing, empty, fact_widths)
         return state["cursor"]
 
     use.opened = state["opened"]
@@ -121,6 +126,27 @@ def test_missing_report_objects_are_created_on_the_ddl_connection(ddl):
     cursor = ddl(present=False)
     reports.ensure_report_schema()
     assert cursor.statements[2:] == normalized(reports.REPORT_DDL)
+
+
+def test_report_structure_schema_runs_no_ddl_when_everything_is_present(ddl):
+    cursor = ddl(present=True, fact_widths=[("subject", 300), ("period", 300), ("unit", 300), ("value", None)])
+    reports.ensure_report_structure_schema()
+    reports.ensure_report_structure_schema()
+    assert len(cursor.statements) == 3 and ddl.opened == [True]     # two creates and the width probe
+
+
+def test_a_database_predating_the_wide_fact_columns_gets_only_the_alters(ddl):
+    cursor = ddl(present=True, fact_widths=[("subject", 128), ("period", 300), ("unit", 32), ("value", None)])
+    reports.ensure_report_structure_schema()
+    assert cursor.statements[3:] == [
+        "ALTER TABLE fin.report_fact ALTER COLUMN subject TYPE VARCHAR(300)",
+        "ALTER TABLE fin.report_fact ALTER COLUMN unit TYPE VARCHAR(300)",
+    ]
+
+
+def test_a_new_database_gets_fact_columns_as_wide_as_the_upgrade_makes_them():
+    for column, limit in reports.DDL_REPORT_FACT_UPGRADES:
+        assert f"{column} VARCHAR({limit})" in " ".join(reports.DDL_REPORT_FACT.split())
 
 
 def test_industry_tables_are_checked_once_per_process(ddl):

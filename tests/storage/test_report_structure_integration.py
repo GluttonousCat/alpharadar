@@ -43,6 +43,12 @@ def test_parse_document_and_facts_round_trip_on_the_real_tables():
         documents.replace_facts(report_id, [{**fact, "period": "FY2027E"}, {**fact, "metric": "revenue"}])   # replaces
         assert sorted((f["metric"], f["period"]) for f in documents.load_facts(report_id)) == [("eps", "FY2027E"), ("revenue", "FY2026E")]
         assert documents.load_facts(report_id, "1548.HK", "eps")[0]["dims"] == {"basis": "GAAP"}
+        # subject, period and unit take the text as printed, up to the extractor's 300 characters
+        long = "人民币百万元（除每股数据外，另有说明除外）" * 14 + "人民币百万元"
+        assert len(long) == 300
+        documents.replace_facts(report_id, [{**fact, "subject": long, "period": long, "unit": long}])
+        kept = documents.load_facts(report_id, long)[0]
+        assert (kept["subject"], kept["period"], kept["unit"]) == (long, long, long)
         documents.replace_facts(report_id, [])
         assert documents.load_facts(report_id) == []
     finally:
