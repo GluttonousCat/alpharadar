@@ -8,11 +8,13 @@ from core.logger import get_logger
 from core.observability import task_progress
 from core.offpeak import OffPeakEnded
 from tools.finance import report_analysis, report_parse, report_text
-from tools.pdf.parse import PAGE_MARK, PARSE_VERSION, Parsed
+from tools.pdf.parse import PAGE_MARK, PARSE_VERSION, Parsed, numbered, separated
 
 logger = get_logger(__name__)
 # What a reader answers when its image carries no text.
 _BLANK = {"", "无", "none", "no text content", "(空白)"}
+# How the request of a page names each of its images.
+_PART = {"text": "文本拼接图", "table": "表格", "figure": "图表"}
 
 
 def parse_report(report_id) -> bool:
@@ -82,11 +84,13 @@ def _missing(pages) -> int:
 
 
 def _readers() -> dict:
-    """Vision readers by block kind; each takes a base64 PNG and returns its text, '' when there is none."""
+    """Vision readers by block kind; each takes a base64 PNG and returns its text, '' when there
+    is none. The page reader takes the parts of a page in one request and answers each block
+    under its number."""
     from core.llm import get_vision_llm
     from skills.report.prompts import (
-        VISION_PARSE_BLOCK_PROMPT, VISION_PARSE_FIGURE_PROMPT, VISION_PARSE_TABLE_AGAIN,
-        VISION_PARSE_TABLE_PROMPT, VISION_PARSE_TEXT_PROMPT,
+        VISION_PARSE_BLOCK_PROMPT, VISION_PARSE_FIGURE_PROMPT, VISION_PARSE_PAGE_PROMPT, VISION_PARSE_TABLE_AGAIN,
+        VISION_PARSE_TABLE_PROMPT,
     )
     from tools.pdf.ocr import ocr_page_png
 
@@ -100,11 +104,25 @@ def _readers() -> dict:
 
     def table(b64_png):
         text = read(VISION_PARSE_TABLE_PROMPT)(b64_png)
-        rows = text.splitlines()
         # The model does not always separate the cells of a wide table; asked once more, it does.
-        if len(rows) > 1 and sum("|" in row for row in rows) * 2 < len(rows):
+        if not separated(text):
             text = read(VISION_PARSE_TABLE_PROMPT, request=VISION_PARSE_TABLE_AGAIN)(b64_png) or text
         return text
 
-    return {"page": read(VISION_PARSE_TEXT_PROMPT, set()), "text": read(VISION_PARSE_BLOCK_PROMPT),
-            "table": table, "figure": read(VISION_PARSE_FIGURE_PROMPT, set())}
+    def page(parts):
+        names, position = [], 1
+        for kind, _, numbers in parts:
+            span = f"区块 {numbers[0]}" if len(numbers) == 1 else f"区块 {numbers[0]}–{numbers[-1]}"
+            names.append(f"第 {position} 张是{_PART[kind]}（{span}）")
+            position += 1
+        request = f"共 {len(parts)} 张图片：" + "；".join(names) + "。按编号顺序输出每一块。"
+        found = numbered(ocr_page_png([b64_png for _, b64_png, _ in parts], VISION_PARSE_PAGE_PROMPT, vision, request=request))
+        answers = {}
+        for kind, _, numbers in parts:
+            for number in numbers:
+                text = found.get(number, "")
+                answers[number] = "" if kind != "text" and text.strip().casefold() in _BLANK else text
+        return answers
+
+    return {"page": page, "text": read(VISION_PARSE_BLOCK_PROMPT), "table": table,
+            "figure": read(VISION_PARSE_FIGURE_PROMPT, set())}

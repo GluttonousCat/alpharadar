@@ -131,23 +131,28 @@ def test_only_an_existing_pdf_is_parsed(monkeypatch, tmp_path, kind):
     assert not spy.called and not parse.report_parse.load_parse.called
 
 
-def test_readers_pass_each_block_kind_its_prompt_and_read_nothing_into_an_empty_answer(monkeypatch):
-    answers = iter(["【1】Title", "无", "No text content", "图表类型：柱状图"])
+def test_the_page_reader_sends_the_parts_of_a_page_in_one_request_and_each_fallback_gets_its_prompt(monkeypatch):
+    answers = iter(["**【1】Title**\n【2】\n【3】无\n【4】图表类型：柱状图", "无", "No text content", "图表类型：柱状图"])
     seen = []
 
     def ocr(b64, prompt, vision, request=""):
-        seen.append((prompt, vision, request))
+        seen.append((b64, prompt, vision, request))
         return next(answers)
 
     monkeypatch.setattr("core.llm.get_vision_llm", lambda: "vision")
     monkeypatch.setattr("tools.pdf.ocr.ocr_page_png", ocr)
     readers = parse._readers()
-    assert [readers[kind]("aGVsbG8=") for kind in ("page", "text", "table", "figure")] == [
-        "【1】Title", "", "", "图表类型：柱状图"]
-    assert [prompt for prompt, _, _ in seen] == [
-        prompts.VISION_PARSE_TEXT_PROMPT, prompts.VISION_PARSE_BLOCK_PROMPT,
-        prompts.VISION_PARSE_TABLE_PROMPT, prompts.VISION_PARSE_FIGURE_PROMPT]
-    assert all(vision == "vision" and request == "转写这张图片。" for _, vision, request in seen)
+    parts = [("text", "dGV4dA==", [1, 2]), ("table", "dGFibGU=", [3]), ("figure", "ZmlndXJl", [4])]
+    # A blank word is nothing for a table or a figure; a text block is kept as the answer gives it.
+    assert readers["page"](parts) == {1: "Title", 2: "", 3: "", 4: "图表类型：柱状图"}
+    assert [readers[kind]("aGVsbG8=") for kind in ("text", "table", "figure")] == ["", "", "图表类型：柱状图"]
+    assert seen[0] == (["dGV4dA==", "dGFibGU=", "ZmlndXJl"], prompts.VISION_PARSE_PAGE_PROMPT, "vision",
+                       "共 3 张图片：第 1 张是文本拼接图（区块 1–2）；第 2 张是表格（区块 3）；第 3 张是图表（区块 4）。"
+                       "按编号顺序输出每一块。")
+    assert [(prompt, request) for _, prompt, _, request in seen[1:]] == [
+        (prompts.VISION_PARSE_BLOCK_PROMPT, "转写这张图片。"), (prompts.VISION_PARSE_TABLE_PROMPT, "转写这张图片。"),
+        (prompts.VISION_PARSE_FIGURE_PROMPT, "转写这张图片。")]
+    assert all(vision == "vision" for _, _, vision, _ in seen)
 
 
 def test_a_table_answered_without_cell_separators_is_asked_for_once_more(monkeypatch):

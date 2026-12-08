@@ -200,6 +200,18 @@ def test_ocr_page_png_injects_prompt_and_image():
     assert txt["text"] == "提取这一页的全部内容。"
 
 
+def test_ocr_page_png_sends_several_images_of_one_request_in_order_with_the_request_last():
+    from tools.pdf import ocr_page_png
+    fake = _FakeVisionLLM()
+    ocr_page_png(["QUJD", "REVG"], prompt="整页prompt", vision_llm=fake, request="共 2 张图片。")
+    (system, user), = fake.calls
+    assert system == {"role": "system", "content": "整页prompt"}
+    first, second, txt = user["content"]
+    assert [first["image_url"]["url"], second["image_url"]["url"]] == [
+        "data:image/png;base64,QUJD", "data:image/png;base64,REVG"]
+    assert txt["text"] == "共 2 张图片。"
+
+
 def test_ocr_pdf_with_fake_vision_llm(tmp_path, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr("core.config.get_config",

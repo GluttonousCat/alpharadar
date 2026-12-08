@@ -11,15 +11,15 @@ from tools.pdf.render import page_count, render_pages_png
 logger = get_logger(__name__)
 
 
-def ocr_page_png(b64_png: str, prompt: str, vision_llm: Any, request: str = "提取这一页的全部内容。") -> str:
-    """Single-page vision OCR; a crop passes its own request."""
+def ocr_page_png(b64_png, prompt: str, vision_llm: Any, request: str = "提取这一页的全部内容。") -> str:
+    """Vision OCR of one image; several images that belong together (the parts of a page) go in
+    one request. A crop passes its own request."""
+    images = b64_png if isinstance(b64_png, list) else [b64_png]
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": [
-            {"type": "image_url",
-             "image_url": {"url": f"data:image/png;base64,{b64_png}"}},
-            {"type": "text", "text": request},
-        ]},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}} for image in images
+        ] + [{"type": "text", "text": request}]},
     ]
     return vision_llm.invoke(messages)
 
