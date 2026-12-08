@@ -127,11 +127,11 @@ CREATE TABLE IF NOT EXISTS fin.report_fact (
     id          BIGSERIAL PRIMARY KEY,
     report_id   INTEGER NOT NULL REFERENCES fin.report_meta(report_id),
     fact_type   VARCHAR(24),                -- financial | revision | target_price
-    subject     VARCHAR(128),               -- ticker, or the name of the commodity or indicator
+    subject     VARCHAR(300),               -- ticker, or the name of the commodity or indicator; text as printed
     metric      VARCHAR(48),                -- revenue | net_profit | eps | ... | target_price
-    period      VARCHAR(24),                -- FY2026E | 2026Q1E | CY2026 | NA
+    period      VARCHAR(300),               -- FY2026E | 2026Q1E | CY2026 | NA; the label as printed where it has no year
     value       NUMERIC,
-    unit        VARCHAR(32),
+    unit        VARCHAR(300),               -- the unit as printed in the table
     currency    VARCHAR(8),
     kind        VARCHAR(16),                -- estimate | actual | previous | consensus | current
     dims        JSONB,                      -- basis (GAAP / non-GAAP), the metric and period as printed
@@ -142,6 +142,12 @@ CREATE INDEX IF NOT EXISTS idx_report_fact_subject ON fin.report_fact (subject, 
 CREATE INDEX IF NOT EXISTS idx_report_fact_report ON fin.report_fact (report_id, fact_type);
 COMMENT ON TABLE fin.report_fact IS '研报结构化文档里的数值事实(拉平成行, 供跨研报查询)';
 """
+
+# The table first shipped with subject VARCHAR(128), period VARCHAR(24) and unit VARCHAR(32), while
+# the extractor keeps the unit, the period label and the subject name as printed, up to 300
+# characters; one long unit aborted the save of a whole document (2026-12-08). A database that
+# predates the widening is brought up to date here, a column at a time and only where it is narrower.
+DDL_REPORT_FACT_UPGRADES = (("subject", 300), ("period", 300), ("unit", 300))
 
 REPORT_DDL = [
     DDL_REPORT_META,
@@ -210,12 +216,20 @@ _report_structure_ensured = False
 
 
 def ensure_report_structure_schema() -> None:
-    """Create fin.report_doc and fin.report_fact where a database predates them (idempotent, once per process)."""
+    """Create fin.report_doc and fin.report_fact where a database predates them and widen the fact's
+    text columns where they are still narrower than what the extractor writes (idempotent, once per
+    process)."""
     global _report_structure_ensured
     if not _report_structure_ensured:
         with ddl_cursor() as cur:
             cur.execute(DDL_REPORT_DOC)
             cur.execute(DDL_REPORT_FACT)
+            cur.execute("SELECT column_name, character_maximum_length FROM information_schema.columns "
+                        "WHERE table_schema='fin' AND table_name='report_fact'")
+            width = dict(cur.fetchall())
+            for column, limit in DDL_REPORT_FACT_UPGRADES:
+                if width.get(column) is not None and width[column] < limit:
+                    cur.execute(f"ALTER TABLE fin.report_fact ALTER COLUMN {column} TYPE VARCHAR({limit})")
         _report_structure_ensured = True
 
 
