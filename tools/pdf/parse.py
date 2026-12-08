@@ -2,8 +2,9 @@
 """Pages as ordered blocks: layout regions filled from the text layer, or by readers where it has nothing.
 
 A reader is a caller-supplied callable taking a base64 PNG, so prompts and model clients
-stay with the caller. A block the text layer cannot fill is read when there is a reader
-for it and reported as missing when that reader fails; it is never guessed.
+stay with the caller; a page reader takes the parts of a page together. A block the text layer
+cannot fill is read when there is a reader for it and reported as missing when that reader
+fails; it is never guessed.
 """
 from __future__ import annotations
 
@@ -188,34 +189,60 @@ def _page(page, regions, repeated, stamps, textless) -> dict:
 
 
 def _fill(work: dict, readers: dict) -> None:
-    """Hand every block the text layer left empty to its reader. A reader that finds nothing
-    leaves the block out; one that fails has the block reported as missing."""
+    """Hand every block the text layer left empty to its readers. A page reader gets one request
+    per text image: that image with the numbers of its blocks and, on the first, every table and
+    figure of the page after them. What an answer leaves empty or unreadable goes to the reader
+    of that block's kind, as does the whole page when there is no page reader or a request
+    failed. A reader that finds nothing leaves the block out; one that fails has the block
+    reported as missing."""
     pairs = [(block, work["crops"][id(block)]) for block in work["texts"]]
-    if readers.get("page"):
-        # Text blocks of a page go in one stitched image, numbered in reading order.
-        for group in _chunks(pairs):
-            found = _numbered(_read(readers["page"], _stitch([crop for _, crop in group])) or "")
-            for number, (block, _) in enumerate(group, 1):
-                block.text = found.get(number, "")
-                block.source = "vision"
-            for (before, _), (after, _) in zip(group, group[1:]):
-                _unbleed(before, after)
+    groups = _chunks(pairs)
+    first = len(groups[0]) if groups else 0            # blocks of the first text image, numbered 1..first
+    sheets = [[("text", _png(_stitch([crop for _, crop in group])), list(range(1, len(group) + 1)))] for group in groups]
+    sheets = sheets or [[]]                            # a page of nothing but tables and figures still gets a request
+    number = first
+    for kind, items in (("table", work["tables"]), ("figure", work["figures"])):
+        for block, crop in items:
+            number += 1
+            sheets[0].append((kind, _png(crop), [number]))
+    answers = [_answers(readers["page"], parts) if parts and readers.get("page") else {} for parts in sheets]
+    for group, found in zip(groups, answers):
+        for number, (block, _) in enumerate(group, 1):
+            block.text, block.source = found.get(number, ""), "vision"
+        for (before, _), (after, _) in zip(group, group[1:]):
+            _unbleed(before, after)
+    found = answers[0]
     for block, crop in pairs:
         if not block.text:
             answer = _read(readers.get("text"), crop)
             block.text = answer or ""
             _settle(block, answer is None)
-    for block, crop in work["tables"]:
-        answer = _read(readers.get("table"), crop)
-        block.text = _table_text(answer or "")
+    for number, (block, crop) in enumerate(work["tables"], first + 1):
+        raw, failed = found.get(number, ""), False
+        if not raw.strip() or not separated(raw):
+            answer = _read(readers.get("table"), crop)
+            raw, failed = answer or "", answer is None
+        block.text = _table_text(raw)
         block.cells = [line.split(" | ") for line in block.text.splitlines()]
         block.header_rows = int(len(block.cells) > 1)
-        _settle(block, answer is None)
-    for block, crop in work["figures"]:
-        text = _read(readers.get("figure"), crop)
+        _settle(block, failed)
+    for number, (block, crop) in enumerate(work["figures"], first + len(work["tables"]) + 1):
+        text = found.get(number, "") or _read(readers.get("figure"), crop)
         if text:
             block.text += "\n[图表解读｜模型读图]\n" + text
             block.source = "vision"
+
+
+def _answers(reader, parts) -> dict:
+    """A page reader's answers by block number; {} when its request failed, so that every
+    block goes to the reader of its own kind instead."""
+    try:
+        return reader(parts) or {}
+    except OffPeakEnded:
+        raise
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"版面整页识别失败: {e}")
+        return {}
 
 
 def _unbleed(before: Block, after: Block) -> None:
@@ -248,15 +275,19 @@ def _read(reader, image: Image.Image) -> str | None:
     no reader or it failed, so one failing block never aborts the page."""
     if reader is None:
         return None
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
     try:
-        return (reader(base64.b64encode(buffer.getvalue()).decode("ascii")) or "").strip()
+        return (reader(_png(image)) or "").strip()
     except OffPeakEnded:
         raise
     except Exception as e:  # noqa: BLE001
         logger.warning(f"版面区块识别失败: {e}")
         return None
+
+
+def _png(image: Image.Image) -> str:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def _lines(page, stamps) -> list:
@@ -650,7 +681,7 @@ def _table_text(text) -> str:
     return "\n".join(rows)
 
 
-def _numbered(text) -> dict:
+def numbered(text) -> dict:
     """A '【n】…' answer as {n: text}; an answer without markers counts as one block."""
     parts = _NUMBERED.split(text.replace("**", ""))
     if len(parts) == 1:
@@ -659,6 +690,13 @@ def _numbered(text) -> dict:
     for number, body in zip(parts[1::2], parts[2::2]):
         found.setdefault(int(number), body.strip().lstrip("：:").strip())
     return found
+
+
+def separated(text) -> bool:
+    """Whether a table answer came back as records. Lines that are mostly without the cell
+    separator are not a table read but a failed one; a single line is taken as it is."""
+    rows = text.splitlines()
+    return len(rows) < 2 or sum("|" in row for row in rows) * 2 >= len(rows)
 
 
 def _crop(page, box) -> Image.Image:

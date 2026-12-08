@@ -2,6 +2,8 @@
 """tools/pdf/parse: pages as ordered blocks from a stand-in detector (fitz fixtures, no model)"""
 from __future__ import annotations
 
+import base64
+
 import pytest
 
 fitz = pytest.importorskip("fitz")
@@ -275,24 +277,25 @@ def test_a_stamp_cut_by_a_cell_border_stays_out_of_the_table(tmp_path):
     assert cells == [["Year", "Revenue"], ["2025", "100"], ["2026", "120"]]
 
 
-def test_readers_fill_the_blocks_of_a_scan(tmp_path):
+def test_a_page_reader_reads_the_whole_page_in_one_request(tmp_path):
     path = tmp_path / "scan.pdf"
     _scan(path)
-    calls, answers = [], {
-        "page": ["【1】" + OVERLAY + "\n【2】Title of the note\n【3】Body paragraph.\n【4】Source: example",
-                 "【1】Title of the note\n【2】Body paragraph.\n【3】Source: example"],
-        "table": ["| Year | Revenue |\n|---|---|\n| 2025 | 100 |"] * 2,
-        "figure": ["图表类型：柱状图\n标题：营收"] * 2,
-    }
+    seen, answers = [], [
+        {1: OVERLAY, 2: "Title of the note", 3: "Body paragraph.", 4: "Source: example",
+         5: "Year | Revenue\n2025 | 100", 6: "图表类型：柱状图\n标题：营收"},
+        {1: "Title of the note", 2: "Body paragraph.", 3: "Source: example",
+         4: "Year | Revenue\n2025 | 100", 5: "图表类型：柱状图\n标题：营收"},
+    ]
 
-    def reader(kind):
-        def read(b64_png):
-            calls.append(kind)
-            return answers[kind].pop(0)
-        return read
+    def page(parts):
+        seen.append([(kind, numbers, base64.b64decode(b64_png)[:8]) for kind, b64_png, numbers in parts])
+        return answers.pop(0)
 
-    parsed = parse_pdf(str(path), _by_page(_scan_regions), readers={kind: reader(kind) for kind in answers})
-    assert calls == ["page", "table", "figure"] * 2
+    parsed = parse_pdf(str(path), _by_page(_scan_regions), readers={"page": page})
+    # One request a page: the text image with the numbers of its blocks, then each table and figure.
+    assert [[(kind, numbers) for kind, numbers, _ in parts] for parts in seen] == [
+        [("text", [1, 2, 3, 4]), ("table", [5]), ("figure", [6])], [("text", [1, 2, 3]), ("table", [4]), ("figure", [5])]]
+    assert {head for parts in seen for _, _, head in parts} == {b"\x89PNG\r\n\x1a\n"}
     # The first page keeps the overlay in its header; the later one drops it as a repeated stamp.
     assert [[b["kind"] for b in page["blocks"]] for page in parsed.pages] == [
         ["header", "title", "text", "table", "image", "table_footnote"], ["title", "text", "table", "image", "table_footnote"]]
@@ -304,6 +307,74 @@ def test_readers_fill_the_blocks_of_a_scan(tmp_path):
         "Title of the note", "Body paragraph.", "Year | Revenue\n2025 | 100",
         "[图表]\n[图表解读｜模型读图]\n图表类型：柱状图\n标题：营收", "Source: example"]
     assert parsed.missing == 0
+
+
+def test_a_page_with_more_text_than_one_image_holds_is_read_in_one_request_per_image(tmp_path, monkeypatch):
+    path = tmp_path / "scan.pdf"
+    _scan(path, pages=1)
+    monkeypatch.setattr(pdf_parse, "STITCH_HEIGHT", 120)       # every text block outgrows an image of its own
+    seen, answers = [], [
+        {1: OVERLAY, 2: "Year | Revenue\n2025 | 100", 3: "图表类型：柱状图"}, {1: "Title"}, {1: "Body paragraph."},
+        {1: "Source: example"}]
+
+    def page(parts):
+        seen.append([(kind, numbers) for kind, _, numbers in parts])
+        return answers.pop(0)
+
+    parsed = parse_pdf(str(path), lambda image, zoom: _scan_regions(1), readers={"page": page})
+    # Each request starts its numbers again; the tables and the figures follow the first image only.
+    assert seen == [[("text", [1]), ("table", [2]), ("figure", [3])], [("text", [1])], [("text", [1])], [("text", [1])]]
+    assert [(b["kind"], b["source"]) for b in parsed.pages[0]["blocks"]] == [
+        ("header", "vision"), ("title", "vision"), ("text", "vision"), ("table", "vision"), ("image", "vision"),
+        ("table_footnote", "vision")] and parsed.missing == 0
+
+
+def test_what_the_page_reader_leaves_unreadable_is_read_by_the_reader_of_that_kind(tmp_path):
+    path = tmp_path / "scan.pdf"
+    _scan(path, pages=1)
+    calls, answers = [], {
+        # The body comes back empty and the table without its cell separators; the figure is not answered.
+        "page": {1: OVERLAY, 2: "Title", 3: "", 4: "Source: example", 5: "Year Revenue\n2025 100"},
+        "text": "Body paragraph.", "table": "Year | Revenue\n2025 | 100", "figure": "图表类型：柱状图"}
+
+    def reader(kind):
+        def read(arg):
+            calls.append(kind)
+            return answers[kind]
+        return read
+
+    parsed = parse_pdf(str(path), lambda image, zoom: _scan_regions(1), readers={kind: reader(kind) for kind in answers})
+    blocks = {b["kind"]: b for b in parsed.pages[0]["blocks"]}
+    assert calls == ["page", "text", "table", "figure"] and parsed.missing == 0
+    assert blocks["text"]["text"] == "Body paragraph." and blocks["table"]["cells"] == [["Year", "Revenue"], ["2025", "100"]]
+    assert blocks["image"]["text"] == "[图表]\n[图表解读｜模型读图]\n图表类型：柱状图"
+
+
+def test_a_failed_page_request_sends_every_block_to_the_reader_of_its_kind(tmp_path):
+    path = tmp_path / "scan.pdf"
+    _scan(path, pages=1)
+    calls, texts, answers = [], ["Header line", "Title", "Body paragraph.", "Source: example"], {
+        "table": "Year | Revenue\n2025 | 100", "figure": ""}
+
+    def reader(kind):
+        def read(arg):
+            calls.append(kind)
+            if kind == "page":
+                raise RuntimeError("vision failed")
+            return texts.pop(0) if kind == "text" else answers[kind]
+        return read
+
+    parsed = parse_pdf(str(path), lambda image, zoom: _scan_regions(1), readers={kind: reader(kind) for kind in ("page", "text", *answers)})
+    assert calls == ["page", "text", "text", "text", "text", "table", "figure"] and parsed.missing == 0
+    assert [(b["kind"], b["text"]) for b in parsed.pages[0]["blocks"]] == [
+        ("header", "Header line"), ("title", "Title"), ("text", "Body paragraph."),
+        ("table", "Year | Revenue\n2025 | 100"), ("image", "[图表]"), ("table_footnote", "Source: example")]
+
+
+def test_a_table_answer_counts_as_records_only_when_its_lines_mostly_carry_the_separator():
+    assert pdf_parse.separated("Year | Revenue\n2025 | 100") and pdf_parse.separated("Price Target $458.00 $403.00")
+    assert not pdf_parse.separated("Global 105.6 108.6\nNorth America 29.3 30.1")
+    assert not pdf_parse.separated("Year | Revenue\n2025 100\n2026 120")
 
 
 def test_a_failing_reader_is_reported_while_a_blank_answer_leaves_the_block_out(tmp_path):
@@ -320,7 +391,7 @@ def test_a_failing_reader_is_reported_while_a_blank_answer_leaves_the_block_out(
         return read
 
     parsed = parse_pdf(str(path), lambda image, zoom: _scan_regions(1), readers={
-        "page": reader("page", f"【1】{OVERLAY}\n【2】Title\n【3】"), "text": reader("text", ""),
+        "page": reader("page", {1: OVERLAY, 2: "Title", 3: ""}), "text": reader("text", ""),
         "table": reader("table", RuntimeError("vision failed")), "figure": reader("figure", "")})
     blocks = {b["kind"]: b for b in parsed.pages[0]["blocks"]}
     assert [(b["kind"], b["text"]) for b in parsed.pages[0]["blocks"]][:3] == [
@@ -339,10 +410,10 @@ def test_a_line_read_twice_over_stays_once(tmp_path):
     # second block with the last line of the first.
     regions = [Region("text", 0.8, (40, 90, 560, 150)), Region("text", 0.8, (40, 160, 560, 220)),
                Region("image_caption", 0.7, (40, 300, 400, 320)), Region("image_footnote", 0.7, (41, 300, 399, 320))]
-    answers = {"page": "【1】First paragraph.\nits last line\n【2】its last line\nSecond paragraph.\n"
-                       "【3】Exhibit 1\n【4】Exhibit 1"}
+    answers = {"page": {1: "First paragraph.\nits last line", 2: "its last line\nSecond paragraph.",
+                        3: "Exhibit 1", 4: "Exhibit 1"}}
     parsed = parse_pdf(str(path), lambda image, zoom: regions,
-                       readers={"page": lambda b64: answers["page"], "text": lambda b64: ""})
+                       readers={"page": lambda parts: answers["page"], "text": lambda b64: ""})
     assert [b["text"] for b in parsed.pages[0]["blocks"]] == [
         "First paragraph.\nits last line", "Second paragraph.", "Exhibit 1"] and parsed.missing == 0
 
