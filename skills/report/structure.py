@@ -105,8 +105,7 @@ def structure_report(report_id) -> bool:
         "risks": events["risks"],
     }
     stats["seconds"] = round(time.perf_counter() - start, 1)
-    report_doc.save_doc(report_id, SCHEMA_VERSION, EXTRACTOR, llm.model, doc, stats)
-    report_doc.replace_facts(report_id, _facts(report_id, doc))
+    report_doc.save_doc(report_id, SCHEMA_VERSION, EXTRACTOR, llm.model, doc, stats, _facts(report_id, doc))
     task_progress(f"研报 #{report_id} 结构化完成", kept=stats.get("numbers_kept", 0), dropped=stats.get("numbers_dropped", 0))
     return True
 
