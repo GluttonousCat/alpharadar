@@ -95,8 +95,7 @@ def _arrange(monkeypatch, tmp_path, answers, *, doc=None, detector=True, stored=
         "parser": "doclayout-yolo-universal", "version": PARSE_VERSION, "file_size": path.stat().st_size, "created_at": datetime(2026, 11, 30, 9),
         "parse_json": pages} if stored else None))
     monkeypatch.setattr(structure.report_doc, "load_doc", Mock(return_value=doc))
-    monkeypatch.setattr(structure.report_doc, "save_doc", lambda *args: saved.append(args) or 1)
-    monkeypatch.setattr(structure.report_doc, "replace_facts", lambda report_id, rows: facts.extend(rows))
+    monkeypatch.setattr(structure.report_doc, "save_doc", lambda *args: saved.append(args) or facts.extend(args[6]) or 1)
     monkeypatch.setattr("skills.report.parse.parse_report", lambda _: detector)
     monkeypatch.setattr("core.llm.get_extract_llm", lambda **kwargs: model)
     return model, saved, facts
@@ -185,7 +184,7 @@ def test_only_what_the_blocks_hold_is_stored(monkeypatch, tmp_path):
         prompts.REPORT_PLAN_PROMPT: json.dumps(PLAN), prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
         prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS)})
     assert structure.structure_report.__wrapped__(7) is True
-    report_id, version, extractor, name, doc, stats = saved[0]
+    report_id, version, extractor, name, doc, stats, _ = saved[0]       # the document and its facts in one write
     assert (report_id, version, extractor, name) == (7, "v1.0", "structure-v1.0", "test-model")
     assert doc["report"]["rating"] == {"current": "Overweight", "previous": None,
                                        "anchors": [{"block": "p001b002", "page": 1, "quote": "Stock Rating: Overweight."}]}

@@ -19,23 +19,20 @@ def load_doc(report_id):
         )
 
 
-def save_doc(report_id, schema_version, extractor, model, doc, stats):
-    """Insert or replace the structured document of a report."""
+def save_doc(report_id, schema_version, extractor, model, doc, stats, facts):
+    """Insert or replace the structured document of a report and make ``facts`` its numeric facts.
+
+    Both are written in one transaction: a report never keeps the document without its facts,
+    which a later run would take for a finished one and skip."""
     ensure_report_structure_schema()
     with PgClient() as pg:
-        return pg.execute(
+        pg.execute(
             "INSERT INTO fin.report_doc (report_id, schema_version, extractor, model, doc, stats) "
             "VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (report_id) DO UPDATE SET "
             "schema_version=EXCLUDED.schema_version, extractor=EXCLUDED.extractor, model=EXCLUDED.model, "
             "doc=EXCLUDED.doc, stats=EXCLUDED.stats, created_at=now()",
             (report_id, schema_version, extractor, model, psycopg2.extras.Json(doc), psycopg2.extras.Json(stats)),
         )
-
-
-def replace_facts(report_id, facts):
-    """Make ``facts`` the numeric facts of a report: its earlier facts go in the same transaction."""
-    ensure_report_structure_schema()
-    with PgClient() as pg:
         pg.execute("DELETE FROM fin.report_fact WHERE report_id=%s", (report_id,))
         if facts:
             pg.executemany(
