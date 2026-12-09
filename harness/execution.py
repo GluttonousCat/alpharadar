@@ -2,6 +2,7 @@
 import asyncio
 import json
 from typing import Any, Dict
+from core import tracing
 from core.config import get_config
 
 _cfg = get_config()
@@ -10,17 +11,38 @@ TOOL_TIMEOUTS = {"extract_document": 600, "read_report": 180, "analyze_chain": 3
                  **{k: int(v) for k, v in (_cfg.get("agent.sandbox.tool_timeouts") or {}).items()}}
 
 async def run_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-    """Sandboxed execution."""
+    """Sandboxed execution; inside an Agent run it is a tool_call span (raw result kept whole)."""
     from harness.mcp import get_registry
     registry = get_registry()
     timeout = TOOL_TIMEOUTS.get(name, DEFAULT_TOOL_TIMEOUT)
-    try:
-        return await asyncio.wait_for(
-            asyncio.to_thread(registry.call, name, args), timeout=timeout)
-    except asyncio.TimeoutError:
-        return {"ok": False, "tool": name,
-                "error": f"工具执行超时 (> {timeout}s)。"
-                         f"若是全市场扫描类工具, 建议缩小范围或稍后再试"}
+    with tracing.span("tool_call", name, timeout_s=timeout) as span:
+        span.input(args)
+        try:
+            env = await asyncio.wait_for(
+                asyncio.to_thread(registry.call, name, args), timeout=timeout)
+        except asyncio.TimeoutError:
+            env = {"ok": False, "tool": name,
+                   "error": f"工具执行超时 (> {timeout}s)。"
+                            f"若是全市场扫描类工具, 建议缩小范围或稍后再试"}
+            span.set(timed_out=True)
+        span.output(env)
+        if not env.get("ok"):
+            span.fail(error_kind(env), env.get("error"))
+        return env
+
+
+def error_kind(env: Dict[str, Any]) -> str:
+    """Coarse class of a failed tool envelope, for failure counts by cause."""
+    text = str(env.get("error") or "")
+    if text.startswith("工具执行超时"):
+        return "timeout"
+    if text.startswith("参数不匹配"):
+        return "bad_arguments"
+    if text.startswith("工具内部错误"):
+        return "internal"
+    if text.startswith("未知工具"):
+        return "unknown_tool"
+    return "tool_error"
 
 
 async def execute_batch(calls, runner=run_tool):

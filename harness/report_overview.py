@@ -3,7 +3,7 @@
 import asyncio
 import re
 
-from core import metrics
+from core import metrics, tracing
 from core.json_response import parse_json_response
 from core.logger import get_logger
 from harness.execution import execute_batch
@@ -86,7 +86,12 @@ async def _batch(calls, batch, holder, sse, results):
         label = "、".join(args["keywords"]) if name == "search_reports" else f"研报 #{args['report_id']}"
         yield sse("stage", {"stage": "tool", "batch": batch, "batch_size": len(calls),
                             "message": f"{name} · {label}"})
-    results.extend(await execute_batch(calls))
+    step = tracing.start("pipeline_step", calls[0][0], holder.get("span"), batch=batch, calls=len(calls))
+    try:
+        with tracing.activate(step):     # gather copies it into each call's task; no yield inside
+            results.extend(await execute_batch(calls))
+    finally:
+        step.end()
     for (name, args), env in zip(calls, results, strict=True):
         data = env.get("data") or {}
         info = {"ok": env["ok"], "elapsed_ms": env.get("elapsed_ms", 0), "rows": data.get("count", 0)}
@@ -100,7 +105,9 @@ async def run_overview(llm, messages, text, holder, sse):
     holder["tool_events"] = []
     yield sse("stage", {"stage": "agent", "message": "研报综述 · 确定检索主题"})
     metrics.record("session_round", session_id=holder.get("session_id"), round_no=1)
-    terms, days = await asyncio.to_thread(_plan, llm, messages)
+    parent = holder.get("span", tracing.NULL)
+    terms, days = await asyncio.to_thread(tracing.traced("pipeline_step", "plan", parent, _plan),
+                                          llm, messages)
     pools = {t: [] for t in terms}
     findings = {t: [] for t in terms}
     read_states = {t: [] for t in terms}
@@ -178,7 +185,9 @@ async def run_overview(llm, messages, text, holder, sse):
             question = (f"{text}\n本批需核对的主题：{'、'.join(missing)}。只选与各篇标记主题直接相关的论据。"
                         "同机构的原件和二手解读涉及相同判断时，优先引用原件。")
             try:
-                answer = await asyncio.to_thread(answer_from_sources, llm, materials, question, compare=True)
+                answer = await asyncio.to_thread(
+                    tracing.traced("pipeline_step", "answer", parent, answer_from_sources),
+                    llm, materials, question, compare=True)
             except Exception:
                 if not attempt or not any(findings.values()):
                     raise

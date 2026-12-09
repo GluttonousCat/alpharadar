@@ -42,6 +42,11 @@ async def lifespan(app: FastAPI):
             logger.info("认证模块已初始化 (auth.users)")
         except Exception as error:
             logger.warning("认证初始化失败 (登录功能不可用): %s", error)
+        try:
+            from tools.agent_runs import prepare_run_store
+            await asyncio.to_thread(prepare_run_store)
+        except Exception as error:
+            logger.warning("Agent 运行记录初始化失败 (本次启动不记录): %s", error)
 
         schedulers = (
             (get_scheduler, "日线增量同步", config.get("schedule.enabled", True)),
@@ -81,4 +86,6 @@ async def lifespan(app: FastAPI):
                     await scheduler.stop()
                 except Exception as error:
                     logger.warning("%s调度器停止失败: %s", label, type(error).__name__)
+            from tools.agent_runs import flush_run_store
+            await asyncio.to_thread(flush_run_store)
             logger.info("应用关闭")

@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
 from openai.types.chat import ChatCompletionMessage
 
+from core import tracing
 from core.config import get_config
 from core.metrics import record as metrics_record
 from core.offpeak import check_model_window
@@ -47,6 +48,15 @@ MessageList = List[Dict[str, Any]]
 # Provider faults that clear on their own.
 _TRANSIENT = (APIConnectionError, InternalServerError, RateLimitError)
 _TRANSIENT_RETRIES = 4
+
+
+def _usage_attrs(usage: Any) -> Dict[str, int]:
+    """Token counts of a response; cached prompt tokens when the provider reports them."""
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(details, "cached_tokens", None) if details is not None else None
+    return {"prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+            "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+            "cached_tokens": cached or getattr(usage, "prompt_cache_hit_tokens", 0) or 0}
 
 
 class LLMClient:
@@ -105,9 +115,18 @@ class LLMClient:
         return input_data
 
     def _tracked(self, stream: bool, **create_kwargs):
-        """create() with monitoring instrumentation: latency / success / tokens (core.metrics; exceptions swallowed so business flow is unaffected)."""
+        """create() with monitoring instrumentation: latency / success / tokens (core.metrics; exceptions swallowed so business flow is unaffected).
+
+        Inside an Agent run the call is also an llm_call span (core.tracing): the messages
+        sent, the text and tool calls returned, tokens, first-token latency and retries."""
         t0 = time.time()
         merged = {**self._default_kwargs(), **create_kwargs}
+        span = tracing.start("llm_call", self.purpose, model=self.model, stream=stream,
+                             thinking=bool((merged.get("extra_body") or {}).get("enable_thinking")),
+                             max_tokens=merged.get("max_tokens"),
+                             tools_offered=len(merged.get("tools") or ()),
+                             tool_choice=merged.get("tool_choice"))
+        span.input_messages(merged.get("messages") or [])
         # Background work keeps the SDK retries off so a call cannot outlive its window;
         # a transient provider fault is retried below, every try gated by the window again.
         background = check_model_window()
@@ -121,15 +140,21 @@ class LLMClient:
             except Exception as e:
                 if not (background and attempt < _TRANSIENT_RETRIES and isinstance(e, _TRANSIENT)):
                     self._meter(t0, ok=False)
+                    span.fail(e)
+                    span.end(retries=attempt)
                     raise
                 time.sleep(min(60, 5 * 2 ** attempt))
                 attempt += 1
                 check_model_window()
+        span.set(retries=attempt)
         usage = getattr(response, "usage", None)
         if stream:
             # A stream is metered at its end: usage and real latency are only known there.
-            return self._metered(response, t0)
+            return self._metered(response, t0, span)
         self._meter(t0, usage)
+        choice = response.choices[0] if getattr(response, "choices", None) else None
+        span.output(getattr(choice, "message", None))
+        span.end(finish_reason=getattr(choice, "finish_reason", None), **_usage_attrs(usage))
         return response
 
     def _meter(self, t0: float, usage: Any = None, ok: bool = True) -> None:
@@ -138,17 +163,35 @@ class LLMClient:
                        pt=getattr(usage, "prompt_tokens", 0) or 0,
                        ct=getattr(usage, "completion_tokens", 0) or 0)
 
-    def _metered(self, response, t0: float):
+    def _metered(self, response, t0: float, span: Any = tracing.NULL):
         """Iterate a response stream and meter it once it ends; usage rides on the last chunk."""
-        usage = None
+        usage, text, calls, reasoning, finish, first = None, [], {}, 0, None, None
         try:
             for chunk in response:
                 usage = getattr(chunk, "usage", None) or usage
+                if span and chunk.choices:
+                    delta = chunk.choices[0].delta
+                    finish = chunk.choices[0].finish_reason or finish
+                    reasoning += len(getattr(delta, "reasoning_content", None) or "")
+                    if first is None and (delta.content or delta.tool_calls):
+                        first = int((time.time() - t0) * 1000)
+                    if delta.content:
+                        text.append(delta.content)
+                    for call in delta.tool_calls or ():
+                        part = calls.setdefault(call.index, {"id": call.id, "name": "", "arguments": ""})
+                        part["name"] += getattr(call.function, "name", None) or ""
+                        part["arguments"] += getattr(call.function, "arguments", None) or ""
                 yield chunk
-        except BaseException:
+        except BaseException as error:
             self._meter(t0, usage, ok=False)
+            span.fail(error)
+            span.output({"content": "".join(text), "tool_calls": [calls[i] for i in sorted(calls)]})
+            span.end(first_token_ms=first, reasoning_chars=reasoning, **_usage_attrs(usage))
             raise
         self._meter(t0, usage)
+        span.output({"content": "".join(text), "tool_calls": [calls[i] for i in sorted(calls)]})
+        span.end(first_token_ms=first, reasoning_chars=reasoning, finish_reason=finish,
+                 **_usage_attrs(usage))
 
     def invoke(self, input_data: Union[str, MessageList], **kwargs) -> str:
         """Synchronous call, returns text."""
@@ -208,6 +251,12 @@ def get_extract_llm(**kwargs) -> LLMClient:
     """Structured-extraction purpose."""
     kwargs.setdefault("timeout", 120.0)
     return LLMClient(purpose="extract", **kwargs)
+
+
+def get_translate_llm(**kwargs) -> LLMClient:
+    """Body translation purpose: the text is rendered, not reasoned about (thinking off in config)."""
+    kwargs.setdefault("timeout", 120.0)
+    return LLMClient(purpose="translate", **kwargs)
 
 
 def get_nl2sql_llm(**kwargs) -> LLMClient:

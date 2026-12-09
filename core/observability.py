@@ -30,6 +30,20 @@ def secret_values():
     )
 
 
+def scrub(text, *, secrets=None):
+    """Remove configured secret values, bearer tokens, URL credentials and JWTs.
+
+    Unlike redact() it keeps the text whole and leaves key/value pairs alone, so
+    structured JSON (trace payloads with fields such as prompt_tokens) stays valid."""
+    text = str(text)
+    for secret in secret_values() if secrets is None else secrets:
+        text = text.replace(secret, "[已脱敏]")
+    text = re.sub(r"(?i)\bBearer\s+[^\s\"']+", "Bearer [已脱敏]", text)
+    # A bounded scheme keeps this linear on long payloads (an unbounded \w+ before :// backtracks).
+    text = re.sub(r"\b([a-zA-Z][a-zA-Z0-9+.-]{0,15}://)[^\s/@\"']+:[^\s/@\"']+@", r"\1[已脱敏]@", text)
+    return re.sub(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+", "[已脱敏]", text)
+
+
 def redact(value, *, secrets=None):
     text = str(value)
     # Match actual configured secrets as well as key/value diagnostics. Never

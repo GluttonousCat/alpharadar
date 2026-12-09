@@ -37,6 +37,8 @@ def test_shutdown_cleans_started_jobs_on_application_error_and_continues_after_s
         lambda: SimpleNamespace(get=lambda key, default: default),
     )
     monkeypatch.setattr(users, "ensure_auth_schema", lambda: None)
+    import tools.agent_runs as agent_runs
+    monkeypatch.setattr(agent_runs, "prepare_run_store", lambda: None)
     monkeypatch.setattr(quant_worker, "run_worker", worker)
     failures = {"intraday": {"failed_start": True}, "digest": {"failed_stop": True}}
     for module, name, label in lifespan_scheduler_factories():
