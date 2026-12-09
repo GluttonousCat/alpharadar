@@ -1,16 +1,22 @@
 # -*- encoding: utf-8 -*-
 """
-Agent session — full context of one conversation, held in process memory.
+Agent session — full context of one conversation: kept in PG, cached in process memory.
 
-A session = two context stores with a shared lifecycle (TTL 30 min with lazy cleanup, lost on restart):
+A session = two context stores. Both survive restarts: the history is rebuilt from the
+session's stored runs (agent.run: question, answer, tool digest), the stock slots live in
+agent.session. Memory is only a cache: an entry idle for 30 minutes is dropped and read
+back from PG the next time the session asks (harness never touches storage itself; it
+goes through tools.agent_runs). Without a run store (recording off, PG down at startup)
+everything works as before, from memory alone.
 - Conversation history: user/assistant turns + tool-call digests, injected into the LLM
   (dual turn-count/char limits; raw tool JSON is not kept — saves tokens; the full
   trajectory is persisted by harness/trajectory.py)
 - Stock slots: the most recent 3 stocks, supporting subject-omitted follow-ups like
   "它呢/环比呢" (consumed by both the fast lane and Text-to-SQL)
 
-Design: single-process personal platform, no persistence; multi-turn injection keeps
-user/assistant strictly paired.
+Design: single-process personal platform; multi-turn injection keeps user/assistant
+strictly paired. Loading from PG blocks: async callers run load() / get_messages() /
+get_session_stocks() in a thread.
 """
 from __future__ import annotations
 
@@ -23,7 +29,7 @@ from core.logger import get_logger
 
 logger = get_logger(__name__)
 
-TTL_SECONDS = 30 * 60
+TTL_SECONDS = 30 * 60      # cache lifetime of an idle session; its stored copy stays
 
 
 # ============================================================
@@ -46,11 +52,46 @@ def _cleanup_locked(now: float) -> None:
         del _STORE[sid]
 
 
-def append_user(session_id: Optional[str], text: str) -> None:
+def _stored_turns(session_id: str) -> List[Dict[str, Any]]:
+    """The session's finished runs as turns, from the run store; [] without one."""
+    try:
+        from tools.agent_runs import session_turns, store_ready
+        if not store_ready():
+            return []
+        rows = session_turns(session_id, _MAX_TURNS // 2)
+    except Exception as error:  # noqa: BLE001 a lost history must not cost the answer
+        logger.warning("会话历史读取失败 (本轮按无历史处理): %s", error)
+        return []
+    now, turns = time.time(), []
+    for row in rows:
+        if not row.get("final_text"):
+            continue   # stopped or failed without an answer: nothing a follow-up can build on
+        # ts is cache recency, not when the question was asked: a reloaded session is fresh.
+        turns.append({"role": "user", "content": row.get("input_text") or "", "tools": [], "ts": now})
+        turns.append({"role": "assistant", "content": row["final_text"],
+                      "tools": row.get("tools") or [], "ts": now})
+    return turns
+
+
+def load(session_id: Optional[str]) -> None:
+    """Make sure the session's history is cached, reading it from PG if it is not."""
     if not session_id:
         return
     with _LOCK:
         _cleanup_locked(time.time())
+        if session_id in _STORE:
+            return
+    turns = _stored_turns(session_id)
+    with _LOCK:
+        if session_id not in _STORE:
+            _STORE[session_id] = deque(turns, maxlen=_MAX_TURNS)
+
+
+def append_user(session_id: Optional[str], text: str) -> None:
+    if not session_id:
+        return
+    load(session_id)
+    with _LOCK:
         turns = _STORE.setdefault(session_id, deque(maxlen=_MAX_TURNS))
         turns.append({"role": "user", "content": text,
                       "tools": [], "ts": time.time()})
@@ -106,8 +147,8 @@ def get_messages(session_id: Optional[str],
     """
     if not session_id:
         return []
+    load(session_id)
     with _LOCK:
-        _cleanup_locked(time.time())
         turns = list(_STORE.get(session_id) or [])
     if not turns:
         return []
@@ -172,18 +213,31 @@ _SLOT_LOCK = threading.Lock()
 _SLOTS: Dict[str, Dict] = {}
 
 
+def _stored_stocks(session_id: str) -> List[Tuple[str, str]]:
+    try:
+        from tools.agent_runs import load_session_stocks, store_ready
+        if not store_ready():
+            return []
+        stored = load_session_stocks(session_id) or []
+    except Exception as error:  # noqa: BLE001
+        logger.warning("会话股票槽位读取失败: %s", error)
+        return []
+    return [(str(item[0]), str(item[1])) for item in stored if isinstance(item, (list, tuple)) and len(item) >= 2]
+
+
 def get_session_stocks(session_id: Optional[str]) -> List[Tuple[str, str]]:
-    """Get the session's most recent stocks [(ts_code, name), ...]."""
+    """Get the session's most recent stocks [(ts_code, name), ...] (from PG when not cached)."""
     if not session_id:
         return []
     with _SLOT_LOCK:
         entry = _SLOTS.get(session_id)
-        if not entry:
-            return []
-        if time.time() - entry["updated_at"] > TTL_SECONDS:
-            _SLOTS.pop(session_id, None)
-            return []
-        return list(entry["stocks"])
+        if entry and time.time() - entry["updated_at"] <= TTL_SECONDS:
+            return list(entry["stocks"])
+        _SLOTS.pop(session_id, None)
+    stocks = _stored_stocks(session_id)
+    with _SLOT_LOCK:
+        _SLOTS.setdefault(session_id, {"stocks": stocks, "updated_at": time.time()})
+        return list(_SLOTS[session_id]["stocks"])
 
 
 def set_session_stocks(session_id: Optional[str],
@@ -200,6 +254,13 @@ def set_session_stocks(session_id: Optional[str],
             "stocks": [(c, n) for c, n in stocks][:3],
             "updated_at": now,
         }
+    try:
+        from harness.caller import current_caller
+        from tools.agent_runs import save_session_stocks
+        caller = current_caller()
+        save_session_stocks(session_id, caller.scope if caller else None, _SLOTS[session_id]["stocks"])
+    except Exception as error:  # noqa: BLE001
+        logger.warning("会话股票槽位保存失败: %s", error)
 
 
 def update_session_from_result(session_id: Optional[str], user_input: str,
