@@ -235,3 +235,22 @@ SSE 的 `id:` 就是 seq，data 里加 `run_id`、`seq`、`ts`，其余字段不
 **验证**：`tests/harness/test_runs.py`（无订阅者跑完后从任意 seq 续播、订阅者离开不影响运行、单会话单运行、
 并发上限排队、取消与排队中取消、关闭服务记 interrupted、从 PG 续播与归属校验、HTTP 接口与兼容入口）；
 `tests/harness/test_run_trace.py` 增加经 RunManager 的完整运行；前端 `src/lib/http.test.js` 增加运行接口。
+
+## 八、会话落库（2026-12-09，第一阶段第三步）
+
+会话不再只活在进程内存里，服务重启后追问照样接得上上下文。
+
+- **历史**：`harness/session.py` 的内存存储改为缓存。缓存里没有时（重启后、空闲 30 分钟被清掉后），从该会话最近 6 次
+  已结束的运行重建：`agent.run` 的 input_text、final_text，加上新增的 `tools` 列（工具摘要 `[{name, args, ok, rows}]`，
+  运行结束时写入），照旧以 system 消息注入工具记录。没有回答的运行（停止、失败）不进历史。
+- **股票槽位**：存 `agent.session.stock_slots`（新表，按 session_id 一行，带 caller_scope），经后台写入线程异步写；
+  读时缓存没有就查 PG。30 分钟 TTL 只决定缓存，不再决定上下文是否保留。
+- **get_session_history**：改查 `agent.run`（只看本账号的运行，本地 CLI 看全部，可按关键词 ILIKE 过滤）；
+  运行记录未就绪时退回扫描轨迹文件。
+- **分层**：harness 经 `tools.agent_runs`（`session_turns` / `load_session_stocks` / `save_session_stocks` /
+  `recent_runs` / `store_ready`）访问仓储，SQL 都在 `storage/repositories/agent_runs.py`。
+- **阻塞**：读 PG 是同步的，循环里用 `asyncio.to_thread` 调 `session.get_messages` / `session.load` / `get_session_stocks`。
+- **建表**：`ensure_agent_schema` 建 `agent.session`，并给已存在的 `agent.run` 补 `tools` 列（`AGENT_COLUMNS`）。
+
+**验证**：`tests/harness/test_session_store.py`（从存储重建历史且只读一次、重启后追问保留前文、缓存过期后重读、
+存储故障时按无历史处理、槽位带所有者写入并读回、历史工具按账号查询、运行保存工具摘要、写入线程合并同一会话的槽位）。

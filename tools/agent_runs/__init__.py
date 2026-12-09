@@ -63,7 +63,7 @@ class _Writer:
         return items
 
     def flush_items(self, items: List[tuple]) -> None:
-        runs, events, spans, finishes, blobs = [], [], [], [], {}
+        runs, events, spans, finishes, sessions, blobs = [], [], [], [], {}, {}
         for kind, payload in items:
             if kind == "run":
                 runs.append(payload)
@@ -75,8 +75,10 @@ class _Writer:
                 blobs.update(span_blobs)
             elif kind == "finish":
                 finishes.append(payload)
+            elif kind == "session":
+                sessions[payload["session_id"]] = payload    # the latest write of a session wins
         try:
-            self.write(runs, events, spans, blobs, finishes)
+            self.write(runs, events, spans, blobs, finishes, list(sessions.values()))
         except Exception as error:  # noqa: BLE001 lose traces, never answers
             self.dropped += len(items)
             self._warn(f"Agent 运行记录写入失败，本批 {len(items)} 条丢弃: {type(error).__name__}: {error}")
@@ -148,6 +150,41 @@ def run_spans(run_id: str) -> List[Dict[str, Any]]:
     return spans_of_run(run_id)
 
 
+def store_ready() -> bool:
+    """Whether runs and sessions are being stored (schema prepared, recording on)."""
+    return _ready and bool(get_config().get("agent.runs.enabled", True))
+
+
+def session_turns(session_id: str, limit: int = 12) -> List[Dict[str, Any]]:
+    """A session's last finished questions and answers with their tool digests, oldest first."""
+    from storage.repositories.agent_runs import session_turns as turns
+    return turns(session_id, limit)
+
+
+def load_session_stocks(session_id: str) -> Optional[List[Any]]:
+    """A session's stored stock slots, None if it has none."""
+    from storage.repositories.agent_runs import session_stocks
+    return session_stocks(session_id)
+
+
+def save_session_stocks(session_id: str, caller_scope: Optional[str], stocks: List[Any]) -> None:
+    """Queue a session's stock slots for the background writer; never blocks, never raises."""
+    if not store_ready():
+        return
+    try:
+        _get_writer().put(("session", {"session_id": session_id, "caller_scope": caller_scope,
+                                       "stock_slots": [list(item) for item in stocks],
+                                       "updated_at": _now()}))
+    except Exception as error:  # noqa: BLE001
+        logger.warning("会话股票槽位写入排队失败: %s", error)
+
+
+def recent_runs(caller_scope: Optional[str], limit: int = 5, keyword: str = "") -> List[Dict[str, Any]]:
+    """Finished runs, newest first, limited to the caller's own (all of them for a local CLI)."""
+    from storage.repositories.agent_runs import recent_runs as recent
+    return recent(caller_scope, limit, keyword)
+
+
 def run_head(run_id: str) -> Optional[Dict[str, Any]]:
     """Who owns a stored run and whether it is still open; None if there is no such run."""
     from storage.repositories.agent_runs import run_head as head
@@ -215,7 +252,7 @@ class RunRecorder:
 
     def finish(self, status: str, outcome: Optional[str], final_text: str = "",
                path: Optional[str] = None, domain: Optional[str] = None, escalated: bool = False,
-               error: Optional[str] = None) -> None:
+               error: Optional[str] = None, tools: Optional[List[Dict[str, Any]]] = None) -> None:
         with self._lock:
             if self._finished:
                 return
@@ -224,6 +261,7 @@ class RunRecorder:
         self.sink(("finish", {
             "run_id": self.run_id, "status": status, "outcome": outcome, "path": path,
             "domain": domain, "escalated": bool(escalated), "final_text": final_text or None,
+            "tools": tools or None,
             **totals, "first_delta_ms": self.first_delta_ms,
             "total_ms": int((time.perf_counter() - self._t0) * 1000),
             "error": (error or None) and str(error)[:1000], "finished_at": _now()}))

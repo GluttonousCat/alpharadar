@@ -31,13 +31,13 @@ ON CONFLICT (sha256) DO UPDATE SET last_seen_at = now()
 
 _FINISH_RUN = """
 UPDATE agent.run SET status=%s, outcome=%s, path=%s, domain=%s, escalated=%s, final_text=%s,
-       rounds=%s, llm_calls=%s, tool_calls=%s, tool_failures=%s, prompt_tokens=%s,
+       tools=%s::jsonb, rounds=%s, llm_calls=%s, tool_calls=%s, tool_failures=%s, prompt_tokens=%s,
        completion_tokens=%s, cached_tokens=%s, first_delta_ms=%s, total_ms=%s, error=%s,
        finished_at=%s
  WHERE run_id=%s
 """
 
-FINISH_FIELDS = ("status", "outcome", "path", "domain", "escalated", "final_text", "rounds",
+FINISH_FIELDS = ("status", "outcome", "path", "domain", "escalated", "final_text", "tools", "rounds",
                  "llm_calls", "tool_calls", "tool_failures", "prompt_tokens", "completion_tokens",
                  "cached_tokens", "first_delta_ms", "total_ms", "error", "finished_at")
 
@@ -46,11 +46,19 @@ def _json(value: Any) -> Any:
     return None if value is None else json.dumps(value, ensure_ascii=False)
 
 
+_UPSERT_SESSION = """
+INSERT INTO agent.session (session_id, caller_scope, stock_slots, updated_at)
+VALUES (%s, %s, %s::jsonb, %s)
+ON CONFLICT (session_id) DO UPDATE SET stock_slots = EXCLUDED.stock_slots, updated_at = EXCLUDED.updated_at
+"""
+
+
 def write_batch(runs: Iterable[Dict[str, Any]], events: Iterable[Tuple], spans: Iterable[Dict[str, Any]],
-                blobs: Dict[str, str], finishes: Iterable[Dict[str, Any]]) -> None:
+                blobs: Dict[str, str], finishes: Iterable[Dict[str, Any]],
+                sessions: Iterable[Dict[str, Any]] = ()) -> None:
     """One transaction for everything a flush collected, in dependency-free order:
     runs first, then their events, spans and payloads, then the final run updates."""
-    runs, events, spans, finishes = list(runs), list(events), list(spans), list(finishes)
+    runs, events, spans, finishes, sessions = list(runs), list(events), list(spans), list(finishes), list(sessions)
     with PgClient() as pg:
         if runs:
             pg.executemany(_INSERT_RUN, [
@@ -69,7 +77,12 @@ def write_batch(runs: Iterable[Dict[str, Any]], events: Iterable[Tuple], spans: 
                  _json(s["input_ref"]), _json(s["output_ref"])) for s in spans])
         if finishes:
             pg.executemany(_FINISH_RUN, [
-                tuple(f.get(name) for name in FINISH_FIELDS) + (f["run_id"],) for f in finishes])
+                tuple(_json(f.get(name)) if name == "tools" else f.get(name) for name in FINISH_FIELDS)
+                + (f["run_id"],) for f in finishes])
+        if sessions:
+            pg.executemany(_UPSERT_SESSION, [
+                (s["session_id"], s["caller_scope"], _json(s["stock_slots"]), s["updated_at"])
+                for s in sessions])
 
 
 _INTERRUPT_RUNS = """
@@ -148,3 +161,35 @@ def runs_of_session(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
             "FROM agent.run WHERE session_id=%s ORDER BY created_at DESC LIMIT %s",
             (session_id, int(limit)))
     return list(reversed(rows))
+
+
+def session_turns(session_id: str, limit: int = 12) -> List[Dict[str, Any]]:
+    """The last `limit` finished runs of a session, oldest first: question, answer, tools."""
+    with PgClient(read_only=True) as pg:
+        rows = pg.fetch_all(
+            "SELECT input_text, final_text, tools, status, extract(epoch FROM created_at) AS ts "
+            "FROM agent.run WHERE session_id=%s AND status <> 'running' "
+            "ORDER BY created_at DESC LIMIT %s", (session_id, int(limit)))
+    return list(reversed(rows))
+
+
+def session_stocks(session_id: str) -> Optional[List[Any]]:
+    """A session's stock slots, or None when the session has none stored."""
+    with PgClient(read_only=True) as pg:
+        row = pg.fetch_one("SELECT stock_slots FROM agent.session WHERE session_id=%s", (session_id,))
+    return None if row is None else row["stock_slots"]
+
+
+def recent_runs(caller_scope: Optional[str], limit: int = 5, keyword: str = "") -> List[Dict[str, Any]]:
+    """Finished runs, newest first; only the caller's own unless caller_scope is None (local CLI)."""
+    where, params = ["status <> 'running'"], []
+    if caller_scope is not None:
+        where.append("caller_scope = %s")
+        params.append(caller_scope)
+    if keyword:
+        where.append("(input_text ILIKE %s OR final_text ILIKE %s)")
+        params += [f"%{keyword}%"] * 2
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT session_id, input_text, final_text, status, created_at FROM agent.run "
+            f"WHERE {' AND '.join(where)} ORDER BY created_at DESC LIMIT %s", (*params, int(limit)))

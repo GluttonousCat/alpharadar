@@ -313,7 +313,7 @@ def query_share_structure(stock: str, years: int = 6) -> Dict[str, Any]:
     name="get_session_history",
     domain="entity",
     description=(
-        "历史对话检索: 从本地轨迹日志回放最近的 Agent 对话(用户问了什么、回答了什么)。"
+        "历史对话检索: 查最近的 Agent 对话记录(用户问了什么、回答了什么)。"
         "用户说 '我们之前聊过什么'/'上次问的那只股票是什么'/'看看历史对话' 时调用。"
     ),
     params_schema=obj_schema(
@@ -326,12 +326,33 @@ def query_share_structure(stock: str, years: int = 6) -> Dict[str, Any]:
     examples=["我们之前聊过什么", "上次讨论贵州茅台的结论是什么"],
 )
 def get_session_history(limit: int = 5, keyword: str = "") -> Dict[str, Any]:
+    from harness.caller import current_caller
+    from tools.agent_runs import recent_runs, store_ready
+
+    caller = current_caller()
+    limit = max(1, min(int(limit or 5), 50))
+    if not store_ready():
+        return _history_from_trajectories(caller, limit, keyword)
+    # Each web account sees only its own runs; a local CLI (no scope) sees all of them.
+    rows = recent_runs(caller.scope if caller else None, limit, keyword or "")
+    turns = [
+        {
+            "time": str(row["created_at"])[:19],
+            "session": row["session_id"],
+            "question": (row["input_text"] or "")[:120],
+            "answer_brief": (row["final_text"] or f"[{row['status']}]")[:400],
+        }
+        for row in rows
+    ]
+    return {"turns": turns, "count": len(turns), "note": "回答为节选(400字)"}
+
+
+def _history_from_trajectories(caller, limit: int, keyword: str) -> Dict[str, Any]:
+    """Fallback without a run store: replay the trajectory files of logs/trajectories/."""
     import json
     from pathlib import Path
     from core.config import get_config
-    from harness.caller import current_caller
 
-    caller = current_caller()
     tdir = Path(get_config().root_dir) / "logs" / "trajectories"
     if not tdir.exists():
         return {"turns": [], "note": "无轨迹日志"}
@@ -340,7 +361,7 @@ def get_session_history(limit: int = 5, keyword: str = "") -> Dict[str, Any]:
     ]
     turns = []
     for f in files:
-        # Each web account and each WeCom chat replays only its own conversations.
+        # Each web account replays only its own conversations.
         if caller and caller.scope and not f.name.startswith(caller.scope):
             continue
         user_q, answer, ts = "", [], ""

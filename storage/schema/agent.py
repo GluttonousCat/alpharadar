@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS agent.run (
     domain            VARCHAR(32),
     escalated         BOOLEAN NOT NULL DEFAULT FALSE,
     final_text        TEXT,
+    tools             JSONB,                       -- [{name, args, ok, rows}]: what the answer was built on, for follow-ups
     rounds            INTEGER NOT NULL DEFAULT 0,
     llm_calls         INTEGER NOT NULL DEFAULT 0,
     tool_calls        INTEGER NOT NULL DEFAULT 0,
@@ -85,7 +86,20 @@ DDL_BLOB_SEEN_INDEX = """
 CREATE INDEX IF NOT EXISTS blob_seen_idx ON agent.blob (last_seen_at);
 """
 
-AGENT_DDL = (DDL_RUN, DDL_RUN_SESSION_INDEX, DDL_RUN_CREATED_INDEX, DDL_RUN_EVENT,
+DDL_SESSION = """
+CREATE TABLE IF NOT EXISTS agent.session (
+    session_id    TEXT PRIMARY KEY,
+    caller_scope  TEXT,
+    stock_slots   JSONB NOT NULL DEFAULT '[]'::jsonb,   -- [[ts_code, name], ...], newest first, at most 3
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
+# Columns added after a table first shipped: (table, column, type).
+AGENT_COLUMNS = (("run", "tools", "JSONB"),)
+
+AGENT_DDL = (DDL_SESSION, DDL_RUN, DDL_RUN_SESSION_INDEX, DDL_RUN_CREATED_INDEX, DDL_RUN_EVENT,
              DDL_SPAN, DDL_SPAN_RUN_INDEX, DDL_BLOB, DDL_BLOB_SEEN_INDEX)
 
 
@@ -93,7 +107,12 @@ def ensure_agent_schema() -> None:
     with ddl_cursor() as cur:
         cur.execute("SET lock_timeout='5s'")
         cur.execute("CREATE SCHEMA IF NOT EXISTS agent")
-        if all_present(cur, "agent", AGENT_DDL):
-            return
-        for statement in AGENT_DDL:
-            cur.execute(statement)
+        if not all_present(cur, "agent", AGENT_DDL):
+            for statement in AGENT_DDL:
+                cur.execute(statement)
+        cur.execute("SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'agent'")
+        present = set(cur.fetchall())
+        for table, column, kind in AGENT_COLUMNS:
+            if (table, column) not in present:
+                cur.execute(f"ALTER TABLE agent.{table} ADD COLUMN IF NOT EXISTS {column} {kind}")

@@ -104,7 +104,10 @@ class RunTrace:
 
     def finish(self, status: str, outcome: Optional[str], final_text: str = "",
                path: Optional[str] = None, domain: Optional[str] = None,
-               escalated: bool = False, error: Optional[str] = None) -> None:
+               escalated: bool = False, error: Optional[str] = None,
+               tools: Optional[list] = None) -> None:
+        """`tools` is the answer's tool digest [{name, args, ok, rows}], kept with the run so
+        a later question in the same session can be given it as background."""
         if self._done:
             return
         self._done = True
@@ -123,7 +126,9 @@ class RunTrace:
         with self._lock:
             self._closed = True
         if self.recorder:
-            self.recorder.finish(status, outcome, final_text, path, domain, escalated, error)
+            self.recorder.finish(status, outcome, final_text, path, domain, escalated, error,
+                                 tools=[{k: t.get(k) for k in ("name", "args", "ok", "rows")}
+                                        for t in tools or [] if isinstance(t, dict)])
 
 
 def open_run(session_id: Optional[str], text: str, run_id: Optional[str] = None) -> RunTrace:

@@ -268,9 +268,10 @@ async def _fast_query_stream(text: str, session_id: Optional[str],
     from tools.finance.sql_guard import validate_sql, force_limit
 
     yield sse("stage", {"stage": "intent", "message": "意图识别: query (快车道)"})
+    await asyncio.to_thread(session.load, session_id)      # may read the session back from PG
     session.append_user(session_id, text)
     skill = FinQuerySkill()
-    context_stocks = get_session_stocks(session_id)
+    context_stocks = await asyncio.to_thread(get_session_stocks, session_id)
 
     # 1. LLM generation (primary, 30s timeout), rule engine (fallback)
     yield sse("stage", {"stage": "sql", "message": "LLM 生成查询语句…"})
@@ -316,13 +317,12 @@ async def _fast_query_stream(text: str, session_id: Optional[str],
         answer = (_result_brief(df)
                   + "\n\n(数据已图示。要趋势解读、原因分析或对比, 继续追问即可)")
     yield sse("delta", {"text": answer})
+    tool_events = [{"name": "query_financials", "args": {"直连": text[:40]},
+                    "ok": True, "elapsed_ms": int(elapsed * 1000), "rows": len(df)}]
     if info is not None:
-        info["final_text"] = answer
+        info.update(final_text=answer, tools=tool_events)
 
-    session.append_assistant(
-        session_id, answer,
-        [{"name": "query_financials", "args": {"直连": text[:40]},
-          "ok": True, "elapsed_ms": int(elapsed * 1000), "rows": len(df)}])
+    session.append_assistant(session_id, answer, tool_events)
 
 
 async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
@@ -562,15 +562,16 @@ async def run_agent_stream(text: str, session_id: Optional[str],
             yield chunk
     except (GeneratorExit, asyncio.CancelledError):
         trace.finish(trace.cancel_status, trace.cancel_outcome, info.get("final_text", ""), info.get("path"),
-                     info.get("domain"), info.get("escalated", False))
+                     info.get("domain"), info.get("escalated", False), tools=info.get("tools"))
         raise
     except BaseException as error:
         trace.finish("failed", "error", info.get("final_text", ""), info.get("path"),
                      info.get("domain"), info.get("escalated", False),
-                     f"{type(error).__name__}: {error}")
+                     f"{type(error).__name__}: {error}", tools=info.get("tools"))
         raise
     trace.finish(info["status"], info["outcome"], info.get("final_text", ""), info.get("path"),
-                 info.get("domain"), info.get("escalated", False), info.get("error"))
+                 info.get("domain"), info.get("escalated", False), info.get("error"),
+                 tools=info.get("tools"))
 
 
 async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
@@ -603,7 +604,8 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
     full_tools = openai_tools(include_write=False)   # sandbox: registered read-only tools
     messages: List[Dict[str, Any]] = [{"role": "system",
                                        "content": build_system_prompt()}]
-    messages.extend(session.get_messages(session_id))
+    # History may have to be read back from PG (after a restart or a long pause): off the loop.
+    messages.extend(await asyncio.to_thread(session.get_messages, session_id))
     messages.append({"role": "user", "content": text})
     session.append_user(session_id, text)
 
@@ -656,7 +658,7 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
                           "请换一种问法或稍后重试。")
             # The notice replaces any narration a tool round left on screen.
             holder.update(reset=True, answer_streamed=False)
-        info["final_text"] = final_text
+        info.update(final_text=final_text, tools=tool_events)
 
         session.append_assistant(session_id, final_text, tool_events)
         metrics.record("session_end", session_id=session_id, ok=True)

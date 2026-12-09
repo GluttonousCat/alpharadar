@@ -486,7 +486,7 @@ export default function AgentChat() {
             <button className="history-delete" disabled={busy} aria-label={`删除对话 ${chat.title}`} onClick={() => workspace.remove(chat.id)}>×</button>
           </div>)}
         </div>
-        <p className="history-note">记录保存在当前标签页。服务端上下文保留约 30 分钟，超时可新建对话。</p>
+        <p className="history-note">记录保存在当前标签页。服务端会保存对话上下文，服务重启后继续追问也能接上。</p>
       </aside>
       <div className="chat-page">
       <header className="chat-toolbar">
