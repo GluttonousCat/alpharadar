@@ -30,8 +30,8 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
 from core.logger import get_logger
 from core.config import get_config
-from core import metrics
-from harness import session, trajectory
+from core import metrics, tracing
+from harness import run_trace, session, trajectory
 from harness.execution import TOOL_TIMEOUTS, DEFAULT_TOOL_TIMEOUT, run_tool as _run_tool, execute_batch, model_tool_result
 from harness.prompts import build_system_prompt
 
@@ -111,9 +111,11 @@ async def _streamed(call: Callable[[Callable[[str], None]], Any]) -> AsyncIterat
             return
 
 
-async def _execute_batch(calls: List[tuple]) -> List[Dict[str, Any]]:
+async def _execute_batch(calls: List[tuple], parent: Any = None) -> List[Dict[str, Any]]:
     # Compatibility seam also preserves tests/clients overriding loop._run_tool.
-    return await execute_batch(calls, runner=_run_tool)
+    # gather copies the context into each call's task here: the tool spans nest under `parent`.
+    with tracing.activate(parent if parent is not None else tracing.current()):
+        return await execute_batch(calls, runner=_run_tool)
 
 
 # ============================================================
@@ -253,7 +255,8 @@ def _llm_nl2sql(text: str, context_stocks=None) -> Optional[str]:
 
 
 async def _fast_query_stream(text: str, session_id: Optional[str],
-                             sse: SseFormatter) -> AsyncIterator[str]:
+                             sse: SseFormatter, span: Any = tracing.NULL,
+                             info: Optional[Dict[str, Any]] = None) -> AsyncIterator[str]:
     """Fast lane: LLM generates SQL (rule engine as fallback) -> validate -> execute -> chart + rule-based brief.
 
     A single LLM call (~4-10s) saves the Agent loop's tool-selection and answering rounds;
@@ -274,7 +277,7 @@ async def _fast_query_stream(text: str, session_id: Optional[str],
     sql = None
     try:
         sql = await asyncio.wait_for(
-            asyncio.to_thread(_llm_nl2sql, text, context_stocks),
+            asyncio.to_thread(tracing.within(span, _llm_nl2sql), text, context_stocks),
             timeout=NL2SQL_TIMEOUT)
     except asyncio.TimeoutError:
         logger.warning(f"快车道 LLM NL2SQL 超时 (>{NL2SQL_TIMEOUT}s), 走规则兜底")
@@ -313,6 +316,8 @@ async def _fast_query_stream(text: str, session_id: Optional[str],
         answer = (_result_brief(df)
                   + "\n\n(数据已图示。要趋势解读、原因分析或对比, 继续追问即可)")
     yield sse("delta", {"text": answer})
+    if info is not None:
+        info["final_text"] = answer
 
     session.append_assistant(
         session_id, answer,
@@ -343,10 +348,13 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
     holder["final_text"] = ""
     holder["escalated"] = False
 
-    async def ask(**call):
+    parent = holder.get("span", tracing.NULL)
+
+    async def ask(span, **call):
         """One model call: its text streams out as deltas, the finished message lands in holder["round"]."""
         streamed, message = 0, None
-        async for piece in _streamed(lambda on_text: llm.stream_with_tools(messages, tools, on_text, **call)):
+        model_call = tracing.within(span, llm.stream_with_tools)
+        async for piece in _streamed(lambda on_text: model_call(messages, tools, on_text, **call)):
             if isinstance(piece, str):
                 streamed += len(piece)
                 yield _delta(sse, holder, piece)
@@ -357,13 +365,23 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
     for round_no in range(1, max_rounds + 1):
         metrics.record("session_round", session_id=holder.get("session_id"),
                        round_no=round_no)
-        async for frame in ask():
-            yield frame
+        holder["round_no"] = holder.get("round_no", 0) + 1
+        span = tracing.start("round", f"round {holder['round_no']}", parent,
+                             round_no=holder["round_no"], tools_offered=len(tools),
+                             domain=holder.get("domain"))
+        try:
+            async for frame in ask(span):
+                yield frame
+        except BaseException as error:
+            span.fail(error)
+            span.end()
+            raise
         streamed, message = holder.pop("round")
         tool_calls = getattr(message, "tool_calls", None)
         if not tool_calls:
             holder["final_text"] = (message.content or "").strip()
             holder["answer_streamed"] = streamed > 0
+            span.end(tool_calls=0, answered=True)
             return
 
         # The round went on to call tools, so anything it said first was narration, not the answer.
@@ -398,6 +416,7 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
                                                    "arguments": tc.function.arguments}}]})
                 messages.append({"role": "tool", "tool_call_id": tc.id,
                                  "content": "已升级到全工具 Agent, 域限制解除。"})
+                span.end(escalated=True, reason=reason)
                 yield sse("stage", {"stage": "escalate",
                                     "message": f"子Agent申请全工具接管: {reason}"})
                 yield sse("tool_call", {"tool": ESCALATE_TOOL, "args": fargs,
@@ -450,8 +469,13 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
         # ---- Parallel execution (wall time is max, not sum) ----
         pending = [i for i, (_, _, _, env) in enumerate(batch) if env is None]
         if pending:
-            results = await _execute_batch(
-                [(batch[i][1], batch[i][2]) for i in pending])
+            try:
+                results = await _execute_batch(
+                    [(batch[i][1], batch[i][2]) for i in pending], span)
+            except BaseException as error:
+                span.fail(error)
+                span.end()
+                raise
             for i, env in zip(pending, results):
                 batch[i] = (batch[i][0], batch[i][1], batch[i][2], env)
 
@@ -467,6 +491,7 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
             if table:
                 rows = table["rows"]
 
+            error = None if env.get("ok") else str(env.get("error") or "")[:300]
             holder["tool_events"].append({
                 "name": fname, "args": fargs, "ok": env.get("ok", False),
                 "elapsed_ms": env.get("elapsed_ms", 0), "rows": rows})
@@ -475,11 +500,13 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
             messages.append({"role": "tool", "tool_call_id": tc.id,
                              "content": model_tool_result(env, MAX_RESULT_CHARS)})
 
-            yield sse("tool_call", {
-                "tool": fname, "args": fargs,
-                "batch": round_no,
-                "ok": env.get("ok", False),
-                "elapsed_ms": env.get("elapsed_ms", 0), "rows": rows})
+            event = {"tool": fname, "args": fargs, "batch": round_no,
+                     "ok": env.get("ok", False),
+                     "elapsed_ms": env.get("elapsed_ms", 0), "rows": rows,
+                     "call_id": tc.id}
+            if error:
+                event["error"] = error
+            yield sse("tool_call", event)
             metrics.record("tool", tool=fname, ok=env.get("ok", False),
                            ms=env.get("elapsed_ms", 0),
                            session_id=holder.get("session_id"))
@@ -489,12 +516,22 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
                                    "columns": table["columns"],
                                    "rows": rows})
 
+        span.end(tool_calls=len(batch), executed=len(pending),
+                 refused=len(batch) - len(pending))
+
         if round_no == max_rounds:
             # Rounds exhausted: force a wrap-up (tools disabled, answer from data already gathered)
+            holder["outcome"] = "round_limit"
             messages.append({"role": "system", "content":
                              "已达工具调用轮数上限, 请立即基于已有信息给出最终中文回答。"})
-            async for frame in ask(tool_choice="none"):
-                yield frame
+            holder["round_no"] = holder.get("round_no", 0) + 1
+            span = tracing.start("round", "wrap_up", parent, round_no=holder["round_no"],
+                                 tools_offered=0, forced=True)
+            try:
+                async for frame in ask(span, tool_choice="none"):
+                    yield frame
+            finally:
+                span.end()
             streamed, message = holder.pop("round")
             holder["final_text"] = (message.content or "").strip()
             holder["answer_streamed"] = streamed > 0
@@ -511,19 +548,47 @@ async def run_agent_stream(text: str, session_id: Optional[str],
     escalated continuation).
     fast_lane defaults to config.yaml agent.fast_lane.enabled; explicit parameter wins
     (evaluation isolation: True forces on / False forces off).
-    All events are teed through trajectory into logs/trajectories/ (replayable / attributable).
+    All events are teed through trajectory into logs/trajectories/ (replayable / attributable)
+    and into the run record (harness/run_trace.py): one row per question with its event log,
+    span tree and how it ended. A consumer that stops reading (client gone) leaves the run
+    marked cancelled with outcome client_closed.
     """
+    trace = run_trace.open_run(session_id, text)
+    info: Dict[str, Any] = {"status": "completed", "outcome": "answered"}
+    try:
+        async for chunk in _run_paths(text, session_id, sse, fast_lane, use_subagent, trace, info):
+            yield chunk
+    except (GeneratorExit, asyncio.CancelledError):
+        trace.finish("cancelled", "client_closed", info.get("final_text", ""), info.get("path"),
+                     info.get("domain"), info.get("escalated", False))
+        raise
+    except BaseException as error:
+        trace.finish("failed", "error", info.get("final_text", ""), info.get("path"),
+                     info.get("domain"), info.get("escalated", False),
+                     f"{type(error).__name__}: {error}")
+        raise
+    trace.finish(info["status"], info["outcome"], info.get("final_text", ""), info.get("path"),
+                 info.get("domain"), info.get("escalated", False), info.get("error"))
+
+
+async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
+                     fast_lane: Optional[bool], use_subagent: bool,
+                     trace: "run_trace.RunTrace", info: Dict[str, Any]) -> AsyncIterator[str]:
+    """The three paths of run_agent_stream; `info` collects what the run record needs."""
     if fast_lane is None:
         fast_lane = FAST_LANE_ENABLED
     tee = trajectory.open_turn(session_id, text)
 
     def sse_tee(event: str, data: Any) -> str:
         tee(event, data)
+        trace.event(event, data)
         return sse(event, data)
 
     if fast_lane and _fast_path_intent(text):
+        info["path"] = "fast"
+        tracing.start("route", "fast", trace.root, path="fast").end()
         metrics.record("session_start", session_id=session_id, text=text, path="fast")
-        async for chunk in _fast_query_stream(text, session_id, sse_tee):
+        async for chunk in _fast_query_stream(text, session_id, sse_tee, trace.root, info):
             yield chunk
         metrics.record("session_end", session_id=session_id, ok=True)
         return
@@ -540,15 +605,19 @@ async def run_agent_stream(text: str, session_id: Optional[str],
     messages.append({"role": "user", "content": text})
     session.append_user(session_id, text)
 
-    holder: Dict[str, Any] = {}
+    holder: Dict[str, Any] = {"span": trace.root, "session_id": session_id}
     domain = route_domain(text) if use_subagent else None
     metrics.record("session_start", session_id=session_id, text=text,
                    path="subagent" if domain else "full")
-    holder["session_id"] = session_id
 
     try:
         from harness.report_overview import is_report_overview, run_overview
-        if use_subagent and is_report_overview(text, domain):
+        overview = use_subagent and is_report_overview(text, domain)
+        info.update(path="overview" if overview else "subagent" if domain else "full", domain=domain)
+        holder["domain"] = domain
+        tracing.start("route", info["path"], trace.root, path=info["path"], domain=domain,
+                      history_messages=len(messages) - 2).end()
+        if overview:
             async for ev in run_overview(llm, messages, text, holder, sse_tee):
                 yield ev
         elif domain:
@@ -561,6 +630,8 @@ async def run_agent_stream(text: str, session_id: Optional[str],
             async for ev in _decision_loop(llm, dtools, messages, sse_tee, holder):
                 yield ev
             if holder.get("escalated"):
+                info["escalated"] = True
+                holder["domain"] = None
                 yield sse_tee("stage", {"stage": "agent",
                                         "message": "升级: 全工具 Agent 接管…"})
                 messages.append({"role": "system", "content":
@@ -576,11 +647,14 @@ async def run_agent_stream(text: str, session_id: Optional[str],
 
         final_text = holder.get("final_text") or ""
         tool_events = holder.get("tool_events") or []
+        info["outcome"] = holder.get("outcome", "answered")
         if not final_text:
+            info["outcome"] = "empty_answer"
             final_text = ("抱歉, 本轮未能生成有效回答 (模型输出为空)。"
                           "请换一种问法或稍后重试。")
             # The notice replaces any narration a tool round left on screen.
             holder.update(reset=True, answer_streamed=False)
+        info["final_text"] = final_text
 
         session.append_assistant(session_id, final_text, tool_events)
         metrics.record("session_end", session_id=session_id, ok=True)
@@ -595,6 +669,7 @@ async def run_agent_stream(text: str, session_id: Optional[str],
             session_id, f"[异常] {e}", holder.get("tool_events") or [])
         metrics.record("session_end", session_id=session_id, ok=False,
                        error=str(e)[:120])
+        info.update(status="failed", outcome="error", error=f"{type(e).__name__}: {e}")
         yield sse_tee("error", {"message": f"Agent 执行失败: {e}"})
 
 

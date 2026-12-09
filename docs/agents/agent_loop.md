@@ -77,6 +77,9 @@ AgentChat.jsx (session_id 每页生成一次, 全程携带)
 | `api/agent_api.py` | 新端点 `POST /api/v1/agent/stream`（旧 `/query/stream` 已移除） |
 | `web/src/chat/AgentChat.jsx` | 切换到 agentStream + session_id + 🤖 徽章 + 工具步骤元信息 |
 | `harness/mcp/server.py` | stdio MCP 服务默认只读模式（`ALPHA_MCP_READ_ONLY=1`） |
+| `harness/run_trace.py` | 一次提问的运行记录：根 span、事件日志、结束状态与原因（见第六节） |
+| `core/tracing.py` | span 树：父子关系经 contextvar 跨线程与任务传递；运行之外为空操作 |
+| `tools/agent_runs` | 运行记录器与后台写入线程；`prepare_run_store` 启动时建表、收尾上次未结束的运行 |
 
 ## 二、需求与设计决策
 
@@ -166,3 +169,32 @@ HTTP入口为api/agent_api.py（app.py 直接挂载 agent/chains/schema 三个�
 dependency_baseline 清空（最后一项 tools/cninfo/repair.py → harness.llm 已消除）；基线条目不再出现时检查同样失败。
 检查器另立一条：SQL 只在 storage 层执行，其它层不得调用 execute/fetch_* 这类方法（tools/market 同步器、
 stock_kb、schema_info、zsxq 下载器与 workflows/reports 的 SQL 已下沉到仓储）。
+
+
+## 六、运行记录（2026-12-09，第一阶段第一步：只写不读）
+
+每次提问生成一条 `agent.run`，同时写下它的事件日志（`agent.run_event`，即发给前端的 SSE 帧，按 seq 排序）、
+span 树（`agent.span`）和 span 引用的输入输出（`agent.blob`，按内容哈希去重）。表结构在 `storage/schema/agent.py`，
+SQL 在 `storage/repositories/agent_runs.py`。这一步不改变任何用户可见行为，前端、会话、轨迹文件照旧。
+
+| span | 位置 | 记录 |
+|---|---|---|
+| run | `harness/loop.run_agent_stream` | 问题、最终回答、状态与原因 |
+| route | 同上 | 路径（fast / overview / subagent / full）、命中的域 |
+| round | `_decision_loop` | 轮次、本轮可用工具数、调用/执行/拦截数；轮数用尽后的收口轮名为 wrap_up |
+| llm_call | `core/llm.py` `_tracked` / `_metered` | 发给模型的 messages（每条一份 blob）、返回的文本与工具调用、模型、思考开关、token（含缓存命中）、首字耗时、重试次数 |
+| tool_call | `harness/execution.run_tool` | 参数、工具原始返回、失败类型（timeout / bad_arguments / internal / tool_error）与错误文本 |
+| pipeline_step | `harness/report_overview.py` | 综述的 plan、search、read、answer 各步 |
+
+**结束状态**：completed（answered / round_limit / empty_answer）、failed（error）、cancelled（client_closed：
+前端断开或点停止，生成器被关闭）、interrupted（server_restart：进程退出时仍在运行，下次启动时标记）。
+
+**写入方式**：记录进入内存队列，后台线程每 0.5 秒批量写一次事务；队列满或写库失败只丢记录并告警，回答不受影响。
+启动时 `prepare_run_store` 建表、标记 interrupted、按 `agent.runs.blob_retention_days`（默认 90）清理 blob；关闭时把队列写完。
+`agent.runs.enabled: false` 关闭记录。tool_call 事件新增 `call_id` 与 `error`（失败时，前 300 字），前端忽略未知字段。
+
+**查看**：`python -m workflows.diagnostics.agent_runs` 列最近运行；`--run <run_id>` 打印 span 树；
+`--ask "问题"` 真实跑一个问题并打印它的树。
+
+**验证**：`tests/core/test_tracing.py`（跨线程/任务的父子关系、失败标记、脱敏与截断、记录器故障不影响业务）、
+`tests/harness/test_run_trace.py`（完整运行的 span 树、事件顺序、工具错误、token 汇总、client_closed、round_limit、关闭记录时照常回答）。
