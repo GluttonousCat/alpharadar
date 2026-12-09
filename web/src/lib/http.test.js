@@ -117,3 +117,23 @@ test('dashboard callers can request the display floor or the full snapshot', asy
     ['/api/v1/market/dashboard', undefined],
   ])
 })
+
+test('agent runs: start, follow from a seq with GET, cancel; HTTP status travels on errors', async () => {
+  const seen = []
+  globalThis.fetch = async (path, options = {}) => {
+    seen.push([options.method || 'GET', path, options.body])
+    if (path.endsWith('/events?after=3')) return new Response('id: 4\nevent: done\ndata: {"seq":4}\n\n')
+    if (path === '/api/v1/agent/runs') return Response.json({ detail: '还有回答在生成' }, { status: 409 })
+    return Response.json({ cancelled: true })
+  }
+  const received = []
+  await platformApi.agentRunEvents('r1', 3, (event) => received.push(event)).promise
+  assert.deepEqual(received, [{ type: 'done', seq: 4 }])
+  assert.deepEqual(await platformApi.agentCancelRun('r1'), { cancelled: true })
+  await assert.rejects(platformApi.agentStartRun('问题', 'c1'), (error) => error.status === 409 && /还有回答/.test(error.message))
+  assert.deepEqual(seen, [
+    ['GET', '/api/v1/agent/runs/r1/events?after=3', undefined],
+    ['POST', '/api/v1/agent/runs/r1/cancel', undefined],
+    ['POST', '/api/v1/agent/runs', '{"text":"问题","session_id":"c1"}'],
+  ])
+})

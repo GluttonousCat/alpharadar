@@ -1,18 +1,24 @@
 """One Agent run's record: its root span, its event log and how it ended (persisted by tools.agent_runs).
 
-run_agent_stream opens a RunTrace per question, tees every SSE frame into it,
-hands its root span to the paths below, and finishes it exactly once with a status
-and an outcome. Without a recorder (recording off, store not ready) every method is
-a no-op and the root span is core.tracing.NULL.
+run_agent_stream opens a RunTrace per question (or takes the one harness.runs opened),
+tees every SSE frame into it, hands its root span to the paths below, and finishes it
+exactly once with a status and an outcome. The trace numbers the frames (seq, from 1)
+and hands each to an optional listener: that is how a run's subscribers see it live.
+finish() closes the log with run_finished and done, so every run ends the same way.
+Without a recorder (recording off, store not ready) nothing is persisted and the root
+span is core.tracing.NULL, but seq and the listener still work.
 """
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
+import threading
+import time
+import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from core import tracing
 from core.config import get_config
@@ -63,19 +69,38 @@ def versions() -> Dict[str, Any]:
 
 
 class RunTrace:
-    def __init__(self, recorder: Any, text: str):
+    def __init__(self, recorder: Any, text: str, run_id: Optional[str] = None):
         self.recorder = recorder
+        self.run_id: str = recorder.run_id if recorder else (run_id or str(uuid.uuid4()))
         self.root = tracing.root(recorder, recorder.run_id, "agent_run") if recorder else tracing.NULL
         self.root.input({"text": text})
+        # Called with (seq, kind, data) for every frame, under the trace's lock, so in seq order.
+        self.listener: Optional[Callable[[int, str, Any], None]] = None
+        # How a cancellation is recorded: a client that went away unless the caller says otherwise.
+        self.cancel_status, self.cancel_outcome = "cancelled", "client_closed"
+        self.seq = 0
+        self._lock = threading.Lock()
+        self._t0 = time.perf_counter()
+        self._closed = False
         self._done = False
 
     @property
-    def run_id(self) -> Optional[str]:
-        return self.recorder.run_id if self.recorder else None
+    def finished(self) -> bool:
+        return self._done
 
     def event(self, kind: str, data: Any) -> None:
-        if self.recorder:
-            self.recorder.event(kind, data)
+        with self._lock:
+            if self._closed:
+                return
+            self.seq += 1
+            seq = self.seq
+            if self.recorder:
+                self.recorder.event(kind, data, seq=seq)
+            if self.listener is not None:
+                try:
+                    self.listener(seq, kind, data)
+                except Exception as error:  # noqa: BLE001 a broken subscriber must not cost the run
+                    logger.warning("Agent 运行事件分发失败: %s", error)
 
     def finish(self, status: str, outcome: Optional[str], final_text: str = "",
                path: Optional[str] = None, domain: Optional[str] = None,
@@ -88,18 +113,28 @@ class RunTrace:
         if status != "completed":
             self.root.fail(outcome or status, error)
         self.root.end()
+        summary: Dict[str, Any] = {"status": status, "outcome": outcome,
+                                   "total_ms": int((time.perf_counter() - self._t0) * 1000)}
+        if self.recorder:
+            totals = self.recorder.totals
+            summary.update(rounds=totals["rounds"], tool_calls=totals["tool_calls"])
+        self.event("run_finished", summary)
+        self.event("done", {})
+        with self._lock:
+            self._closed = True
         if self.recorder:
             self.recorder.finish(status, outcome, final_text, path, domain, escalated, error)
 
 
-def open_run(session_id: Optional[str], text: str) -> RunTrace:
+def open_run(session_id: Optional[str], text: str, run_id: Optional[str] = None) -> RunTrace:
     """Start recording one question; never raises."""
     recorder = None
     try:
         from harness.caller import current_caller
         from tools.agent_runs import new_recorder
         caller = current_caller()
-        recorder = new_recorder(session_id, text, caller.scope if caller else None, versions())
+        recorder = new_recorder(session_id, text, caller.scope if caller else None, versions(),
+                                run_id=run_id)
     except Exception as error:  # noqa: BLE001 recording must not cost an answer
         logger.warning("Agent 运行记录不可用 (本轮不记录): %s", error)
-    return RunTrace(recorder, text)
+    return RunTrace(recorder, text, run_id)

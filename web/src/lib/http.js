@@ -40,7 +40,9 @@ export async function authorizedFetch(path, options = {}) {
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
-    throw new Error(responseMessage(data?.detail, `HTTP ${res.status}`))
+    const error = new Error(responseMessage(data?.detail, `HTTP ${res.status}`))
+    error.status = res.status
+    throw error
   }
   return res
 }
@@ -55,12 +57,12 @@ export async function request(method, path, body, options = {}) {
   return res.json()
 }
 
-// Streaming SSE POST: invokes onEvent({type, ...}) per event.
+// Streaming SSE (POST with a JSON body, or GET when body is undefined): invokes onEvent({type, ...}) per event.
 // Returns {promise, abort} immediately: promise resolves when the stream ends/fails; abort() can interrupt at any time.
 export function sseStream(path, body, onEvent) {
   const ac = new AbortController()
   const promise = (async () => {
-    const res = await authorizedFetch(path, {
+    const res = await authorizedFetch(path, body === undefined ? { signal: ac.signal } : {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

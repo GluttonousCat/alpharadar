@@ -148,13 +148,32 @@ def run_spans(run_id: str) -> List[Dict[str, Any]]:
     return spans_of_run(run_id)
 
 
+def run_head(run_id: str) -> Optional[Dict[str, Any]]:
+    """Who owns a stored run and whether it is still open; None if there is no such run."""
+    from storage.repositories.agent_runs import run_head as head
+    return head(run_id)
+
+
+def run_events(run_id: str, after: int = 0) -> List[Dict[str, Any]]:
+    """A stored run's frames after `after`, in order: what a late subscriber replays."""
+    from storage.repositories.agent_runs import events_after
+    return events_after(run_id, after)
+
+
+def session_runs(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+    """A session's runs, oldest first: what a reloaded page rebuilds its conversation from."""
+    from storage.repositories.agent_runs import runs_of_session
+    return runs_of_session(session_id, limit)
+
+
 class RunRecorder:
     """Everything one run writes: its row, its events in order, its spans, its totals."""
 
     def __init__(self, sink: Callable[[tuple], None], session_id: Optional[str], text: str,
-                 caller_scope: Optional[str] = None, versions: Optional[Dict[str, Any]] = None):
+                 caller_scope: Optional[str] = None, versions: Optional[Dict[str, Any]] = None,
+                 run_id: Optional[str] = None):
         self.sink = sink
-        self.run_id = str(uuid.uuid4())
+        self.run_id = run_id or str(uuid.uuid4())
         self._lock = threading.Lock()
         self._seq = 0
         self._t0 = time.perf_counter()
@@ -165,12 +184,13 @@ class RunRecorder:
         sink(("run", {"run_id": self.run_id, "session_id": session_id, "caller_scope": caller_scope,
                       "input_text": text, "versions": versions or {}, "created_at": _now()}))
 
-    def event(self, kind: str, data: Any) -> None:
-        """One SSE frame, in the order the client receives them."""
+    def event(self, kind: str, data: Any, seq: Optional[int] = None) -> None:
+        """One SSE frame, in the order the client receives them; `seq` is the run's own
+        frame number when the caller keeps one (harness.run_trace does)."""
         with self._lock:
             if self._finished:
                 return
-            self._seq += 1
+            self._seq = seq if seq is not None else self._seq + 1
             seq = self._seq
             if kind == "delta" and self.first_delta_ms is None:
                 self.first_delta_ms = int((time.perf_counter() - self._t0) * 1000)
@@ -210,12 +230,13 @@ class RunRecorder:
 
 
 def new_recorder(session_id: Optional[str], text: str, caller_scope: Optional[str] = None,
-                 versions: Optional[Dict[str, Any]] = None) -> Optional[RunRecorder]:
+                 versions: Optional[Dict[str, Any]] = None,
+                 run_id: Optional[str] = None) -> Optional[RunRecorder]:
     """A recorder for one run, or None when recording is off or the store is not ready."""
     if not _ready or not get_config().get("agent.runs.enabled", True):
         return None
     try:
-        return RunRecorder(_get_writer().put, session_id, text, caller_scope, versions)
+        return RunRecorder(_get_writer().put, session_id, text, caller_scope, versions, run_id)
     except Exception as error:  # noqa: BLE001
         logger.warning("Agent 运行记录不可用 (本轮不记录): %s", error)
         return None
