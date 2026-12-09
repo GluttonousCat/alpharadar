@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from storage.pg import PgClient
 
@@ -72,12 +72,31 @@ def write_batch(runs: Iterable[Dict[str, Any]], events: Iterable[Tuple], spans: 
                 tuple(f.get(name) for name in FINISH_FIELDS) + (f["run_id"],) for f in finishes])
 
 
+_INTERRUPT_RUNS = """
+WITH closed AS (
+    UPDATE agent.run SET status='interrupted', outcome='server_restart', finished_at=now()
+     WHERE status='running'
+    RETURNING run_id
+), last AS (
+    SELECT c.run_id, COALESCE(MAX(e.seq), 0) AS seq
+      FROM closed c LEFT JOIN agent.run_event e ON e.run_id = c.run_id
+     GROUP BY c.run_id
+)
+INSERT INTO agent.run_event (run_id, seq, type, data, ts)
+SELECT run_id, seq + 1, 'error', '{"message": "服务重启，回答中断，可重试"}'::jsonb, now() FROM last
+UNION ALL
+SELECT run_id, seq + 2, 'run_finished', '{"status": "interrupted", "outcome": "server_restart"}'::jsonb, now() FROM last
+UNION ALL
+SELECT run_id, seq + 3, 'done', '{}'::jsonb, now() FROM last
+"""
+
+
 def mark_interrupted() -> int:
-    """Runs left 'running' by a process that exited: they will never finish."""
+    """Runs left 'running' by a process that exited will never finish: close them, and end
+    their event logs the way every run ends (error, run_finished, done) so a subscriber
+    replaying one is told the answer was cut off. Returns how many runs were closed."""
     with PgClient() as pg:
-        return pg.execute(
-            "UPDATE agent.run SET status='interrupted', outcome='server_restart', finished_at=now() "
-            "WHERE status='running'")
+        return pg.execute(_INTERRUPT_RUNS) // 3
 
 
 def purge_blobs(days: int) -> int:
@@ -102,3 +121,30 @@ def spans_of_run(run_id: str) -> List[Dict[str, Any]]:
         return pg.fetch_all(
             "SELECT span_id::text, parent_id::text, kind, name, round_no, status, duration_ms, attrs "
             "FROM agent.span WHERE run_id=%s ORDER BY started_at, ended_at", (run_id,))
+
+
+def run_head(run_id: str) -> Optional[Dict[str, Any]]:
+    """Owner, session and state of one run, or None."""
+    with PgClient(read_only=True) as pg:
+        rows = pg.fetch_all(
+            "SELECT run_id::text, session_id, caller_scope, status, outcome FROM agent.run "
+            "WHERE run_id=%s", (run_id,))
+    return rows[0] if rows else None
+
+
+def events_after(run_id: str, after: int = 0, limit: int = 20000) -> List[Dict[str, Any]]:
+    """A run's frames with seq > after, in order."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT seq, type, data, extract(epoch FROM ts) AS ts FROM agent.run_event "
+            "WHERE run_id=%s AND seq > %s ORDER BY seq LIMIT %s", (run_id, int(after), int(limit)))
+
+
+def runs_of_session(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+    """The newest `limit` runs of a session, oldest first."""
+    with PgClient(read_only=True) as pg:
+        rows = pg.fetch_all(
+            "SELECT run_id::text, input_text, status, outcome, final_text, created_at, finished_at "
+            "FROM agent.run WHERE session_id=%s ORDER BY created_at DESC LIMIT %s",
+            (session_id, int(limit)))
+    return list(reversed(rows))

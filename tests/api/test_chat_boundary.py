@@ -13,11 +13,14 @@ def client(monkeypatch):
     from harness import loop
     seen = []
 
-    async def fake_stream(text, session_id, sse):
+    async def fake_stream(text, session_id, sse, trace=None, **kwargs):
         seen.append(session_id)
+        trace.event("delta", {"text": "ok"})
         yield sse("delta", {"text": "ok"})
 
     monkeypatch.setattr(loop, "run_agent_stream", fake_stream)
+    import tools.agent_runs as agent_runs
+    monkeypatch.setattr(agent_runs, "new_recorder", lambda *a, **k: None)
     app = FastAPI()
     app.include_router(agent_router)
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(

@@ -32,8 +32,9 @@ def recorded(monkeypatch):
     """run_agent_stream wired to a fake model and fake tools; records land in `items`."""
     items = []
     monkeypatch.setattr(trajectory, "open_turn", lambda *a: (lambda *b: None))
-    monkeypatch.setattr(agent_runs, "new_recorder", lambda session_id, text, scope=None, versions=None:
-                        agent_runs.RunRecorder(items.append, session_id, text, scope, versions))
+    monkeypatch.setattr(agent_runs, "new_recorder",
+                        lambda session_id, text, scope=None, versions=None, run_id=None:
+                        agent_runs.RunRecorder(items.append, session_id, text, scope, versions, run_id))
     monkeypatch.setattr(run_trace, "versions", lambda: {"commit": "abc"})
     monkeypatch.setattr(loop, "build_system_prompt", lambda: "系统")
 
@@ -99,7 +100,10 @@ def test_a_run_records_its_span_tree_events_totals_and_tool_errors(recorded):
 
     events = _records(items, "event")
     assert [seq for _, seq, *_ in events] == list(range(1, len(events) + 1))
-    assert [kind for _, _, kind, *_ in events] == [event for event, _ in frames]
+    assert [kind for _, _, kind, *_ in events] == [event for event, _ in frames] + ["run_finished", "done"]
+    closing = json.loads(events[-2][3])
+    assert (closing["status"], closing["outcome"], closing["rounds"], closing["tool_calls"]) == \
+        ("completed", "answered", 2, 1)
     tool_event = next(json.loads(data) for _, _, kind, data, _ in events if kind == "tool_call")
     assert tool_event["error"] == "研报不存在" and tool_event["call_id"] == "call_7"
 
@@ -147,3 +151,22 @@ def test_recorder_totals_survive_a_failing_writer():
     writer.write = broken
     writer.flush_items([("run", {}), ("event", ("r", 1, "delta", "{}", "t"))])
     assert writer.dropped == 2
+
+
+def test_a_managed_run_logs_the_loop_frames_between_run_started_and_done(recorded):
+    from harness import runs
+    items, setup = recorded
+    setup([[_chunk("直接回答")]])
+
+    async def go():
+        manager = runs.RunManager(4)
+        run = manager.start("你好", "s1", None, fast_lane=False)
+        await run.task
+        return run, [frame async for frame in manager.follow(run.run_id) if frame]
+    run, frames = asyncio.run(go())
+    kinds = [kind for _, kind, *_ in frames]
+    assert kinds[0] == "run_started" and kinds[-2:] == ["run_finished", "done"]
+    assert ("delta", {"text": "直接回答"}) in [(kind, data) for _, kind, data, _ in frames]
+    [finish] = _records(items, "finish")
+    assert (finish["run_id"], finish["status"], finish["final_text"]) == (run.run_id, "completed", "直接回答")
+    assert [seq for _, seq, *_ in _records(items, "event")] == [seq for seq, *_ in frames]

@@ -162,6 +162,67 @@ const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copie
   )
 })
 
+const RECONNECT_WINDOW_MS = 60000 // keep reconnecting this long after the last frame arrived
+
+// One frame of a run applied to the answer it belongs to (see harness/loop.py for the protocol).
+// Frame types this page does not know are ignored, so the server can add new ones.
+function applyEvent(ev, updateLast, run) {
+  if (ev.type === 'done') { run.done = true }
+  else if (ev.type === 'run_finished') {
+    if (ev.status === 'cancelled') updateLast((msg) => ({ ...msg, notice: '已停止生成' }))
+  } else if (ev.type === 'stage') {
+    updateLast((msg) => {
+      // First stage "意图识别: X" determines the answer type early (badge shows immediately)
+      const im = /^意图识别:\s*(\w+)/.exec(ev.message || '')
+      // Step cards: existing steps marked ok, new step active; batch = decision round number (for parallel grouping)
+      const stages = [
+        ...(msg.stages || []).map((s) => ({ ...s, ok: true })),
+        { message: ev.message, batch: ev.batch, batchSize: ev.batch_size, ok: false },
+      ]
+      return { ...msg, stage: ev.message, stages, intent: im ? im[1] : msg.intent }
+    })
+  } else if (ev.type === 'tool_call') {
+    // Tool finished: match step by same-batch + same-name to fill in elapsed/rows; mark red on failure
+    updateLast((msg) => {
+      const stages = (msg.stages || []).slice()
+      const prefix = `调用 ${ev.tool}(`
+      let idx = stages.findIndex((s) => !s.done && s.batch === ev.batch && (s.message || '').startsWith(prefix))
+      if (idx === -1) idx = stages.findIndex((s) => !s.done && (s.message || '').startsWith(prefix))
+      if (idx === -1) idx = stages.length - 1
+      if (stages[idx]) {
+        stages[idx] = {
+          ...stages[idx], done: true,
+          meta: ev.ok ? `${ev.elapsed_ms}ms${ev.rows ? ` · ${ev.rows}行` : ''}` : '失败',
+          failed: !ev.ok,
+        }
+      }
+      return { ...msg, stages }
+    })
+  } else if (ev.type === 'data') {
+    // Tabular results accumulate into a card stream (compound answers may yield multiple charts; keep last 4)
+    updateLast((msg) => ({
+      ...msg,
+      intent: msg.intent || ev.intent,
+      tables: [...(msg.tables || []),
+        { data: ev.data, columns: ev.columns, rows: ev.rows }].slice(-4),
+      stage: '',
+      stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
+    }))
+  } else if (ev.type === 'delta') {
+    updateLast((msg) => ({
+      ...msg, text: ev.replace ? ev.text : msg.text + ev.text, stage: '',
+      stages: msg.stage && msg.stages?.length
+        ? msg.stages.map((s, j) => ({ ...s, ok: j < msg.stages.length - 1 }))
+        : msg.stages,
+    }))
+  } else if (ev.type === 'error') {
+    updateLast((msg) => ({
+      ...msg, error: ev.message, stage: '',
+      stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
+    }))
+  }
+}
+
 // Agent chat: natural language -> agent autonomous decision + tool loop (SSE streaming output, multi-turn follow-ups supported)
 export default function AgentChat() {
   const workspace = useChatWorkspace()
@@ -170,7 +231,9 @@ export default function AgentChat() {
   const [copied, setCopied] = useState(null)
   const [copyError, setCopyError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
-  const streamRef = useRef(null)
+  // The answer this page is showing as it is written: {runId, seq, close(), ...}. The run itself
+  // lives on the server and goes on when the page closes; close() only stops following it.
+  const runRef = useRef(null)
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [atBottom, setAtBottom] = useState(true)
@@ -187,9 +250,18 @@ export default function AgentChat() {
     copy: (text, index) => latest.current.copyAnswer(text, index),
     retry: (text) => latest.current.send(text),
   }))
+  const following = () => runRef.current && !runRef.current.closed
   const empty = !messages.length && !busy
 
-  useEffect(() => () => streamRef.current?.abort(), [])
+  useEffect(() => () => runRef.current?.close(), [])
+
+  // An answer still being written when the page was left or reloaded: show it again from its start.
+  useEffect(() => {
+    const last = messages[messages.length - 1]
+    if (following() || last?.role !== 'assistant' || !last.pending || !last.runId) return
+    follow(last.runId, 0, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace.chat.id])
   useLayoutEffect(() => {
     const el = inputRef.current
     el.style.height = 'auto'
@@ -225,7 +297,7 @@ export default function AgentChat() {
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
       if (scrollRef.current?.closest('[hidden]:not(.chat-window)')) return
       if (historyOpen) closeHistory()
-      else streamRef.current?.abort()
+      else latest.current.stop()
     }
     document.addEventListener('keydown', onEscape)
     return () => document.removeEventListener('keydown', onEscape)
@@ -248,7 +320,7 @@ export default function AgentChat() {
         const pending = sessionStorage.getItem('chat:pending')
         if (!pending) return
         sessionStorage.removeItem('chat:pending')
-        if (streamRef.current) latest.current.setInput(pending)
+        if (latest.current.following()) latest.current.setInput(pending)
         else latest.current.send(pending)
       }, 0)
     }
@@ -291,7 +363,7 @@ export default function AgentChat() {
 
   async function send(text) {
     const q = (text ?? input).trim()
-    if (!q || streamRef.current) return
+    if (!q || runRef.current) return
     if (!messages.length) workspace.rename(q.slice(0, 28))
     setCopied(null)
     setCopyError('')
@@ -299,94 +371,106 @@ export default function AgentChat() {
     scrollToBottom()
     setMessages((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: '', stage: '' }])
     setBusy(true)
+    const starting = { closed: false, close() { this.closed = true } }
+    runRef.current = starting
+    const setLast = (fn) => setMessages((m) => {
+      const copy = [...m]
+      copy[copy.length - 1] = fn(copy[copy.length - 1])
+      return copy
+    })
+    let runId
+    try {
+      ({ run_id: runId } = await platformApi.agentStartRun(q, sessionId))
+    } catch (err) {
+      if (runRef.current === starting) { runRef.current = null; setBusy(false) }
+      if (!starting.closed) setLast((msg) => ({ ...msg, error: err.message }))
+      return
+    }
+    if (starting.closed) return
+    setLast((msg) => ({ ...msg, runId, pending: true }))
+    await follow(runId, 0)
+  }
+
+  // Show run `runId` from the frame after `fromSeq`; `rebuild` starts the answer over.
+  // A dropped connection is retried with ?after=<last seq> for RECONNECT_WINDOW_MS.
+  function follow(runId, fromSeq = 0, rebuild = false) {
+    const run = { runId, seq: fromSeq, done: false, closed: false, stream: null, lostAt: null, attempt: 0 }
+    run.close = () => { run.closed = true; run.stream?.abort() }
+    runRef.current = run
+    setBusy(true)
 
     // Stream events arrive faster than the screen refreshes; apply them once per frame.
-    const pendingUpdates = frameBatcher((fns) => setMessages((m) => {
-      const copy = [...m]
-      copy[copy.length - 1] = fns.reduce((msg, fn) => fn(msg), copy[copy.length - 1])
-      return copy
-    }))
-    const updateLast = (fn) => pendingUpdates.push(fn)
-
-    let receivedDone = false
-    let failed = false
-    const stream = platformApi.agentStreamRaw(q, sessionId, (ev) => {
-        if (ev.type === 'done') { receivedDone = true }
-        else if (ev.type === 'stage') {
-          updateLast((msg) => {
-            // First stage "意图识别: X" determines the answer type early (badge shows immediately)
-            const im = /^意图识别:\s*(\w+)/.exec(ev.message || '')
-            // Step cards: existing steps marked ok, new step active; batch = decision round number (for parallel grouping)
-            const stages = [
-              ...(msg.stages || []).map((s) => ({ ...s, ok: true })),
-              { message: ev.message, batch: ev.batch, batchSize: ev.batch_size, ok: false },
-            ]
-            return { ...msg, stage: ev.message, stages, intent: im ? im[1] : msg.intent }
-          })
-        } else if (ev.type === 'tool_call') {
-          // Tool finished: match step by same-batch + same-name to fill in elapsed/rows; mark red on failure
-          updateLast((msg) => {
-            const stages = (msg.stages || []).slice()
-            const prefix = `调用 ${ev.tool}(`
-            let idx = stages.findIndex((s) => !s.done && s.batch === ev.batch && (s.message || '').startsWith(prefix))
-            if (idx === -1) idx = stages.findIndex((s) => !s.done && (s.message || '').startsWith(prefix))
-            if (idx === -1) idx = stages.length - 1
-            if (stages[idx]) {
-              stages[idx] = {
-                ...stages[idx], done: true,
-                meta: ev.ok ? `${ev.elapsed_ms}ms${ev.rows ? ` · ${ev.rows}行` : ''}` : '失败',
-                failed: !ev.ok,
-              }
-            }
-            return { ...msg, stages }
-          })
-        } else if (ev.type === 'data') {
-          // Tabular results accumulate into a card stream (compound answers may yield multiple charts; keep last 4)
-          updateLast((msg) => ({
-            ...msg,
-            intent: msg.intent || ev.intent,
-            tables: [...(msg.tables || []),
-              { data: ev.data, columns: ev.columns, rows: ev.rows }].slice(-4),
-            stage: '',
-            stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
-          }))
-        } else if (ev.type === 'delta') {
-          updateLast((msg) => ({
-            ...msg, text: ev.replace ? ev.text : msg.text + ev.text, stage: '',
-            stages: msg.stage && msg.stages?.length
-              ? msg.stages.map((s, j) => ({ ...s, ok: j < msg.stages.length - 1 }))
-              : msg.stages,
-          }))
-        } else if (ev.type === 'error') {
-          failed = true
-          updateLast((msg) => ({
-            ...msg, error: ev.message, stage: '',
-            stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
-          }))
-        }
+    const pendingUpdates = frameBatcher((fns) => {
+      if (run.closed) return
+      setMessages((m) => {
+        const copy = [...m]
+        copy[copy.length - 1] = fns.reduce((msg, fn) => fn(msg), copy[copy.length - 1])
+        return copy
+      })
     })
-    streamRef.current = stream
-    try {
-      await stream.promise
-      if (!receivedDone && !failed) {
-        updateLast((msg) => stream.signal.aborted
-          ? { ...msg, notice: '已停止生成' }
-          : { ...msg, error: '连接中断，回答可能不完整。' })
+    const updateLast = (fn) => pendingUpdates.push(fn)
+    run.updateLast = updateLast
+    if (rebuild) updateLast(() => ({ role: 'assistant', text: '', stage: '', runId, pending: true }))
+
+    const onEvent = (ev) => {
+      if (run.closed) return
+      if (ev.seq) {
+        if (ev.seq <= run.seq) return // already shown before a reconnect
+        run.seq = ev.seq
       }
-    } catch (err) {
-      if (err.name === 'AbortError') updateLast((msg) => ({ ...msg, notice: '已停止生成' }))
-      else updateLast((msg) => ({ ...msg, error: err.message, stage: '' }))
-    } finally {
-      updateLast((msg) => ({
-        ...msg, stage: '',
-        stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
-      }))
-      pendingUpdates.flush()
-      streamRef.current = null
-      setBusy(false)
+      run.lostAt = null
+      run.attempt = 0
+      applyEvent(ev, updateLast, run)
     }
+
+    return (async () => {
+      try {
+        for (;;) {
+          run.stream = platformApi.agentRunEvents(runId, run.seq, onEvent)
+          try {
+            await run.stream.promise
+          } catch (err) {
+            if (err.status && err.status < 500) {
+              if (!run.closed) updateLast((msg) => ({ ...msg, error: err.status === 404 ? '这条回答在服务端已不存在，请重试。' : err.message }))
+              break
+            }
+          }
+          if (run.done || run.closed) break
+          run.lostAt ??= Date.now()
+          if (Date.now() - run.lostAt > RECONNECT_WINDOW_MS) {
+            updateLast((msg) => ({ ...msg, error: '连接中断，回答可能不完整。' }))
+            break
+          }
+          updateLast((msg) => ({ ...msg, stage: '连接中断，正在重连…' }))
+          await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** run.attempt++, 5000)))
+          if (run.closed) break
+        }
+      } finally {
+        if (!run.closed) {
+          updateLast((msg) => ({
+            ...msg, stage: '', pending: false,
+            stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
+          }))
+          pendingUpdates.flush()
+        }
+        if (runRef.current === run) { runRef.current = null; setBusy(false) }
+      }
+    })()
   }
-  useLayoutEffect(() => { latest.current = { copyAnswer, send, setInput } })
+
+  // The stop button ends the run on the server; the run's own last frames then close the answer.
+  function stop() {
+    const run = runRef.current
+    if (!run?.runId || run.stopping) return
+    run.stopping = true
+    platformApi.agentCancelRun(run.runId).catch(() => {
+      // The server could not be told: at least stop showing the answer.
+      run.updateLast((msg) => ({ ...msg, notice: '已停止显示（服务端可能仍在生成）' }))
+      run.done = true
+      run.stream?.abort()
+    })
+  }
+  useLayoutEffect(() => { latest.current = { copyAnswer, send, setInput, stop, following } })
 
   return (
     <div className="chat-workspace">
@@ -446,7 +530,7 @@ export default function AgentChat() {
           />
           <div className="composer-tools">
             <span className="composer-shortcut">{busy ? 'Esc 停止' : 'Enter 发送 · Shift + Enter 换行'}</span>
-            {busy ? <button type="button" className="chat-send stop" onClick={() => streamRef.current?.abort()} aria-label="停止生成" title="停止生成"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
+            {busy ? <button type="button" className="chat-send stop" onClick={stop} aria-label="停止生成" title="停止生成"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
               : <button type="submit" className="chat-send" disabled={!input.trim()} aria-label="发送问题" title="发送问题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
           </div>
         </form>

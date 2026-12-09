@@ -174,6 +174,9 @@ export default function ChainView({ canEdit = false }) {
   useEffect(() => () => stopAI(), []) // abort the AI stream when leaving the page
 
   function stopAI() {
+    // Closing the stream no longer stops the answer on the server; cancel the run explicitly.
+    const runId = aiRef.current?.runId
+    if (runId) platformApi.agentCancelRun(runId).catch(() => {})
     aiRef.current?.abort()
     aiRef.current = null
     setAiBusy(false)
@@ -186,6 +189,7 @@ export default function ChainView({ canEdit = false }) {
     // A new session per request: "regenerate" must not answer on top of the previous turn.
     const handle = platformApi.agentStreamRaw(
       `${data.chain.name}全景解读`, `chain-${active}-${Date.now()}`, (ev) => {
+        if (ev.run_id && handle) handle.runId = ev.type === 'done' ? null : ev.run_id
         if (ev.type === 'delta') setAiText((t) => (ev.replace ? ev.text : t + ev.text))
         else if (ev.type === 'error') setAiText((t) => `${t}\n❌ ${ev.message}`)
       })

@@ -540,7 +540,8 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
 async def run_agent_stream(text: str, session_id: Optional[str],
                            sse: SseFormatter,
                            fast_lane: Optional[bool] = None,
-                           use_subagent: bool = True) -> AsyncIterator[str]:
+                           use_subagent: bool = True,
+                           trace: Optional["run_trace.RunTrace"] = None) -> AsyncIterator[str]:
     """Agent main loop (async generator emitting SSE frames; does not emit done — the api layer wraps up uniformly).
 
     Paths: fast lane (high-confidence simple query, zero LLM) -> domain subagent (L1 rules hit a
@@ -551,15 +552,16 @@ async def run_agent_stream(text: str, session_id: Optional[str],
     All events are teed through trajectory into logs/trajectories/ (replayable / attributable)
     and into the run record (harness/run_trace.py): one row per question with its event log,
     span tree and how it ended. A consumer that stops reading (client gone) leaves the run
-    marked cancelled with outcome client_closed.
+    marked cancelled with outcome client_closed, unless the trace says otherwise
+    (harness.runs passes its own trace and records the stop button as user_cancelled).
     """
-    trace = run_trace.open_run(session_id, text)
+    trace = trace or run_trace.open_run(session_id, text)
     info: Dict[str, Any] = {"status": "completed", "outcome": "answered"}
     try:
         async for chunk in _run_paths(text, session_id, sse, fast_lane, use_subagent, trace, info):
             yield chunk
     except (GeneratorExit, asyncio.CancelledError):
-        trace.finish("cancelled", "client_closed", info.get("final_text", ""), info.get("path"),
+        trace.finish(trace.cancel_status, trace.cancel_outcome, info.get("final_text", ""), info.get("path"),
                      info.get("domain"), info.get("escalated", False))
         raise
     except BaseException as error:

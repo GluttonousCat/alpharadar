@@ -80,6 +80,7 @@ AgentChat.jsx (session_id 每页生成一次, 全程携带)
 | `harness/run_trace.py` | 一次提问的运行记录：根 span、事件日志、结束状态与原因（见第六节） |
 | `core/tracing.py` | span 树：父子关系经 contextvar 跨线程与任务传递；运行之外为空操作 |
 | `tools/agent_runs` | 运行记录器与后台写入线程；`prepare_run_store` 启动时建表、收尾上次未结束的运行 |
+| `harness/runs.py` | RunManager：运行在后台任务里执行，与 HTTP 连接解耦；并发上限、单会话单运行、取消、订阅续播（见第七节） |
 
 ## 二、需求与设计决策
 
@@ -198,3 +199,39 @@ SQL 在 `storage/repositories/agent_runs.py`。这一步不改变任何用户可
 
 **验证**：`tests/core/test_tracing.py`（跨线程/任务的父子关系、失败标记、脱敏与截断、记录器故障不影响业务）、
 `tests/harness/test_run_trace.py`（完整运行的 span 树、事件顺序、工具错误、token 汇总、client_closed、round_limit、关闭记录时照常回答）。
+
+## 七、运行与连接解耦（2026-12-09，第一阶段第二步）
+
+一个问题就是一次运行，由 `harness/runs.py` 的 RunManager 在进程内的 asyncio 任务里执行，HTTP 只负责订阅。
+关闭页面、断网都不会中止运行；只有停止按钮（cancel 接口）和进程退出会。
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| POST | `/api/v1/agent/runs` | `{text, session_id}` 创建运行，立即返回 `{run_id}`；同一会话已有运行在进行时返回 409 |
+| GET | `/api/v1/agent/runs/{run_id}/events?after=N` | SSE：先补发 seq > N 的帧，再接实时帧；也认 `Last-Event-ID`；空闲 15 秒发一行 `: ping` |
+| POST | `/api/v1/agent/runs/{run_id}/cancel` | 停止；已结束的返回 `{cancelled: false}` |
+| GET | `/api/v1/agent/sessions/{session_id}` | 会话的历次运行（先旧后新），页面重建用 |
+| POST | `/api/v1/agent/stream` | 兼容入口：创建并在同一响应里订阅；断开不再中止运行 |
+
+**帧**：`RunTrace` 给每帧编号（seq 从 1 起、无空洞），同一编号写进 `agent.run_event` 并交给订阅者。
+SSE 的 `id:` 就是 seq，data 里加 `run_id`、`seq`、`ts`，其余字段不变。新增 `run_started`（第一帧）和
+`run_finished`（`status`、`outcome`、`total_ms`、`rounds`、`tool_calls`），每次运行都以 `run_finished` + `done` 结束，
+包括失败、取消和中断。设计里的 `round_started`、`usage` 两种帧留到后面再加。
+
+**内存与 PG**：运行中及结束后 10 分钟内的帧从内存读，之后从 `agent.run_event` 读。
+运行的所有者按 caller scope（`user-<id>-`）校验，别的账号看不到也停不了。
+
+**限制**：同时最多 `agent.runs.max_concurrent`（默认 4）个运行，其余排队，排队时先发一帧
+`stage: queue`；同一会话同时只允许一个运行。已经在线程里跑的工具停不下来，取消后结果直接丢弃。
+
+**结束状态补充**：停止按钮记为 cancelled / user_cancelled；没经过 RunManager 的调用方（`run_agent`、评测、
+诊断 CLI）关掉生成器仍记 client_closed。正常关闭服务时，进行中的运行先发 error 帧「服务重启，回答中断，可重试」，
+再记为 interrupted / server_restart；非正常退出的，由下次启动的 `mark_interrupted` 补写同样的三帧。
+
+**前端**：`AgentChat.jsx` 先创建运行再订阅；每条回答记住自己的 `runId`，断线后带 `after=<最后的 seq>` 重连，
+60 秒内连不上才提示中断；页面刷新或切回对话时，未结束的回答从头重放。停止按钮调 cancel。
+行业挖掘页的 AI 解读仍用兼容入口，停止或离开页面时调 cancel。
+
+**验证**：`tests/harness/test_runs.py`（无订阅者跑完后从任意 seq 续播、订阅者离开不影响运行、单会话单运行、
+并发上限排队、取消与排队中取消、关闭服务记 interrupted、从 PG 续播与归属校验、HTTP 接口与兼容入口）；
+`tests/harness/test_run_trace.py` 增加经 RunManager 的完整运行；前端 `src/lib/http.test.js` 增加运行接口。
