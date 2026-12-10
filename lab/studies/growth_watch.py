@@ -1,4 +1,4 @@
-"""Read a published close and preview the two v2.0 queues without changing the formal screen."""
+"""Preview a single non-ST v2.0 queue from a published close."""
 
 import argparse
 from datetime import date, timedelta
@@ -7,8 +7,9 @@ import json
 from core.config import get_config
 from lab.studies.support_forward import _published
 from lab.studies.growth_v2 import SIZING
-from skills.quant.growth import ACCESS, GrowthScreen
+from skills.quant.growth import GrowthScreen
 from tools.market.backtest_data import growth_disclosures
+from tools.market.universe import risk_name
 
 
 def preview(day):
@@ -16,16 +17,15 @@ def preview(day):
     policy, rows, _, receipt = _published(day, following)
     screen = GrowthScreen(growth_disclosures(day, day))
     proposals = [(row["ts_code"], dict(score=-row["opportunity_rank"], evidence=row["evidence"],
-                                      name=row["name"], family=row["pattern"])) for row in rows]
-    queues = {}
-    for access in ACCESS:
-        ranked = screen.ranked(proposals, day, access)
-        queues[access] = [dict(rank=i, ts_code=code, name=signal["name"], family=signal["family"],
-                               style=signal["evidence"]["style"], growth=signal["evidence"]["growth"])
-                          for i, (code, signal) in enumerate(ranked, 1)]
+                                      name=row["name"], family=row["pattern"])) for row in rows
+                 if not risk_name(row["name"])]
+    ranked = screen.ranked(proposals, day, "pool")
+    queue = [dict(rank=i, ts_code=code, name=signal["name"], family=signal["family"],
+                  style=signal["evidence"]["style"], growth=signal["evidence"]["growth"])
+             for i, (code, signal) in enumerate(ranked, 1)]
     return dict(day=day, source=receipt, strategy_version="v2.0", risk_multiplier=SIZING(policy).risk_multiplier,
                 note="仅显示盘后研究排序。暂停日、已有持仓、现金和次日价格都会影响实际模拟成交。",
-                queues=queues)
+                queue=queue)
 
 
 if __name__ == "__main__":

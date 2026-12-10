@@ -24,6 +24,7 @@ from skills.quant.exit_windows import exit_terms
 from skills.quant.metrics import summarize
 from skills.quant.service import meets_current_target
 from skills.quant.tranches import PLAN_532
+from tools.market.universe import strategy_member
 from workflows.quant.provenance import digest
 
 
@@ -46,13 +47,13 @@ def variants():
             yield name, partial(size_entries, weights=tuple(int(w) / 10 for w in split), balanced_scale=scale)
 
 
-def history_inputs(panel, reference, prepared=None):
+def history_inputs(panel, reference, prepared=None, *, member_filter=strategy_member):
     control, _, _ = audited_account(reference / "support_priority" / NAME)
     receipt = read_json(reference / "entry_distance_v1_5/results.json", strict=True)
     if (digest(panel / "manifest.json") != receipt["inputs"]["panel"]
             or digest(panel / "context.pkl") != read_json(panel / "manifest.json", strict=True)["context"]["sha256"]):
         raise ValueError("Frozen panel or benchmark changed")
-    stocks, ctx, eligible = (prepare(panel, reference, receipt) if prepared is None
+    stocks, ctx, eligible = (prepare(panel, reference, receipt, member_filter=member_filter) if prepared is None
                              else pd.read_pickle(prepared))
     stocks = rank_orders(stocks)
     ctx, plan = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=8.)

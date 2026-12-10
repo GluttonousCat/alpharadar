@@ -15,7 +15,7 @@ def board_of(code, market=None):
     symbol, _, exchange = str(code).partition(".")
     if exchange == "BJ":
         return "北交所"
-    if exchange == "SZ" and symbol.startswith(("300", "301")):
+    if exchange == "SZ" and symbol.startswith(("300", "301", "302")):
         return "创业板"
     if exchange == "SH" and symbol.startswith(("688", "689")):
         return "科创板"

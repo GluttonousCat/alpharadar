@@ -5,18 +5,30 @@ from math import isfinite
 
 import pandas as pd
 
-from tools.market.universe import board_of
+from tools.market.universe import board_of, risk_name
 
 
 GROWTH_BOARDS = ("创业板", "科创板")
 MAX_REPORT_AGE_DAYS = 215
 LIQUIDITY_YUAN = 50_000_000
-ACCESS = {"main": ("主板",), "all": ("主板", *GROWTH_BOARDS)}
+ACCESS = {"pool": ("主板", *GROWTH_BOARDS, "北交所"),
+          "main": ("主板",), "all": ("主板", *GROWTH_BOARDS)}  # Prior research accounts remain readable.
+
+
+def pool_member(member):
+    """Permit all supported A-share boards before computing daily breadth and signals."""
+    code = member.get("ts_code") or ""
+    return (code.endswith((".SH", ".SZ", ".BJ")) and board_of(code, member.get("board")) in ACCESS["pool"]
+            and not risk_name(member.get("name")))
 
 
 def eligible(code, evidence, access, *, skip_banks=True):
     if access not in ACCESS:
         raise ValueError("Unknown market access")
+    if access == "pool":
+        # The dated name and listing checks run upstream, before signal generation.
+        # Missing industry/financial data does not remove an executable proposal.
+        return board_of(code, evidence.get("board")) in ACCESS[access]
     sector = evidence["resonance"]["sector"]
     if not sector or board_of(code) not in ACCESS[access]:
         return False

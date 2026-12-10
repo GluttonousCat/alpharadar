@@ -1,40 +1,49 @@
-const accountKey = (user) => `alpha:quant:v2:account:${user?.username || user?.id || 'local'}`
-
-export function accountPreference(user) {
-  try { return localStorage.getItem(accountKey(user)) === 'all' ? 'all' : 'main' }
-  catch { return 'main' }
+export function isPoolRun(run) {
+  return run?.strategy_id === 'dual_volume_elastic' && run.strategy_version === 'v2.0'
+    && run.execution_version === 'elastic-2-0-pool' && run.universe_mode === 'combined'
+    && run.diagnostics?.access_mode === 'pool'
 }
 
-export function rememberAccount(user, run) {
-  const mode = researchAccount(run)
-  if (!mode || run.diagnostics.superseded) return
-  try { localStorage.setItem(accountKey(user), mode) }
-  catch { /* The selected report still works when storage is unavailable. */ }
+export function reportLabel(run) {
+  if (run.strategy_id === 'dual_volume_elastic' && !isPoolRun(run)) {
+    return ({ main: '历史 · 原主板账户', all: '历史 · 原跨板账户' })[run.diagnostics?.access_mode] || '历史研究'
+  }
+  return run.diagnostics?.group_label || run.universe_mode
 }
 
-export function researchAccount(run) {
-  if (run?.strategy_id !== 'dual_volume_elastic' || run.strategy_version !== 'v2.0'
-    || run.execution_version !== 'elastic-2-0' || run.universe_mode !== 'combined') return null
-  const mode = run.diagnostics?.access_mode
-  return mode === 'main' || mode === 'all' ? mode : null
+const triggers = {
+  probe: '首次试仓', confirmed_add: '上涨确认后加仓',
+  tranche_profit_1: '第一档止盈', tranche_profit_2: '第二档止盈',
+  stop_loss: '收盘触及初始止损线', protected_stop: '收盘触及上移保护线',
+  structure_failed: '60F 趋势结构失效', rebound_failed: '反弹未达到预期进度',
+  holding_timeout: '达到持仓期限', market_exposure_trim: '组合超出仓位上限，按比例减仓',
 }
 
-export function accountPair(items, current) {
-  const mode = researchAccount(current)
-  if (!mode || current.diagnostics.superseded) return null
-  const other = mode === 'main' ? 'all' : 'main'
-  const peer = current.suite_id && items.find((r) => r.suite_id === current.suite_id
-    && researchAccount(r) === other && !r.diagnostics.superseded)
-  return { [mode]: current, [other]: peer }
+export function tradeTrigger(code) {
+  return triggers[code] || '报告未标注触发原因'
+}
+
+export function entryLane(code) {
+  return ({ sector: '行业领先', gap: '深跌后向上跳空并守住缺口', peer: '同行相对强度', steps: '阶梯缩量回调' })[code]
+}
+
+// Daily policy can change within one market state. Group only identical trading terms.
+export function tradingPolicies(equity) {
+  const unique = new Map()
+  for (const { decision_policy: p } of equity || []) {
+    if (!p?.state) continue
+    const key = JSON.stringify([p.state, p.exposure_cap, p.risk_multiplier, p.allow_add, p.entry_weights,
+      p.exit_weights, p.take_profit_pct, p.protect_at_pct, p.max_entry_risk_pct])
+    if (!unique.has(key)) unique.set(key, p)
+  }
+  return [...unique.values()]
 }
 
 // Rejected experiments remain manually reviewable, but cannot become defaults.
-export function preferredRun(items, activeVersion, account = 'main') {
+export function preferredRun(items, activeVersion) {
   const allowed = items.filter((r) => !r.diagnostics?.superseded && r.diagnostics?.eligible_for_default !== false && r.diagnostics?.research_status !== 'rejected')
   const combined = allowed.filter((r) => r.universe_mode === 'combined')
-  const main = combined.find((r) => researchAccount(r) === 'main')
-  const preferred = account === 'all' && (main ? accountPair(combined, main).all : combined.find((r) => researchAccount(r) === 'all'))
-  return preferred || main
+  return combined.find(isPoolRun)
     || combined.find((r) => r.strategy_id === 'dual_volume_release' && r.strategy_version === activeVersion)
     || combined.find((r) => r.strategy_id === 'dual_volume_release')
     || allowed.find((r) => r.strategy_id === 'dual_volume_release' && r.universe_mode === 'all')

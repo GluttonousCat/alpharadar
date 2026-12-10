@@ -68,15 +68,19 @@ def test_official_catalog_exposes_only_the_released_strategy():
     }
 
 
-def test_research_report_is_readable_alongside_the_release_but_not_a_screen(monkeypatch):
+@pytest.mark.parametrize("execution,access,label", [
+    ("elastic-2-0", "all", "含双创 · 研究"),
+    ("elastic-2-0-pool", "pool", "非 ST 全池 · 研究"),
+])
+def test_research_report_is_readable_alongside_the_release_but_not_a_screen(monkeypatch, execution, access, label):
     from skills.quant import service
 
     run = "410395ca-57cc-4f10-bd62-4aeb023f223b"
     research = dict(strategy_id="dual_volume_elastic", strategy_version="v2.0", run_id=run,
-                    execution_version="elastic-2-0", universe_mode="combined")
+                    execution_version=execution, universe_mode="combined")
     released = dict(strategy_id="dual_volume_release", strategy_version="v1.6")
     diagnostics = dict(benchmark_pct=-5., excess_pp=15., hourly_drawdown_pct=3.,
-                       group_label="含双创 · 研究", access_mode="all", strategy_notes=["单独回放"],
+                       group_label=label, access_mode=access, strategy_notes=["单独回放"],
                        elasticity={"up_capture_pct": 35., "down_capture_pct": 0.})
 
     def listing(limit, *, strategy_ids):
