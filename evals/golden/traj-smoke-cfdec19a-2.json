@@ -1,0 +1,499 @@
+{
+ "golden_version": 1,
+ "id": "traj-smoke-cfdec19a-2",
+ "type": "auto",
+ "source": "trajectory",
+ "source_run_id": "6b6bcdfa-42de-4568-b9ee-b8e8ad6da02c",
+ "recorded_at": "2026-12-10 00:35:29",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "环比呢",
+ "history": [
+  {
+   "role": "user",
+   "content": "中际旭创2025年净利润是多少？"
+  },
+  {
+   "role": "assistant",
+   "content": "中际旭创（300308.SZ）2025年年报的**归母净利润为 107.97 亿元**（107.97 亿，精确值约 107.97 亿元，即 10,797,254,300 元），同期营业总收入 382.40 亿元。\n\n近几年对比：\n\n| 报告期 | 营业总收入 | 归母净利润 | 净利率(约) |\n|---|---|---|---|\n| 2023年报 | 107.18 亿 | 21.74 亿 | 20.3% |\n| 2024年报 | 238.62 亿 | 51.71 亿 | 21.7% |\n| 2025年报 | 382.40 亿 | 107.97 亿 | 28.2% |\n\n要点：\n- 2025 年净利润同比 +108.8%（51.71 亿 → 107.97 亿），营收同比 +60.3%，利润增速明显快于收入，说明毛利率/费用结构在改善。\n- 数据来自平台 Tushare 财报口径：这里的“净利润”是**归属于母公司股东的净利润**（n_income_attr_p），不含少数股东损益；如果你要的是含少数股东的净利润总额，口径会略有差异，可以再帮你取。\n\n后续观察点：2026 年一季报的环比表现、以及高基数下净利率能否维持在 28% 附近，是判断这轮盈利弹性是否见顶的关键。"
+  },
+  {
+   "role": "system",
+   "content": "【后台工具记录 · 仅供你理解上文追问的所指对象 (股票/指标/链条), 严禁在回答中输出、复述或模仿此记录】\n- 「中际旭创2025年净利润是多少？…」一轮: ✓ query_financials(stocks=['中际旭创'],metrics=['净利润', '归母净利润', '营收'],time=2025年报) 1行; ✓ query_financials(metrics=['归母净利润', '营收', '毛利率'],stocks=['中际旭创'],time=2023年报,2024年报,2025年报) 1行; ✓ query_financials(metrics=['归母净利润', '营收'],stocks=['中际旭创'],time=2024年报) 1行"
+  }
+ ],
+ "expect": {},
+ "recording": {
+  "path": "full",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近三年",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "营收",
+      "归母净利润",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.revenue, i.n_income_attr_p, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 69547057722.09,
+        "end_date": "2026-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 22237939006.75,
+        "grossprofit_margin": 46.3947
+       },
+       {
+        "revenue": 41777861795.03,
+        "end_date": "2026-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 13651149693.27,
+        "grossprofit_margin": 46.2522
+       },
+       {
+        "revenue": 19496398083.95,
+        "end_date": "2026-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5734501526.83,
+        "grossprofit_margin": 46.0581
+       },
+       {
+        "revenue": 38239935640.67,
+        "end_date": "2025-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 10797254300.45,
+        "grossprofit_margin": 42.0356
+       },
+       {
+        "revenue": 25004800851.32,
+        "end_date": "2025-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 7131932436.7,
+        "grossprofit_margin": 40.7411
+       },
+       {
+        "revenue": 14789074837.8,
+        "end_date": "2025-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 3995115384.7,
+        "grossprofit_margin": 39.3271
+       },
+       {
+        "revenue": 6674176487.23,
+        "end_date": "2025-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 1582876128.67,
+        "grossprofit_margin": 36.701
+       },
+       {
+        "revenue": 23862159738.37,
+        "end_date": "2024-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5171485967.85,
+        "grossprofit_margin": 33.805
+       },
+       {
+        "revenue": 17312601820.15,
+        "end_date": "2024-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 3752659170.15,
+        "grossprofit_margin": 33.3214
+       },
+       {
+        "revenue": 10798594185.75,
+        "end_date": "2024-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 2358421051.42,
+        "grossprofit_margin": 33.1323
+       },
+       {
+        "revenue": 4842546924.23,
+        "end_date": "2024-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 1009266297.74,
+        "grossprofit_margin": 32.7591
+       },
+       {
+        "revenue": 10717984471.03,
+        "end_date": "2023-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 2173527747.77,
+        "grossprofit_margin": 32.9923
+       },
+       {
+        "revenue": 7030290371.6,
+        "end_date": "2023-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 1295867879.63,
+        "grossprofit_margin": 31.7465
+       },
+       {
+        "revenue": 4003981244.31,
+        "end_date": "2023-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 613752780.06,
+        "grossprofit_margin": 30.3877
+       },
+       {
+        "revenue": 1837163216.03,
+        "end_date": "2023-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 249920270.47,
+        "grossprofit_margin": 29.5494
+       },
+       {
+        "revenue": 9641794766.08,
+        "end_date": "2022-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 1223990866.18,
+        "grossprofit_margin": 29.312
+       },
+       {
+        "revenue": 6864988244.16,
+        "end_date": "2022-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 852508435.97,
+        "grossprofit_margin": 27.9165
+       },
+       {
+        "revenue": 4231043830.5,
+        "end_date": "2022-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 492455174.4,
+        "grossprofit_margin": 26.785
+       },
+       {
+        "revenue": 2088622649.99,
+        "end_date": "2022-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 217412603.4,
+        "grossprofit_margin": 26.2811
+       },
+       {
+        "revenue": 7695404805.69,
+        "end_date": "2021-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 876977126.32,
+        "grossprofit_margin": 25.5738
+       },
+       {
+        "revenue": 5322086825.93,
+        "end_date": "2021-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 560103356.96,
+        "grossprofit_margin": 24.4449
+       },
+       {
+        "revenue": 3297852391.6,
+        "end_date": "2021-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 340820958.16,
+        "grossprofit_margin": 24.4011
+       },
+       {
+        "revenue": 1471758423.02,
+        "end_date": "2021-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 133069697.16,
+        "grossprofit_margin": 25.1092
+       },
+       {
+        "revenue": 7049590125.44,
+        "end_date": "2020-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 865483550.47,
+        "grossprofit_margin": 25.4289
+       },
+       {
+        "revenue": 5204785596.23,
+        "end_date": "2020-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 599875797.65,
+        "grossprofit_margin": 24.9437
+       },
+       {
+        "revenue": 3244675971.03,
+        "end_date": "2020-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 365140215.97,
+        "grossprofit_margin": 25.2972
+       },
+       {
+        "revenue": 1326090400.82,
+        "end_date": "2020-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 153661866.9,
+        "grossprofit_margin": 24.944
+       },
+       {
+        "revenue": 4757677023.35,
+        "end_date": "2019-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 513487200.53,
+        "grossprofit_margin": 27.112
+       },
+       {
+        "revenue": 3283913790.73,
+        "end_date": "2019-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 357884535.76,
+        "grossprofit_margin": 28.3001
+       },
+       {
+        "revenue": 2035202680.96,
+        "end_date": "2019-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 207314057.36,
+        "grossprofit_margin": 28.4466
+       },
+       {
+        "revenue": 875646836.85,
+        "end_date": "2019-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 99499938.81,
+        "grossprofit_margin": 28.1059
+       },
+       {
+        "revenue": 5156314239.9,
+        "end_date": "2018-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 623115980.05,
+        "grossprofit_margin": 27.2742
+       },
+       {
+        "revenue": 4202821091.03,
+        "end_date": "2018-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 481473705.5,
+        "grossprofit_margin": 26.0302
+       },
+       {
+        "revenue": 2825560443.68,
+        "end_date": "2018-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 316903848.73,
+        "grossprofit_margin": 25.1184
+       },
+       {
+        "revenue": 1398598185.75,
+        "end_date": "2018-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 147766656.23,
+        "grossprofit_margin": 24.2871
+       },
+       {
+        "revenue": 2357083470.26,
+        "end_date": "2017-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 161505416.37,
+        "grossprofit_margin": 26.7948
+       },
+       {
+        "revenue": 1139473206.22,
+        "end_date": "2017-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 126303886.66,
+        "grossprofit_margin": 27.3229
+       },
+       {
+        "revenue": 70587680.36,
+        "end_date": "2017-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 3968770.57,
+        "grossprofit_margin": 33.9506
+       },
+       {
+        "revenue": 14564576.12,
+        "end_date": "2017-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": -4381527.36,
+        "grossprofit_margin": 31.6031
+       },
+       {
+        "revenue": 131620384.91,
+        "end_date": "2016-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 10054131.54,
+        "grossprofit_margin": 30.5592
+       },
+       {
+        "revenue": 82639681.04,
+        "end_date": "2016-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 4149692.71,
+        "grossprofit_margin": 28.0062
+       },
+       {
+        "revenue": 56687969.87,
+        "end_date": "2016-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5321776.27,
+        "grossprofit_margin": 27.9142
+       },
+       {
+        "revenue": 10325244.47,
+        "end_date": "2016-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": -6497167.93,
+        "grossprofit_margin": 32.8785
+       },
+       {
+        "revenue": 121409937.4,
+        "end_date": "2015-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5593969.0,
+        "grossprofit_margin": 27.1477
+       },
+       {
+        "revenue": 69286288.53,
+        "end_date": "2015-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": -5320542.4,
+        "grossprofit_margin": 27.152
+       },
+       {
+        "revenue": 43076710.47,
+        "end_date": "2015-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": -5104862.12,
+        "grossprofit_margin": 28.1802
+       },
+       {
+        "revenue": 19188020.43,
+        "end_date": "2015-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": -3833260.06,
+        "grossprofit_margin": 15.8513
+       },
+       {
+        "revenue": 118746206.93,
+        "end_date": "2014-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 8165506.53,
+        "grossprofit_margin": 32.461
+       }
+      ],
+      "rows": 48,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "revenue",
+       "n_income_attr_p",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 127
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2026三季报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "营收",
+      "归母净利润",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.revenue, i.n_income_attr_p, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2026-09-30'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 69547057722.09,
+        "end_date": "2026-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 22237939006.75,
+        "grossprofit_margin": 46.3947
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "revenue",
+       "n_income_attr_p",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 111
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_9c7cee5879544fc28cf591f8",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"营收\", \"归母净利润\", \"毛利率\"], \"time\": \"最近三年\", \"mode\": \"single\"}"
+      },
+      {
+       "id": "call_86f5aad3b0824817b93b34d6",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"营收\", \"归母净利润\", \"毛利率\"], \"time\": \"2026三季报\", \"mode\": \"single\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 7301,
+     "completion_tokens": 595,
+     "cached_tokens": 6784
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "**先给结论：如果你问的是“2025年第四季度净利润环比第三季度”，那么答案是单季**归母净利润 36.65 亿元，环比 **+16.8%**；按单季计算，至今所有环比都是逐季上升，没有下降。\n\n注意口径：财报各期是**累计值**，2025 年报的 107.97 亿元是全年累计，不能直接与 2025 年三季报的 71.32 亿元相比。要先做单季拆分，也就是用后一累计期减去前一累计期：Q2 单季=中报−一季报，Q3 单季=三季报−中报，Q4 单季=年报−三季报。\n\n**单季拆分（归母净利润、营业收入，单位：亿元）：**\n\n| 单季 | 营业收入 | 环比 | 归母净利润 | 环比 | 单季净利率 |\n|---|---|---|---|---|---|\n| 2025Q1 | 66.74 | — | 15.83 | — | 23.7% |\n| 2025Q2 | 81.15 | +21.6% | 24.12 | +52.4% | 29.7% |\n| 2025Q3 | 102.16 | +25.9% | 31.37 | +30.1% | 30.7% |\n| 2025Q4 | 132.35 | +29.6% | 36.65 | +16.8% | 27.7% |\n| 2026Q1 | 194.96 | +47.3% | 57.35 | +56.5% | 29.4% |\n| 2026Q2 | 222.81 | +14.3% | 79.17 | +38.1% | 35.5% |\n| 2026Q3 | 277.69 | +24.6% | 85.87 | +8.5% | 30.9% |\n\n**三点值得注意：**\n1. **利润环比增速在放缓**：+52.4% → +30.1% → +16.8% → 2026Q1 跳升至 +56.5% → +38.1% → **+8.5%**。2026Q3 净利润环比只增长 8.5%，是这轮扩张中最弱的一季，而收入环比却增长 24.6%，说明当季净利率从 35.5% 回落到 30.9%，收入增速快于利润增速。\n2. **2026Q2 单季净利率 35.5% 偏高**（对应累计毛利率 46.25%），与前后季度 30% 左右的水平不连贯，可能含汇兑收益等非经营性项目，建议看当季利润表“其他收益、财务费用”后再做判断。\n3. 毛利率按**累计口径**口径持续抬升：2025 全年 42.04% → 2026 前三季 46.39%，产品结构升级是主线，但单季毛利率尚未单独披露。\n\n后续观察点：2026 年报（也就是 2026Q4 单季）能否重新实现 20% 左右的净利润环比增长，以及 30% 净利率水平能否稳定住。如果 Q4 单季净利率继续下行到 28% 以下，就意味着“增收不增利”的趋势得到确认。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 9678,
+     "completion_tokens": 2374,
+     "cached_tokens": 7296
+    }
+   }
+  ],
+  "final_text": "**先给结论：如果你问的是“2025年第四季度净利润环比第三季度”，那么答案是单季**归母净利润 36.65 亿元，环比 **+16.8%**；按单季计算，至今所有环比都是逐季上升，没有下降。\n\n注意口径：财报各期是**累计值**，2025 年报的 107.97 亿元是全年累计，不能直接与 2025 年三季报的 71.32 亿元相比。要先做单季拆分，也就是用后一累计期减去前一累计期：Q2 单季=中报−一季报，Q3 单季=三季报−中报，Q4 单季=年报−三季报。\n\n**单季拆分（归母净利润、营业收入，单位：亿元）：**\n\n| 单季 | 营业收入 | 环比 | 归母净利润 | 环比 | 单季净利率 |\n|---|---|---|---|---|---|\n| 2025Q1 | 66.74 | — | 15.83 | — | 23.7% |\n| 2025Q2 | 81.15 | +21.6% | 24.12 | +52.4% | 29.7% |\n| 2025Q3 | 102.16 | +25.9% | 31.37 | +30.1% | 30.7% |\n| 2025Q4 | 132.35 | +29.6% | 36.65 | +16.8% | 27.7% |\n| 2026Q1 | 194.96 | +47.3% | 57.35 | +56.5% | 29.4% |\n| 2026Q2 | 222.81 | +14.3% | 79.17 | +38.1% | 35.5% |\n| 2026Q3 | 277.69 | +24.6% | 85.87 | +8.5% | 30.9% |\n\n**三点值得注意：**\n1. **利润环比增速在放缓**：+52.4% → +30.1% → +16.8% → 2026Q1 跳升至 +56.5% → +38.1% → **+8.5%**。2026Q3 净利润环比只增长 8.5%，是这轮扩张中最弱的一季，而收入环比却增长 24.6%，说明当季净利率从 35.5% 回落到 30.9%，收入增速快于利润增速。\n2. **2026Q2 单季净利率 35.5% 偏高**（对应累计毛利率 46.25%），与前后季度 30% 左右的水平不连贯，可能含汇兑收益等非经营性项目，建议看当季利润表“其他收益、财务费用”后再做判断。\n3. 毛利率按**累计口径**口径持续抬升：2025 全年 42.04% → 2026 前三季 46.39%，产品结构升级是主线，但单季毛利率尚未单独披露。\n\n后续观察点：2026 年报（也就是 2026Q4 单季）能否重新实现 20% 左右的净利润环比增长，以及 30% 净利率水平能否稳定住。如果 Q4 单季净利率继续下行到 28% 以下，就意味着“增收不增利”的趋势得到确认。"
+ }
+}

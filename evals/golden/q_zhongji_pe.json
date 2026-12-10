@@ -1,0 +1,690 @@
+{
+ "golden_version": 1,
+ "id": "q_zhongji_pe",
+ "type": "query",
+ "source": "agent_cases",
+ "source_run_id": "95de0240-6b14-48ac-9ada-cd29e87fa3ce",
+ "recorded_at": "2026-12-10 00:17:14",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "中际旭创现在的市盈率是多少",
+ "history": [],
+ "expect": {
+  "tools_any": [
+   "query_financials"
+  ],
+  "contains_any": [
+   "中际旭创",
+   "市盈率"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近一年",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "市盈率",
+      "市盈率TTM",
+      "市净率",
+      "总市值",
+      "收盘价"
+     ]
+    },
+    "result": {
+     "ok": false,
+     "tool": "query_financials",
+     "error": "不支持的指标: 「市盈率TTM」。支持: roe、净利润、净利润同比增长、净利率、净资产、净资产收益率、利润总额、商誉、存货、市值、市净率、市盈率、应收账款、归母净利润、总市值、总负债、总资产、扣非净利润、投资现金流、换手、换手率、收盘价、每股收益、毛利率、流动比率、流通市值、涨跌幅、筹资现金流、经营现金流、股价、营业利润、营业总收入、营业收入、营收、营收同比增长、货币资金、资产负债率、速动比率"
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近一年",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "市盈率",
+      "市净率",
+      "总市值",
+      "收盘价"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT d.trade_date, s.name AS stock_name, d.close, d.open, d.high, d.low, d.vol, d.amount, d.pct_chg, db.pe_ttm, db.pb, db.total_mv, db.circ_mv, db.turnover_rate\nFROM stock.daily d\nJOIN stock.stock_basic s ON d.ts_code = s.ts_code\nLEFT JOIN stock.daily_basic db\n    ON d.trade_date = db.trade_date AND d.ts_code = db.ts_code\nWHERE d.ts_code = '300308.SZ'\nORDER BY d.trade_date DESC\nLIMIT 30",
+      "data": [
+       {
+        "pb": 5.0253,
+        "low": 398.5,
+        "vol": 306147.16,
+        "high": 410.88,
+        "open": 405.0,
+        "close": 404.52,
+        "amount": 12354482.98,
+        "pe_ttm": 18.3066,
+        "circ_mv": 44670493.9409,
+        "pct_chg": -2.993,
+        "total_mv": 47420123.0933,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-09",
+        "turnover_rate": 2.7724
+       },
+       {
+        "pb": 5.1803,
+        "low": 401.01,
+        "vol": 333685.04,
+        "high": 422.97,
+        "open": 411.03,
+        "close": 417.0,
+        "amount": 13746689.96,
+        "pe_ttm": 18.8714,
+        "circ_mv": 46048640.298,
+        "pct_chg": 1.807,
+        "total_mv": 48883099.3026,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-08",
+        "turnover_rate": 3.0217
+       },
+       {
+        "pb": 5.0884,
+        "low": 404.26,
+        "vol": 437036.39,
+        "high": 438.8,
+        "open": 430.22,
+        "close": 409.6,
+        "amount": 18290568.47,
+        "pe_ttm": 18.5365,
+        "circ_mv": 45231470.1824,
+        "pct_chg": -6.909,
+        "total_mv": 48015629.4349,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-07",
+        "turnover_rate": 3.9576
+       },
+       {
+        "pb": 5.4924,
+        "low": 440.0,
+        "vol": 538087.17,
+        "high": 501.56,
+        "open": 494.0,
+        "close": 440.0,
+        "amount": 25297457.22,
+        "pe_ttm": 20.0083,
+        "circ_mv": 48837228.132,
+        "pct_chg": -9.115,
+        "total_mv": 51828024.204,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-04",
+        "turnover_rate": 4.8479
+       },
+       {
+        "pb": 6.0433,
+        "low": 480.01,
+        "vol": 308121.73,
+        "high": 503.0,
+        "open": 489.2,
+        "close": 484.13,
+        "amount": 15087341.46,
+        "pe_ttm": 22.015,
+        "circ_mv": 53735380.1262,
+        "pct_chg": -2.119,
+        "total_mv": 57026139.4497,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-03",
+        "turnover_rate": 2.776
+       },
+       {
+        "pb": 6.1741,
+        "low": 490.87,
+        "vol": 360023.0,
+        "high": 510.99,
+        "open": 505.01,
+        "close": 494.61,
+        "amount": 17991433.95,
+        "pe_ttm": 22.4916,
+        "circ_mv": 54898594.1054,
+        "pct_chg": -0.04,
+        "total_mv": 58260588.7535,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-02",
+        "turnover_rate": 3.2436
+       },
+       {
+        "pb": 6.1766,
+        "low": 492.1,
+        "vol": 432194.99,
+        "high": 521.55,
+        "open": 514.0,
+        "close": 494.81,
+        "amount": 21868011.74,
+        "pe_ttm": 22.5007,
+        "circ_mv": 54920792.8454,
+        "pct_chg": -7.024,
+        "total_mv": 58284146.9463,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-12-01",
+        "turnover_rate": 3.8939
+       },
+       {
+        "pb": 6.6432,
+        "low": 488.0,
+        "vol": 681425.12,
+        "high": 542.51,
+        "open": 510.99,
+        "close": 532.19,
+        "amount": 34993989.96,
+        "pe_ttm": 24.2005,
+        "circ_mv": 59069737.3627,
+        "pct_chg": 3.108,
+        "total_mv": 62687173.1844,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-30",
+        "turnover_rate": 6.1393
+       },
+       {
+        "pb": 6.443,
+        "low": 430.69,
+        "vol": 708220.17,
+        "high": 516.15,
+        "open": 434.95,
+        "close": 516.15,
+        "amount": 33396778.71,
+        "pe_ttm": 23.4711,
+        "circ_mv": 57289398.4098,
+        "pct_chg": 19.985,
+        "total_mv": 60797806.1202,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-27",
+        "turnover_rate": 6.3807
+       },
+       {
+        "pb": 5.3698,
+        "low": 413.0,
+        "vol": 462712.8,
+        "high": 440.0,
+        "open": 417.94,
+        "close": 430.18,
+        "amount": 19706246.3,
+        "pe_ttm": 19.5618,
+        "circ_mv": 47747269.9951,
+        "pct_chg": 5.179,
+        "total_mv": 50671316.9365,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-26",
+        "turnover_rate": 4.1688
+       },
+       {
+        "pb": 5.1054,
+        "low": 400.88,
+        "vol": 411080.9,
+        "high": 429.42,
+        "open": 401.0,
+        "close": 409.0,
+        "amount": 17062838.04,
+        "pe_ttm": 18.5986,
+        "circ_mv": 45396423.4227,
+        "pct_chg": -1.919,
+        "total_mv": 48176504.3169,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-25",
+        "turnover_rate": 3.7036
+       },
+       {
+        "pb": 5.2053,
+        "low": 415.21,
+        "vol": 643414.47,
+        "high": 469.0,
+        "open": 463.2,
+        "close": 417.0,
+        "amount": 28583233.99,
+        "pe_ttm": 18.9624,
+        "circ_mv": 46284373.0251,
+        "pct_chg": -0.048,
+        "total_mv": 49118832.0297,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-24",
+        "turnover_rate": 5.7969
+       },
+       {
+        "pb": 5.2078,
+        "low": 388.28,
+        "vol": 558946.25,
+        "high": 425.0,
+        "open": 392.0,
+        "close": 417.2,
+        "amount": 22766608.54,
+        "pe_ttm": 18.9715,
+        "circ_mv": 46306571.64,
+        "pct_chg": 6.104,
+        "total_mv": 49142388.512,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-23",
+        "turnover_rate": 5.0358
+       },
+       {
+        "pb": 4.9082,
+        "low": 385.13,
+        "vol": 378437.39,
+        "high": 403.0,
+        "open": 390.0,
+        "close": 393.2,
+        "amount": 14940766.55,
+        "pe_ttm": 17.8801,
+        "circ_mv": 43642722.84,
+        "pct_chg": -3.722,
+        "total_mv": 46315405.472,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-20",
+        "turnover_rate": 3.4095
+       },
+       {
+        "pb": 5.098,
+        "low": 377.96,
+        "vol": 416550.08,
+        "high": 413.77,
+        "open": 384.0,
+        "close": 408.4,
+        "amount": 16608376.44,
+        "pe_ttm": 18.5713,
+        "circ_mv": 45329827.08,
+        "pct_chg": 3.053,
+        "total_mv": 48105828.064,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-19",
+        "turnover_rate": 3.7529
+       },
+       {
+        "pb": 4.9469,
+        "low": 385.72,
+        "vol": 416368.24,
+        "high": 404.67,
+        "open": 400.0,
+        "close": 396.3,
+        "amount": 16438620.4,
+        "pe_ttm": 18.0211,
+        "circ_mv": 43986803.31,
+        "pct_chg": 0.84,
+        "total_mv": 46680557.448,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-18",
+        "turnover_rate": 3.7513
+       },
+       {
+        "pb": 4.9057,
+        "low": 383.0,
+        "vol": 518833.89,
+        "high": 410.96,
+        "open": 398.88,
+        "close": 393.0,
+        "amount": 20474930.84,
+        "pe_ttm": 17.8711,
+        "circ_mv": 43620524.1,
+        "pct_chg": -3.905,
+        "total_mv": 46291847.28,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-17",
+        "turnover_rate": 4.6744
+       },
+       {
+        "pb": 5.1051,
+        "low": 406.0,
+        "vol": 553065.45,
+        "high": 455.0,
+        "open": 450.0,
+        "close": 408.97,
+        "amount": 23539365.5,
+        "pe_ttm": 18.5973,
+        "circ_mv": 45393093.489,
+        "pct_chg": -12.276,
+        "total_mv": 48172968.9112,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-16",
+        "turnover_rate": 4.9829
+       },
+       {
+        "pb": 5.8195,
+        "low": 461.71,
+        "vol": 536097.14,
+        "high": 525.0,
+        "open": 520.0,
+        "close": 466.2,
+        "amount": 25873664.13,
+        "pe_ttm": 21.1997,
+        "circ_mv": 51745262.94,
+        "pct_chg": -8.391,
+        "total_mv": 54914145.552,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-13",
+        "turnover_rate": 4.83
+       },
+       {
+        "pb": 6.3525,
+        "low": 506.39,
+        "vol": 626967.0,
+        "high": 567.89,
+        "open": 532.74,
+        "close": 508.9,
+        "amount": 33622447.4,
+        "pe_ttm": 23.1414,
+        "circ_mv": 56484693.93,
+        "pct_chg": -6.107,
+        "total_mv": 59943819.544,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-12",
+        "turnover_rate": 5.6487
+       },
+       {
+        "pb": 6.7656,
+        "low": 480.42,
+        "vol": 607350.0,
+        "high": 547.79,
+        "open": 480.42,
+        "close": 542.0,
+        "amount": 31229065.54,
+        "pe_ttm": 24.6466,
+        "circ_mv": 60158585.4,
+        "pct_chg": 15.074,
+        "total_mv": 63842700.32,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-11",
+        "turnover_rate": 5.4719
+       },
+       {
+        "pb": 5.8794,
+        "low": 469.58,
+        "vol": 388645.3,
+        "high": 488.0,
+        "open": 480.0,
+        "close": 471.0,
+        "amount": 18564294.2,
+        "pe_ttm": 21.418,
+        "circ_mv": 52278032.7,
+        "pct_chg": 4.197,
+        "total_mv": 55479542.16,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-10",
+        "turnover_rate": 3.5015
+       },
+       {
+        "pb": 5.6426,
+        "low": 430.1,
+        "vol": 476024.47,
+        "high": 475.71,
+        "open": 451.0,
+        "close": 452.03,
+        "amount": 21727765.27,
+        "pe_ttm": 20.5553,
+        "circ_mv": 50172482.211,
+        "pct_chg": 0.9,
+        "total_mv": 53245047.6488,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-09",
+        "turnover_rate": 4.2888
+       },
+       {
+        "pb": 5.5923,
+        "low": 427.34,
+        "vol": 541101.32,
+        "high": 463.33,
+        "open": 433.5,
+        "close": 448.0,
+        "amount": 23973458.01,
+        "pe_ttm": 20.3721,
+        "circ_mv": 49725177.6,
+        "pct_chg": -9.189,
+        "total_mv": 52770350.08,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-06",
+        "turnover_rate": 4.8751
+       },
+       {
+        "pb": 6.1581,
+        "low": 475.1,
+        "vol": 624553.0,
+        "high": 516.17,
+        "open": 497.0,
+        "close": 493.33,
+        "amount": 30779989.7,
+        "pe_ttm": 22.4334,
+        "circ_mv": 54756522.021,
+        "pct_chg": -7.509,
+        "total_mv": 58109814.2968,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-05",
+        "turnover_rate": 5.6269
+       },
+       {
+        "pb": 6.658,
+        "low": 469.5,
+        "vol": 611870.53,
+        "high": 544.0,
+        "open": 489.89,
+        "close": 533.38,
+        "amount": 30668663.86,
+        "pe_ttm": 24.2546,
+        "circ_mv": 59201819.706,
+        "pct_chg": 11.075,
+        "total_mv": 62827342.2448,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-04",
+        "turnover_rate": 5.5127
+       },
+       {
+        "pb": 5.9942,
+        "low": 480.0,
+        "vol": 583197.9,
+        "high": 539.0,
+        "open": 539.0,
+        "close": 480.2,
+        "amount": 29318684.18,
+        "pe_ttm": 21.8363,
+        "circ_mv": 53299174.74,
+        "pct_chg": -12.691,
+        "total_mv": 56563218.992,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-03",
+        "turnover_rate": 5.2543
+       },
+       {
+        "pb": 6.8655,
+        "low": 542.51,
+        "vol": 339244.95,
+        "high": 576.88,
+        "open": 564.06,
+        "close": 550.0,
+        "amount": 18882503.91,
+        "pe_ttm": 25.0104,
+        "circ_mv": 61046535.0,
+        "pct_chg": -0.543,
+        "total_mv": 64785028.0,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-11-02",
+        "turnover_rate": 3.0564
+       },
+       {
+        "pb": 6.903,
+        "low": 537.0,
+        "vol": 366960.44,
+        "high": 585.0,
+        "open": 545.7,
+        "close": 553.0,
+        "amount": 20655528.85,
+        "pe_ttm": 25.1468,
+        "circ_mv": 61379516.1,
+        "pct_chg": -4.991,
+        "total_mv": 65138400.88,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-10-30",
+        "turnover_rate": 3.3061
+       },
+       {
+        "pb": 17.2006,
+        "low": 582.0,
+        "vol": 325331.14,
+        "high": 619.7,
+        "open": 616.0,
+        "close": 582.05,
+        "amount": 19475976.07,
+        "pe_ttm": 33.5204,
+        "circ_mv": 64603883.085,
+        "pct_chg": -8.526,
+        "total_mv": 68560228.268,
+        "stock_name": "中际旭创",
+        "trade_date": "2026-10-29",
+        "turnover_rate": 2.9311
+       }
+      ],
+      "rows": 30,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "trade_date",
+       "stock_name",
+       "close",
+       "open",
+       "high",
+       "low",
+       "vol",
+       "amount",
+       "pct_chg",
+       "pe_ttm",
+       "pb",
+       "total_mv",
+       "circ_mv",
+       "turnover_rate"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 96
+    }
+   },
+   {
+    "name": "valuation_percentile",
+    "args": {
+     "stock": "中际旭创",
+     "years": 3
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "pb": {
+       "max": 43.32,
+       "min": 4.16,
+       "latest": 5.03,
+       "n_days": 699,
+       "pct_rank": 4.3
+      },
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "years": 3,
+      "pe_ttm": {
+       "max": 103.13,
+       "min": 15.38,
+       "latest": 18.31,
+       "n_days": 699,
+       "pct_rank": 4.6
+      },
+      "verdict_hint": "pct_rank<30 偏低, 30-70 中性, >70 偏高 (相对自身历史)"
+     },
+     "tool": "valuation_percentile",
+     "warnings": [],
+     "elapsed_ms": 114
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_00dfcd45319e477480a3e8b3",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"stocks\": [\"中际旭创\"], \"metrics\": [\"市盈率\", \"市盈率TTM\", \"市净率\", \"总市值\", \"收盘价\"], \"time\": \"最近一年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3372,
+     "completion_tokens": 144,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_d3a7974cd7924ee3a216cb84",
+       "name": "query_financials",
+       "arguments": "{\"metrics\": [\"市盈率\", \"市净率\", \"总市值\", \"收盘价\"], \"mode\": \"single\", \"stocks\": [\"中际旭创\"], \"time\": \"最近一年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3643,
+     "completion_tokens": 118,
+     "cached_tokens": 3328
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_961c4e338389436992ea8363",
+       "name": "valuation_percentile",
+       "arguments": "{\"stock\": \"中际旭创\", \"years\": 3}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 5733,
+     "completion_tokens": 98,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "**中际旭创（300308.SZ）最新收盘（2026-12-09）市盈率（PE-TTM）为 18.31 倍，市净率 5.03 倍**，收盘价 404.52 元，总市值约 4742 亿元。\n\n补充说明：\n\n- **股价近期回落较快，估值随之降低**：12 月 3 日 PE-TTM 还有 22.02 倍，12 月 4 日单日下跌 9.1%，12 月 7 日和 9 日又分别下跌 6.9%、3.0%，PE 也随之降到 18.3 倍。\n- **从历史水位看，处于很低位置**：近 3 年（699 个交易日）中，PE-TTM 分位仅 4.6%，区间在 15.38～103.13 倍之间；PB 分位 4.3%，区间在 4.16～43.32 倍之间。也就是说，当前估值接近这三年的最低区间，明显低于自身历史中枢。\n\n这是平台记录的 Tushare 行情口径 PE-TTM；上述数值均为当日收盘数据，并非盘中实时值。后续可观察：年报披露前的业绩兑现情况，以及若股价继续下探，PE 是否会跌破三年最低值 15.4 倍。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 5998,
+     "completion_tokens": 297,
+     "cached_tokens": 5120
+    }
+   }
+  ],
+  "final_text": "**中际旭创（300308.SZ）最新收盘（2026-12-09）市盈率（PE-TTM）为 18.31 倍，市净率 5.03 倍**，收盘价 404.52 元，总市值约 4742 亿元。\n\n补充说明：\n\n- **股价近期回落较快，估值随之降低**：12 月 3 日 PE-TTM 还有 22.02 倍，12 月 4 日单日下跌 9.1%，12 月 7 日和 9 日又分别下跌 6.9%、3.0%，PE 也随之降到 18.3 倍。\n- **从历史水位看，处于很低位置**：近 3 年（699 个交易日）中，PE-TTM 分位仅 4.6%，区间在 15.38～103.13 倍之间；PB 分位 4.3%，区间在 4.16～43.32 倍之间。也就是说，当前估值接近这三年的最低区间，明显低于自身历史中枢。\n\n这是平台记录的 Tushare 行情口径 PE-TTM；上述数值均为当日收盘数据，并非盘中实时值。后续可观察：年报披露前的业绩兑现情况，以及若股价继续下探，PE 是否会跌破三年最低值 15.4 倍。"
+ }
+}

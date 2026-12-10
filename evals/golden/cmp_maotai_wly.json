@@ -1,0 +1,887 @@
+{
+ "golden_version": 1,
+ "id": "cmp_maotai_wly",
+ "type": "compare",
+ "source": "agent_cases",
+ "source_run_id": "b827bb04-b346-4111-b4e1-62c0bc895d6c",
+ "recorded_at": "2026-12-10 00:17:21",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "贵州茅台和五粮液谁的毛利率高",
+ "history": [],
+ "expect": {
+  "tools_any": [
+   "query_financials"
+  ],
+  "contains_any": [
+   "茅台",
+   "五粮液",
+   "%",
+   "高"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "compare",
+     "time": "最近三年",
+     "stocks": [
+      "贵州茅台",
+      "五粮液"
+     ],
+     "metrics": [
+      "毛利率",
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "WITH latest AS (SELECT DISTINCT ON (ts_code) ts_code, end_date FROM fin.income\n            WHERE ts_code IN ('600519.SH', '000858.SZ') AND report_type='1'\n            ORDER BY ts_code, end_date DESC)\nSELECT s.name AS stock_name, i.end_date, f.grossprofit_margin AS value\nFROM fin.income i\nJOIN latest t ON t.ts_code = i.ts_code AND t.end_date = i.end_date\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.report_type = '1'\nORDER BY value DESC NULLS LAST\nLIMIT 30",
+      "data": [
+       {
+        "value": 89.5811,
+        "end_date": "2026-09-30",
+        "stock_name": "贵州茅台"
+       },
+       {
+        "value": 79.893,
+        "end_date": "2026-09-30",
+        "stock_name": "五粮液"
+       }
+      ],
+      "rows": 2,
+      "columns": [
+       "stock_name",
+       "end_date",
+       "value"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 111
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近三年",
+     "stocks": [
+      "五粮液"
+     ],
+     "metrics": [
+      "毛利率",
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, f.grossprofit_margin, i.revenue, i.n_income_attr_p\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '000858.SZ' AND i.report_type = '1'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 32858473964.34,
+        "end_date": "2026-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 9710647471.03,
+        "grossprofit_margin": 79.893
+       },
+       {
+        "revenue": 28416674541.77,
+        "end_date": "2026-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 8752942991.31,
+        "grossprofit_margin": 80.2949
+       },
+       {
+        "revenue": 22838024164.27,
+        "end_date": "2026-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 8062764940.78,
+        "grossprofit_margin": 81.4344
+       },
+       {
+        "revenue": 40528509770.23,
+        "end_date": "2025-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 8954257202.51,
+        "grossprofit_margin": 77.5418
+       },
+       {
+        "revenue": 30637727654.97,
+        "end_date": "2025-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 6474551792.18,
+        "grossprofit_margin": 75.725
+       },
+       {
+        "revenue": 23509972048.65,
+        "end_date": "2025-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 4623850715.13,
+        "grossprofit_margin": 77.8662
+       },
+       {
+        "revenue": 36940356116.35,
+        "end_date": "2025-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 14860265752.48,
+        "grossprofit_margin": 79.0705
+       },
+       {
+        "revenue": 89175178322.7,
+        "end_date": "2024-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 31853172533.98,
+        "grossprofit_margin": 77.0548
+       },
+       {
+        "revenue": 67915580112.25,
+        "end_date": "2024-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 24930782556.55,
+        "grossprofit_margin": 77.0591
+       },
+       {
+        "revenue": 50648026578.65,
+        "end_date": "2024-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 19056829528.87,
+        "grossprofit_margin": 77.3611
+       },
+       {
+        "revenue": 34832906762.77,
+        "end_date": "2024-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 14045140540.62,
+        "grossprofit_margin": 78.4264
+       },
+       {
+        "revenue": 83272067317.19,
+        "end_date": "2023-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 30210585269.3,
+        "grossprofit_margin": 75.7936
+       },
+       {
+        "revenue": 62536387639.06,
+        "end_date": "2023-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 22832929162.29,
+        "grossprofit_margin": 75.8592
+       },
+       {
+        "revenue": 45506384818.37,
+        "end_date": "2023-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 17036708791.18,
+        "grossprofit_margin": 76.777
+       },
+       {
+        "revenue": 31138862489.34,
+        "end_date": "2023-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 12542086212.64,
+        "grossprofit_margin": 78.3946
+       },
+       {
+        "revenue": 73968640704.54,
+        "end_date": "2022-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 26690661397.42,
+        "grossprofit_margin": 75.4241
+       },
+       {
+        "revenue": 55779686820.31,
+        "end_date": "2022-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 19989335348.86,
+        "grossprofit_margin": 75.9727
+       },
+       {
+        "revenue": 41222377583.11,
+        "end_date": "2022-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 15098936573.76,
+        "grossprofit_margin": 76.9196
+       },
+       {
+        "revenue": 27548160168.43,
+        "end_date": "2022-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 10822866097.02,
+        "grossprofit_margin": 78.4081
+       },
+       {
+        "revenue": 66209053612.11,
+        "end_date": "2021-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 23377074353.4,
+        "grossprofit_margin": 75.3526
+       },
+       {
+        "revenue": 49720797308.73,
+        "end_date": "2021-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 17327440998.66,
+        "grossprofit_margin": 75.2586
+       },
+       {
+        "revenue": 36751547826.7,
+        "end_date": "2021-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 13200371746.73,
+        "grossprofit_margin": 74.9551
+       },
+       {
+        "revenue": 24324839644.81,
+        "end_date": "2021-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 9323613990.16,
+        "grossprofit_margin": 76.4319
+       },
+       {
+        "revenue": 57321059453.15,
+        "end_date": "2020-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 19954809594.52,
+        "grossprofit_margin": 74.1597
+       },
+       {
+        "revenue": 42492767199.91,
+        "end_date": "2020-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 14545454674.88,
+        "grossprofit_margin": 74.5307
+       },
+       {
+        "revenue": 30767525988.4,
+        "end_date": "2020-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 10855391967.86,
+        "grossprofit_margin": 74.5393
+       },
+       {
+        "revenue": 20238226408.6,
+        "end_date": "2020-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 7704289543.99,
+        "grossprofit_margin": 76.5316
+       },
+       {
+        "revenue": 50118105877.14,
+        "end_date": "2019-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 17402164190.16,
+        "grossprofit_margin": 74.4558
+       },
+       {
+        "revenue": 37101632092.99,
+        "end_date": "2019-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 12543547315.61,
+        "grossprofit_margin": 73.8096
+       },
+       {
+        "revenue": 27151044852.75,
+        "end_date": "2019-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 9335637379.26,
+        "grossprofit_margin": 73.8146
+       },
+       {
+        "revenue": 17590253203.22,
+        "end_date": "2019-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 6475113303.33,
+        "grossprofit_margin": 75.7827
+       },
+       {
+        "revenue": 40030189599.87,
+        "end_date": "2018-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 13384246683.6,
+        "grossprofit_margin": 73.8028
+       },
+       {
+        "revenue": 29250287403.09,
+        "end_date": "2018-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 9494416489.82,
+        "grossprofit_margin": 73.4709
+       },
+       {
+        "revenue": 21421181221.36,
+        "end_date": "2018-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 7110255593.99,
+        "grossprofit_margin": 72.8372
+       },
+       {
+        "revenue": 13897660045.38,
+        "end_date": "2018-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 4971013118.03,
+        "grossprofit_margin": 73.1929
+       },
+       {
+        "revenue": 30186780409.14,
+        "end_date": "2017-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 9673721498.15,
+        "grossprofit_margin": 72.0073
+       },
+       {
+        "revenue": 21977596629.7,
+        "end_date": "2017-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 6964763242.98,
+        "grossprofit_margin": 71.1065
+       },
+       {
+        "revenue": 15621127660.56,
+        "end_date": "2017-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 4971505554.13,
+        "grossprofit_margin": 71.6504
+       },
+       {
+        "revenue": 10158807519.1,
+        "end_date": "2017-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 3593112440.79,
+        "grossprofit_margin": 70.5344
+       },
+       {
+        "revenue": 24543792660.59,
+        "end_date": "2016-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 6784533260.36,
+        "grossprofit_margin": 70.1992
+       },
+       {
+        "revenue": 17699643832.21,
+        "end_date": "2016-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 5101313177.67,
+        "grossprofit_margin": 70.1284
+       },
+       {
+        "revenue": 13255638646.02,
+        "end_date": "2016-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 3886813135.28,
+        "grossprofit_margin": 70.0041
+       },
+       {
+        "revenue": 8825564213.47,
+        "end_date": "2016-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 2903112187.15,
+        "grossprofit_margin": 69.8418
+       },
+       {
+        "revenue": 21659287359.66,
+        "end_date": "2015-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 6176119256.18,
+        "grossprofit_margin": 69.1958
+       },
+       {
+        "revenue": 15131341357.21,
+        "end_date": "2015-09-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 4603019813.79,
+        "grossprofit_margin": 69.2281
+       },
+       {
+        "revenue": 11215414006.94,
+        "end_date": "2015-06-30",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 3297527845.59,
+        "grossprofit_margin": 69.8958
+       },
+       {
+        "revenue": 6735435074.16,
+        "end_date": "2015-03-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 2200799535.17,
+        "grossprofit_margin": 69.4775
+       },
+       {
+        "revenue": 21011491536.14,
+        "end_date": "2014-12-31",
+        "stock_name": "五粮液",
+        "n_income_attr_p": 5834915278.94,
+        "grossprofit_margin": 72.5292
+       }
+      ],
+      "rows": 48,
+      "stock": {
+       "name": "五粮液",
+       "matched": "五粮液",
+       "ts_code": "000858.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "grossprofit_margin",
+       "revenue",
+       "n_income_attr_p"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 94
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近三年",
+     "stocks": [
+      "贵州茅台"
+     ],
+     "metrics": [
+      "毛利率",
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, f.grossprofit_margin, i.revenue, i.n_income_attr_p\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '600519.SH' AND i.report_type = '1'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 130970743649.04,
+        "end_date": "2026-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 64467425981.95,
+        "grossprofit_margin": 89.5811
+       },
+       {
+        "revenue": 90703260964.48,
+        "end_date": "2026-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 44516880421.86,
+        "grossprofit_margin": 89.5552
+       },
+       {
+        "revenue": 53909252220.51,
+        "end_date": "2026-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 27242512886.45,
+        "grossprofit_margin": 89.7592
+       },
+       {
+        "revenue": 168838102514.79,
+        "end_date": "2025-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 82320067101.68,
+        "grossprofit_margin": 91.1796
+       },
+       {
+        "revenue": 128453707655.86,
+        "end_date": "2025-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 64626746712.18,
+        "grossprofit_margin": 91.2934
+       },
+       {
+        "revenue": 89389354416.84,
+        "end_date": "2025-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 45402962298.1,
+        "grossprofit_margin": 91.2993
+       },
+       {
+        "revenue": 50600957885.78,
+        "end_date": "2025-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 26847474238.76,
+        "grossprofit_margin": 91.9736
+       },
+       {
+        "revenue": 170899152276.34,
+        "end_date": "2024-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 86228146421.62,
+        "grossprofit_margin": 91.9312
+       },
+       {
+        "revenue": 120776131874.69,
+        "end_date": "2024-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 60827552118.51,
+        "grossprofit_margin": 91.5314
+       },
+       {
+        "revenue": 81930977667.75,
+        "end_date": "2024-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 41695610983.37,
+        "grossprofit_margin": 91.7603
+       },
+       {
+        "revenue": 45775517043.29,
+        "end_date": "2024-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24065262374.15,
+        "grossprofit_margin": 92.6133
+       },
+       {
+        "revenue": 147693604994.14,
+        "end_date": "2023-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 74734071550.75,
+        "grossprofit_margin": 91.9649
+       },
+       {
+        "revenue": 103268354688.44,
+        "end_date": "2023-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 52876217064.12,
+        "grossprofit_margin": 91.7075
+       },
+       {
+        "revenue": 69576019445.77,
+        "end_date": "2023-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 35980415090.77,
+        "grossprofit_margin": 91.7981
+       },
+       {
+        "revenue": 38755812096.89,
+        "end_date": "2023-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 20794882754.55,
+        "grossprofit_margin": 92.5956
+       },
+       {
+        "revenue": 124099843771.99,
+        "end_date": "2022-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 62716443738.27,
+        "grossprofit_margin": 91.8667
+       },
+       {
+        "revenue": 87160232759.05,
+        "end_date": "2022-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 44399815583.54,
+        "grossprofit_margin": 91.8744
+       },
+       {
+        "revenue": 57616866647.29,
+        "end_date": "2022-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 29793908077.83,
+        "grossprofit_margin": 92.1091
+       },
+       {
+        "revenue": 32295763804.41,
+        "end_date": "2022-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 17244968587.32,
+        "grossprofit_margin": 92.3677
+       },
+       {
+        "revenue": 106190154843.76,
+        "end_date": "2021-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 52460144378.16,
+        "grossprofit_margin": 91.5403
+       },
+       {
+        "revenue": 74642203802.55,
+        "end_date": "2021-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 37266174159.97,
+        "grossprofit_margin": 91.1914
+       },
+       {
+        "revenue": 49087277796.01,
+        "end_date": "2021-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24653985551.58,
+        "grossprofit_margin": 91.3784
+       },
+       {
+        "revenue": 27270884813.14,
+        "end_date": "2021-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 13954462085.61,
+        "grossprofit_margin": 91.6763
+       },
+       {
+        "revenue": 94915380916.72,
+        "end_date": "2020-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 46697285429.81,
+        "grossprofit_margin": 91.4092
+       },
+       {
+        "revenue": 67214944638.48,
+        "end_date": "2020-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 33827103961.22,
+        "grossprofit_margin": 91.325
+       },
+       {
+        "revenue": 43952804663.5,
+        "end_date": "2020-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 22601655085.51,
+        "grossprofit_margin": 91.4628
+       },
+       {
+        "revenue": 24405394535.33,
+        "end_date": "2020-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 13093770211.16,
+        "grossprofit_margin": 91.6722
+       },
+       {
+        "revenue": 85429573467.25,
+        "end_date": "2019-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 41206471014.43,
+        "grossprofit_margin": 91.3028
+       },
+       {
+        "revenue": 60934658070.86,
+        "end_date": "2019-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 30454855385.44,
+        "grossprofit_margin": 91.4894
+       },
+       {
+        "revenue": 39487788339.74,
+        "end_date": "2019-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 19951025609.22,
+        "grossprofit_margin": 91.8668
+       },
+       {
+        "revenue": 21644002712.86,
+        "end_date": "2019-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11221431345.08,
+        "grossprofit_margin": 92.1113
+       },
+       {
+        "revenue": 73638872388.03,
+        "end_date": "2018-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 35203625263.22,
+        "grossprofit_margin": 91.142
+       },
+       {
+        "revenue": 52241669986.01,
+        "end_date": "2018-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24733552720.33,
+        "grossprofit_margin": 91.1238
+       },
+       {
+        "revenue": 33396709893.11,
+        "end_date": "2018-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15764185782.66,
+        "grossprofit_margin": 90.9421
+       },
+       {
+        "revenue": 17466166384.96,
+        "end_date": "2018-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 8506906678.2,
+        "grossprofit_margin": 91.3055
+       },
+       {
+        "revenue": 58217861314.17,
+        "end_date": "2017-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 27079360255.74,
+        "grossprofit_margin": 89.7962
+       },
+       {
+        "revenue": 42450467500.01,
+        "end_date": "2017-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 19983846984.1,
+        "grossprofit_margin": 89.9331
+       },
+       {
+        "revenue": 24190030218.96,
+        "end_date": "2017-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11250860929.71,
+        "grossprofit_margin": 89.6187
+       },
+       {
+        "revenue": 13308639084.87,
+        "end_date": "2017-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 6123119324.13,
+        "grossprofit_margin": 91.1561
+       },
+       {
+        "revenue": 38862189993.84,
+        "end_date": "2016-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 16718362734.16,
+        "grossprofit_margin": 91.2251
+       },
+       {
+        "revenue": 26631884032.43,
+        "end_date": "2016-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 12465577764.14,
+        "grossprofit_margin": 91.6439
+       },
+       {
+        "revenue": 18173234673.44,
+        "end_date": "2016-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 8802637138.02,
+        "grossprofit_margin": 91.8814
+       },
+       {
+        "revenue": 9988753730.97,
+        "end_date": "2016-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 4889271595.32,
+        "grossprofit_margin": 92.3414
+       },
+       {
+        "revenue": 32659583725.28,
+        "end_date": "2015-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15503090276.38,
+        "grossprofit_margin": 92.2279
+       },
+       {
+        "revenue": 23148688960.89,
+        "end_date": "2015-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11424637743.71,
+        "grossprofit_margin": 92.4529
+       },
+       {
+        "revenue": 15778647465.95,
+        "end_date": "2015-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 7888232276.17,
+        "grossprofit_margin": 92.611
+       },
+       {
+        "revenue": 8544273436.0,
+        "end_date": "2015-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 4364901720.89,
+        "grossprofit_margin": 93.2142
+       },
+       {
+        "revenue": 31573928530.94,
+        "end_date": "2014-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15349804322.27,
+        "grossprofit_margin": 92.5934
+       }
+      ],
+      "rows": 48,
+      "stock": {
+       "name": "贵州茅台",
+       "matched": "贵州茅台",
+       "ts_code": "600519.SH"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "grossprofit_margin",
+       "revenue",
+       "n_income_attr_p"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 104
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_3903d42d26484aa29e82a9ba",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"compare\", \"stocks\": [\"贵州茅台\", \"五粮液\"], \"metrics\": [\"毛利率\", \"营收\", \"净利润\"], \"time\": \"最近三年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3373,
+     "completion_tokens": 130,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_44b789a47a8a4a6bbc51edf7",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"stocks\": [\"贵州茅台\"], \"metrics\": [\"毛利率\", \"营收\", \"净利润\"], \"time\": \"最近三年\"}"
+      },
+      {
+       "id": "call_02ea04f269254cc8a0d4a2bb",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"stocks\": [\"五粮液\"], \"metrics\": [\"毛利率\", \"营收\", \"净利润\"], \"time\": \"最近三年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3871,
+     "completion_tokens": 261,
+     "cached_tokens": 3328
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "## 结论：贵州茅台偏高，而且两家处于不同档位\n\n**最新报告期（2026 年三季报，前三季累计口径）：**\n- 贵州茅台 毛利率 **89.58%**\n- 五粮液 毛利率 **79.89%**\n- 两者相差 **约 9.7 个百分点**\n\n### 历史区间（年报口径）\n| 报告期 | 茅台毛利率 | 五粮液毛利率 | 差值 |\n|---|---|---|---|\n| 2023 年报 | 91.96% | 75.79% | 16.2pct |\n| 2024 年报 | 91.93% | 77.05% | 14.9pct |\n| 2025 年报 | 91.18% | 77.54% | 13.6pct |\n| 2026 前三季 | 89.58% | 79.89% | 9.7pct |\n\n两点趋势值得注意：\n1. **茅台的毛利率在缓慢下行**：从 2024 年报的 91.93% 降至 2026 前三季的 89.58%，累计回落约 2.4pct。茅台毛利率长期稳定在 91%~92% 区间，今年首次跌破 90%，通常与产品结构变化（相对低毛利的系列酒占比上升，以及直销、批发渠道结构变化）或成本端上行有关；茅台主营构成中分产品的单价与成本数据可以进一步验证。\n2. **五粮液的毛利率反而在往上走**：从 2023 年报的 75.79% 升至 2026 前三季的 79.89%，与茅台整体下行相反，两者差距由 16pct 收窄到 10pct 以内。\n\n### ⚠️ 数据口径提醒（重要）\n五粮液 2025 年几个报告期的累计值出现**不连贯**：2025 一季报营收 369.4 亿，却大于 2025 中报的 235.1 亿；2025 年报全年仅 405.3 亿，净利润一季报 148.6 亿，而全年 89.5 亿。累计口径下，后续报告期不可能小于前期报告期，这说明该股 2025 年部分报告期的数据存在错配，可能是接口侧的问题。因此：\n- 上表五粮液 2025 年报毛利率（77.54%）及 2025 年营收、净利数值**不宜直接采信**，建议以公司年报原文核对；\n- 相对结论（茅台高于五粮液约 10~16pct）以及五粮液毛利率上行方向，在多个报告期上一致，不受该异常影响。\n\n### 后续观察点\n- 茅台 2026 年报毛利率能否守住在 89%~90%：若继续跌破 89%，需要看是否是系列酒放量或提价节奏问题；\n- 五粮液 79%~80% 的毛利率能否稳住：其提升主要靠普五价格体系与产品结构，需要跟踪批价与吨价；\n- 五粮液 2025 年报数据建议用正式年报口径重核一次，再用于比较。\n\n（以上为财务数据对比，不构成投资建议）",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 7524,
+     "completion_tokens": 1403,
+     "cached_tokens": 3840
+    }
+   }
+  ],
+  "final_text": "## 结论：贵州茅台偏高，而且两家处于不同档位\n\n**最新报告期（2026 年三季报，前三季累计口径）：**\n- 贵州茅台 毛利率 **89.58%**\n- 五粮液 毛利率 **79.89%**\n- 两者相差 **约 9.7 个百分点**\n\n### 历史区间（年报口径）\n| 报告期 | 茅台毛利率 | 五粮液毛利率 | 差值 |\n|---|---|---|---|\n| 2023 年报 | 91.96% | 75.79% | 16.2pct |\n| 2024 年报 | 91.93% | 77.05% | 14.9pct |\n| 2025 年报 | 91.18% | 77.54% | 13.6pct |\n| 2026 前三季 | 89.58% | 79.89% | 9.7pct |\n\n两点趋势值得注意：\n1. **茅台的毛利率在缓慢下行**：从 2024 年报的 91.93% 降至 2026 前三季的 89.58%，累计回落约 2.4pct。茅台毛利率长期稳定在 91%~92% 区间，今年首次跌破 90%，通常与产品结构变化（相对低毛利的系列酒占比上升，以及直销、批发渠道结构变化）或成本端上行有关；茅台主营构成中分产品的单价与成本数据可以进一步验证。\n2. **五粮液的毛利率反而在往上走**：从 2023 年报的 75.79% 升至 2026 前三季的 79.89%，与茅台整体下行相反，两者差距由 16pct 收窄到 10pct 以内。\n\n### ⚠️ 数据口径提醒（重要）\n五粮液 2025 年几个报告期的累计值出现**不连贯**：2025 一季报营收 369.4 亿，却大于 2025 中报的 235.1 亿；2025 年报全年仅 405.3 亿，净利润一季报 148.6 亿，而全年 89.5 亿。累计口径下，后续报告期不可能小于前期报告期，这说明该股 2025 年部分报告期的数据存在错配，可能是接口侧的问题。因此：\n- 上表五粮液 2025 年报毛利率（77.54%）及 2025 年营收、净利数值**不宜直接采信**，建议以公司年报原文核对；\n- 相对结论（茅台高于五粮液约 10~16pct）以及五粮液毛利率上行方向，在多个报告期上一致，不受该异常影响。\n\n### 后续观察点\n- 茅台 2026 年报毛利率能否守住在 89%~90%：若继续跌破 89%，需要看是否是系列酒放量或提价节奏问题；\n- 五粮液 79%~80% 的毛利率能否稳住：其提升主要靠普五价格体系与产品结构，需要跟踪批价与吨价；\n- 五粮液 2025 年报数据建议用正式年报口径重核一次，再用于比较。\n\n（以上为财务数据对比，不构成投资建议）"
+ }
+}

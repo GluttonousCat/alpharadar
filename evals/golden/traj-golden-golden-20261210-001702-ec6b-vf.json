@@ -1,0 +1,1797 @@
+{
+ "golden_version": 1,
+ "id": "traj-golden-golden-20261210-001702-ec6b-vf",
+ "type": "auto",
+ "source": "trajectory",
+ "source_run_id": "6c3b58be-f248-4a30-b25c-7d286e029c45",
+ "recorded_at": "2026-12-10 00:33:18",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "阳光电源的券商预测准不准",
+ "history": [],
+ "expect": {},
+ "recording": {
+  "path": "full",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "verify_forecasts",
+    "args": {
+     "stock": "阳光电源"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "bias": "无足够样本",
+      "note": "只校验人民币口径 + 已披露年报的期间; 未来预测见 get_forecasts",
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "details": [],
+      "skipped": {
+       "不支持的指标: target_price": 4
+      },
+      "hit_rate_10pct": null,
+      "verified_groups": 0,
+      "mean_abs_err_pct": null
+     },
+     "tool": "verify_forecasts",
+     "warnings": [],
+     "elapsed_ms": 1117
+    }
+   },
+   {
+    "name": "summarize_sell_side",
+    "args": {
+     "stock": "阳光电源"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "days": 365,
+      "orgs": [
+       "伯恩斯坦",
+       "摩根大通",
+       "瑞银",
+       "高盛"
+      ],
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "org_count": 4,
+      "latest_detail": [
+       {
+        "org": "伯恩斯坦",
+        "date": "2026-10-12",
+        "title": "伯恩斯坦-全球储能：全球储能系统（ESS）追踪（2026年8月）——ESS出货量",
+        "forecast": "NA target_price 151.0 元人民币"
+       },
+       {
+        "org": "伯恩斯坦",
+        "date": "2026-10-12",
+        "title": "伯恩斯坦-全球储能：全球储能系统（ESS）追踪（2026年8月）——ESS出货量",
+        "forecast": "2026E eps 6.93 元"
+       },
+       {
+        "org": "瑞银",
+        "date": "2026-09-25",
+        "title": "瑞银-中国工业：工业洞察（9月）：行业表现持续分化",
+        "forecast": "NA target_price 144.0 元"
+       },
+       {
+        "org": "摩根大通",
+        "date": "2026-09-03",
+        "title": "摩根大通-阳光电源——2026年上半年NDR纪要：负面因素已定价，价值显现；维持",
+        "forecast": "NA target_price 140.0 元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2027E net_profit 118.12 亿元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2028E net_profit 119.45 亿元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2026E eps 5.29 元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2026E revenue 766.1 亿元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2028E eps 5.76 元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "NA target_price 114.0 元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2027E eps 5.7 元"
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "forecast": "2027E revenue 843.7 亿元"
+       }
+      ],
+      "forecast_summary": [
+       {
+        "max": 144.0,
+        "min": 114.0,
+        "mean": 132.67,
+        "unit": "元",
+        "n_forecasts": 3,
+        "period_type": "NA.target_price"
+       },
+       {
+        "max": 6.93,
+        "min": 5.29,
+        "mean": 6.11,
+        "unit": "元",
+        "n_forecasts": 2,
+        "period_type": "2026E.eps"
+       },
+       {
+        "max": 109.74,
+        "min": 109.74,
+        "mean": 109.74,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2026E.net_profit"
+       },
+       {
+        "max": 766.1,
+        "min": 766.1,
+        "mean": 766.1,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2026E.revenue"
+       },
+       {
+        "max": 5.7,
+        "min": 5.7,
+        "mean": 5.7,
+        "unit": "元",
+        "n_forecasts": 1,
+        "period_type": "2027E.eps"
+       },
+       {
+        "max": 118.12,
+        "min": 118.12,
+        "mean": 118.12,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2027E.net_profit"
+       },
+       {
+        "max": 843.7,
+        "min": 843.7,
+        "mean": 843.7,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2027E.revenue"
+       },
+       {
+        "max": 5.76,
+        "min": 5.76,
+        "mean": 5.76,
+        "unit": "元",
+        "n_forecasts": 1,
+        "period_type": "2028E.eps"
+       },
+       {
+        "max": 119.45,
+        "min": 119.45,
+        "mean": 119.45,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2028E.net_profit"
+       },
+       {
+        "max": 909.51,
+        "min": 909.51,
+        "mean": 909.51,
+        "unit": "亿元",
+        "n_forecasts": 1,
+        "period_type": "2028E.revenue"
+       },
+       {
+        "max": 151.0,
+        "min": 151.0,
+        "mean": 151.0,
+        "unit": "元人民币",
+        "n_forecasts": 1,
+        "period_type": "NA.target_price"
+       }
+      ]
+     },
+     "tool": "summarize_sell_side",
+     "warnings": [],
+     "elapsed_ms": 102
+    }
+   },
+   {
+    "name": "get_forecasts",
+    "args": {
+     "stock": "阳光电源"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "cv_hint": "CV>0.3 分歧较大, 0.15-0.3 中等, <0.15 一致预期",
+      "recent_views": [
+       {
+        "org": "伯恩斯坦",
+        "date": "2026-10-12",
+        "title": "伯恩斯坦-全球储能：全球储能系统（ESS）追踪（2026年8月）——ESS出货量持续创新高",
+        "rating": "无",
+        "core_view": "8月中国储能电池出货111.6GWh再创新高，产能利用率升至96%，供需趋紧，实际数据已明显超越全球预测路径，宁德时代仍是储能主题首选标的。",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "伯恩斯坦",
+        "date": "2026-09-16",
+        "title": "全球储能：中国的下一批赢家——为中国AI革命供电",
+        "rating": null,
+        "core_view": "【券商·预期】伯恩斯坦认为，AI电力价值链存在多年投资机会，尤其是电网基础设施和储能；宁德时代凭电网级储能系统领导地位、阳光电源凭可再生能源、功率转换、储能和电网整合布局，成为最直接受益者。（PDF 第2页）",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 2,
+          "quote": "this creates a multi-year investment opportunity across the AI power value chain, particularly in grid infrastructure and energy storage, with CATL and Sungrow among the most direct beneficiaries of rising investment in transmission, renewable integration and power reliability required to support large scale AI deployment.",
+          "segment": 2
+         },
+         "stance": "expectation",
+         "statement": "伯恩斯坦认为，AI电力价值链存在多年投资机会，尤其是电网基础设施和储能；宁德时代凭电网级储能系统领导地位、阳光电源凭可再生能源、功率转换、储能和电网整合布局，成为最直接受益者。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "摩根大通",
+        "date": "2026-09-03",
+        "title": "摩根大通-阳光电源——2026年上半年NDR纪要：负面因素已定价，价值显现；维持“超配”评级",
+        "rating": "增持",
+        "core_view": "美国政策风险已充分定价，全球储能需求强劲，AIDC表后储能提供期权价值；目标价140元，隐含57%上行空间，维持增持。",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "date": "2026-09-01",
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "rating": "中性",
+        "core_view": "阳光电源2Q26收入不及预期但利润基本符合；储能转向分布式AIDC，美国业务承压；高盛下调盈利预测，目标价至114元，维持中性。",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "伯恩斯坦",
+        "date": "2026-09-01",
+        "title": "伯恩斯坦-阳光电源（300274）：历史告诉我们该恐惧时买入；跑赢大盘",
+        "rating": null,
+        "core_view": "【券商·预期】伯恩斯坦认为，特朗普行政令加大对阳光电源美国公用事业相关电力设备业务的审查，但并不必然意味着直接禁令。（PDF 第1页）",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "President Trump's Executive Order has increased scrutiny on Sungrow's US utility-related power equipment business, but does not necessarily imply an outright ban.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "伯恩斯坦认为，特朗普行政令加大对阳光电源美国公用事业相关电力设备业务的审查，但并不必然意味着直接禁令。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       }
+      ],
+      "divergence_stats": [
+       {
+        "cv": 0.123,
+        "mean": 132.66666666666666,
+        "unit": "元",
+        "n_orgs": 3,
+        "direction": "上修",
+        "drift_pct": 26.3,
+        "n_forecasts": 3,
+        "forecast_type": "target_price",
+        "forecast_period": "NA"
+       },
+       {
+        "cv": 0.19,
+        "mean": 6.109999999999999,
+        "unit": "元",
+        "n_orgs": 2,
+        "direction": "上修",
+        "drift_pct": 31.0,
+        "n_forecasts": 2,
+        "forecast_type": "eps",
+        "forecast_period": "2026E"
+       }
+      ],
+      "recent_forecasts": [
+       {
+        "title": "伯恩斯坦-全球储能：全球储能系统（ESS）追踪（2026年8月）——ESS出货量持续创新高",
+        "org_name": "伯恩斯坦",
+        "report_id": 16801,
+        "confidence": 80.0,
+        "publish_date": "2026-10-12",
+        "forecast_type": "target_price",
+        "forecast_unit": "元人民币",
+        "forecast_value": 151.0,
+        "forecast_period": "NA"
+       },
+       {
+        "title": "瑞银-中国工业：工业洞察（9月）：行业表现持续分化",
+        "org_name": "瑞银",
+        "report_id": 16576,
+        "confidence": 80.0,
+        "publish_date": "2026-09-25",
+        "forecast_type": "target_price",
+        "forecast_unit": "元",
+        "forecast_value": 144.0,
+        "forecast_period": "NA"
+       },
+       {
+        "title": "摩根大通-阳光电源——2026年上半年NDR纪要：负面因素已定价，价值显现；维持“超配”评级",
+        "org_name": "摩根大通",
+        "report_id": 16491,
+        "confidence": 80.0,
+        "publish_date": "2026-09-03",
+        "forecast_type": "target_price",
+        "forecast_unit": "元",
+        "forecast_value": 140.0,
+        "forecast_period": "NA"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "target_price",
+        "forecast_unit": "元",
+        "forecast_value": 114.0,
+        "forecast_period": "NA"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "net_profit",
+        "forecast_unit": "亿元",
+        "forecast_value": 119.45,
+        "forecast_period": "2028E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "revenue",
+        "forecast_unit": "亿元",
+        "forecast_value": 909.51,
+        "forecast_period": "2028E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "eps",
+        "forecast_unit": "元",
+        "forecast_value": 5.76,
+        "forecast_period": "2028E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "net_profit",
+        "forecast_unit": "亿元",
+        "forecast_value": 118.12,
+        "forecast_period": "2027E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "eps",
+        "forecast_unit": "元",
+        "forecast_value": 5.7,
+        "forecast_period": "2027E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "revenue",
+        "forecast_unit": "亿元",
+        "forecast_value": 843.7,
+        "forecast_period": "2027E"
+       },
+       {
+        "title": "伯恩斯坦-全球储能：全球储能系统（ESS）追踪（2026年8月）——ESS出货量持续创新高",
+        "org_name": "伯恩斯坦",
+        "report_id": 16801,
+        "confidence": 80.0,
+        "publish_date": "2026-10-12",
+        "forecast_type": "eps",
+        "forecast_unit": "元",
+        "forecast_value": 6.93,
+        "forecast_period": "2026E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "eps",
+        "forecast_unit": "元",
+        "forecast_value": 5.29,
+        "forecast_period": "2026E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "net_profit",
+        "forecast_unit": "亿元",
+        "forecast_value": 109.74,
+        "forecast_period": "2026E"
+       },
+       {
+        "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+        "org_name": "高盛",
+        "report_id": 16297,
+        "confidence": 80.0,
+        "publish_date": "2026-09-01",
+        "forecast_type": "revenue",
+        "forecast_unit": "亿元",
+        "forecast_value": 766.1,
+        "forecast_period": "2026E"
+       }
+      ]
+     },
+     "tool": "get_forecasts",
+     "warnings": [],
+     "elapsed_ms": 327
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "time": "最近两年",
+     "stock": "阳光电源",
+     "metrics": [
+      "营收",
+      "净利润",
+      "毛利率",
+      "每股收益"
+     ]
+    },
+    "result": {
+     "ok": false,
+     "tool": "query_financials",
+     "error": "single 模式必须提供 stocks"
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "question": "这篇报告里，高盛对阳光电源2026年二季度的实际业绩与市场/其自身此前预期的偏差是怎么描述的？具体数字是多少？",
+     "report_id": 16297
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "高盛",
+      "title": "高盛-阳光电源（300274.SZ）2026二季度销售不及预期",
+      "answer": "本地缺少对应附件，尚无可定位的正文。",
+      "market": "A股",
+      "rating": "中性",
+      "target": "阳光电源",
+      "symbols": "300274.SZ",
+      "analysis": {
+       "tags": {
+        "themes": [
+         "AI算力",
+         "AIDC",
+         "分布式储能",
+         "固态变压器"
+        ],
+        "regions": [
+         "中国",
+         "美国",
+         "欧洲",
+         "中东"
+        ],
+        "targets": [
+         "阳光电源"
+        ],
+        "industries": [
+         "光伏设备",
+         "储能"
+        ],
+        "commodities": [
+         "碳酸锂"
+        ]
+       },
+       "risks": [
+        "原材料成本通胀的持续性与否",
+        "产能布局多元化速度",
+        "全球储能竞争烈度",
+        "AIDC电源与储能产品商业化进度",
+        "美国法规限制带来海外业务不确定性"
+       ],
+       "author": null,
+       "market": "A股",
+       "rating": "中性",
+       "symbols": [
+        "300274.SZ"
+       ],
+       "org_name": "高盛",
+       "ts_codes": [
+        "300274.SZ"
+       ],
+       "core_view": "阳光电源2Q26收入不及预期但利润基本符合；储能转向分布式AIDC，美国业务承压；高盛下调盈利预测，目标价至114元，维持中性。",
+       "forecasts": [
+        {
+         "unit": "亿元",
+         "value": 766.1,
+         "metric": "revenue",
+         "period": "2026E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2026年营业收入766.10亿元"
+        },
+        {
+         "unit": "亿元",
+         "value": 843.7,
+         "metric": "revenue",
+         "period": "2027E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2027年营业收入843.70亿元"
+        },
+        {
+         "unit": "亿元",
+         "value": 909.51,
+         "metric": "revenue",
+         "period": "2028E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2028年营业收入909.51亿元"
+        },
+        {
+         "unit": "亿元",
+         "value": 109.74,
+         "metric": "net_profit",
+         "period": "2026E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2026年净利润109.74亿元"
+        },
+        {
+         "unit": "亿元",
+         "value": 118.12,
+         "metric": "net_profit",
+         "period": "2027E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2027年净利润118.12亿元"
+        },
+        {
+         "unit": "亿元",
+         "value": 119.45,
+         "metric": "net_profit",
+         "period": "2028E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2028年净利润119.45亿元"
+        },
+        {
+         "unit": "元",
+         "value": 5.29,
+         "metric": "eps",
+         "period": "2026E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2026年每股收益5.29元"
+        },
+        {
+         "unit": "元",
+         "value": 5.7,
+         "metric": "eps",
+         "period": "2027E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2027年每股收益5.70元"
+        },
+        {
+         "unit": "元",
+         "value": 5.76,
+         "metric": "eps",
+         "period": "2028E",
+         "symbol": "300274.SZ",
+         "raw_text": "预计2028年每股收益5.76元"
+        },
+        {
+         "unit": "元",
+         "value": 114.0,
+         "metric": "target_price",
+         "period": "NA",
+         "symbol": "300274.SZ",
+         "raw_text": "12个月目标价114.0元，基于20倍2027E市盈率"
+        }
+       ],
+       "key_points": [
+        "2Q26收入153.52亿元同比降37%，净利润29.67亿元降24%，收入较高盛预期低34%。",
+        "储能转向分布式，已获2GWh AIDC储能订单，在手管线超10GWh。",
+        "美国业务受法规影响或逐步收缩，公司暂无在美建厂计划。",
+        "高盛下调2026-2030E净利润预测平均3%，目标价由128.9元降至114元。",
+        "储能毛利率回升至34%，逆变器毛利率升至47%，但2H26能见度有限。",
+        "光伏EPC收入暴跌，1H26净亏3.80亿元，拖累整体收入表现。"
+       ],
+       "commodities": [],
+       "report_type": "季报",
+       "publish_date": null,
+       "company_names": [
+        "阳光电源"
+       ]
+      },
+      "industry": "电力设备",
+      "question": "这篇报告里，高盛对阳光电源2026年二季度的实际业绩与市场/其自身此前预期的偏差是怎么描述的？具体数字是多少？",
+      "citations": [],
+      "report_id": 16297,
+      "publish_date": "2026-09-01",
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 692
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近两年",
+     "stocks": [
+      "阳光电源"
+     ],
+     "metrics": [
+      "营收",
+      "净利润",
+      "每股收益"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.revenue, i.n_income_attr_p, i.basic_eps\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300274.SZ' AND i.report_type = '1'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 48862539355.74,
+        "end_date": "2026-09-30",
+        "basic_eps": 3.21,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 6599041239.8
+       },
+       {
+        "revenue": 30912265605.12,
+        "end_date": "2026-06-30",
+        "basic_eps": 2.56,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 5258509295.38
+       },
+       {
+        "revenue": 15560645284.03,
+        "end_date": "2026-03-31",
+        "basic_eps": 1.12,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 2291269562.74
+       },
+       {
+        "revenue": 89184357325.77,
+        "end_date": "2025-12-31",
+        "basic_eps": 6.55,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 13461279955.37
+       },
+       {
+        "revenue": 66401909119.56,
+        "end_date": "2025-09-30",
+        "basic_eps": 5.73,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 11881223611.34
+       },
+       {
+        "revenue": 43533124447.18,
+        "end_date": "2025-06-30",
+        "basic_eps": 3.73,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 7734577947.85
+       },
+       {
+        "revenue": 19036447901.21,
+        "end_date": "2025-03-31",
+        "basic_eps": 1.85,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 3826160917.33
+       },
+       {
+        "revenue": 77856966964.63,
+        "end_date": "2024-12-31",
+        "basic_eps": 5.32,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 11036278921.36
+       },
+       {
+        "revenue": 49945968511.34,
+        "end_date": "2024-09-30",
+        "basic_eps": 3.67,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 7599553021.69
+       },
+       {
+        "revenue": 31019765002.51,
+        "end_date": "2024-06-30",
+        "basic_eps": 2.39,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 4959073577.1
+       },
+       {
+        "revenue": 12613586133.41,
+        "end_date": "2024-03-31",
+        "basic_eps": 1.41,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 2096318765.89
+       },
+       {
+        "revenue": 72250674939.46,
+        "end_date": "2023-12-31",
+        "basic_eps": 6.36,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 9439561800.25
+       },
+       {
+        "revenue": 46414634831.96,
+        "end_date": "2023-09-30",
+        "basic_eps": 4.86,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 7222976494.3
+       },
+       {
+        "revenue": 28622223962.32,
+        "end_date": "2023-06-30",
+        "basic_eps": 2.93,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 4354075376.93
+       },
+       {
+        "revenue": 12580349961.26,
+        "end_date": "2023-03-31",
+        "basic_eps": 1.02,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1507649034.35
+       },
+       {
+        "revenue": 40257239155.34,
+        "end_date": "2022-12-31",
+        "basic_eps": 2.42,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 3593410009.26
+       },
+       {
+        "revenue": 22223937486.32,
+        "end_date": "2022-09-30",
+        "basic_eps": 1.39,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 2060565955.14
+       },
+       {
+        "revenue": 12281234912.79,
+        "end_date": "2022-06-30",
+        "basic_eps": 0.61,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 900440191.39
+       },
+       {
+        "revenue": 4567689691.24,
+        "end_date": "2022-03-31",
+        "basic_eps": 0.28,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 410913211.59
+       },
+       {
+        "revenue": 24136598726.55,
+        "end_date": "2021-12-31",
+        "basic_eps": 1.08,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1582707374.76
+       },
+       {
+        "revenue": 15373655864.0,
+        "end_date": "2021-09-30",
+        "basic_eps": 1.03,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1504774645.75
+       },
+       {
+        "revenue": 8210205321.09,
+        "end_date": "2021-06-30",
+        "basic_eps": 0.52,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 756978356.95
+       },
+       {
+        "revenue": 3346740239.11,
+        "end_date": "2021-03-31",
+        "basic_eps": 0.27,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 386719538.98
+       },
+       {
+        "revenue": 19285641347.02,
+        "end_date": "2020-12-31",
+        "basic_eps": 1.34,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1954308244.82
+       },
+       {
+        "revenue": 11908876319.86,
+        "end_date": "2020-09-30",
+        "basic_eps": 0.82,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1195338973.66
+       },
+       {
+        "revenue": 6942056660.07,
+        "end_date": "2020-06-30",
+        "basic_eps": 0.31,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 446131085.31
+       },
+       {
+        "revenue": 1846627232.95,
+        "end_date": "2020-03-31",
+        "basic_eps": 0.11,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 159502929.37
+       },
+       {
+        "revenue": 13003331783.65,
+        "end_date": "2019-12-31",
+        "basic_eps": 0.61,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 892552821.2
+       },
+       {
+        "revenue": 7183998115.96,
+        "end_date": "2019-09-30",
+        "basic_eps": 0.38,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 554394279.78
+       },
+       {
+        "revenue": 4462460464.26,
+        "end_date": "2019-06-30",
+        "basic_eps": 0.23,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 332598755.94
+       },
+       {
+        "revenue": 2219069603.88,
+        "end_date": "2019-03-31",
+        "basic_eps": 0.12,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 171195690.05
+       },
+       {
+        "revenue": 10368931999.29,
+        "end_date": "2018-12-31",
+        "basic_eps": 0.56,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 809628201.93
+       },
+       {
+        "revenue": 5644558152.91,
+        "end_date": "2018-09-30",
+        "basic_eps": 0.42,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 607174042.58
+       },
+       {
+        "revenue": 3895362235.25,
+        "end_date": "2018-06-30",
+        "basic_eps": 0.26,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 382973352.75
+       },
+       {
+        "revenue": 1705529458.0,
+        "end_date": "2018-03-31",
+        "basic_eps": 0.14,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 202746899.7
+       },
+       {
+        "revenue": 8886060068.67,
+        "end_date": "2017-12-31",
+        "basic_eps": 0.71,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 1024196698.41
+       },
+       {
+        "revenue": 6641641231.73,
+        "end_date": "2017-09-30",
+        "basic_eps": 0.53,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 751052163.62
+       },
+       {
+        "revenue": 3541322338.8,
+        "end_date": "2017-06-30",
+        "basic_eps": 0.26,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 369137007.04
+       },
+       {
+        "revenue": 1247105274.55,
+        "end_date": "2017-03-31",
+        "basic_eps": 0.09,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 129122292.49
+       },
+       {
+        "revenue": 6003662456.2,
+        "end_date": "2016-12-31",
+        "basic_eps": 0.41,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 553613069.28
+       },
+       {
+        "revenue": 3230670350.46,
+        "end_date": "2016-09-30",
+        "basic_eps": 0.23,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 296935306.28
+       },
+       {
+        "revenue": 2381798614.63,
+        "end_date": "2016-06-30",
+        "basic_eps": 0.34,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 225092152.86
+       },
+       {
+        "revenue": 1365774962.03,
+        "end_date": "2016-03-31",
+        "basic_eps": 0.18,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 121143155.92
+       },
+       {
+        "revenue": 4569247182.81,
+        "end_date": "2015-12-31",
+        "basic_eps": 0.65,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 425402044.47
+       },
+       {
+        "revenue": 2525380300.46,
+        "end_date": "2015-09-30",
+        "basic_eps": 0.4,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 261157779.58
+       },
+       {
+        "revenue": 1783690855.63,
+        "end_date": "2015-06-30",
+        "basic_eps": 0.25,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 166306474.46
+       },
+       {
+        "revenue": 730881871.68,
+        "end_date": "2015-03-31",
+        "basic_eps": 0.1,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 68902736.49
+       },
+       {
+        "revenue": 3062247398.82,
+        "end_date": "2014-12-31",
+        "basic_eps": 0.43,
+        "stock_name": "阳光电源",
+        "n_income_attr_p": 283286368.62
+       }
+      ],
+      "rows": 48,
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "revenue",
+       "n_income_attr_p",
+       "basic_eps"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 102
+    }
+   },
+   {
+    "name": "disclosure_calendar",
+    "args": {
+     "stock": "阳光电源",
+     "periods": 4
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "data": [
+       {
+        "end_date": "2026-09-30",
+        "pre_date": "2026-10-31",
+        "delay_days": 0,
+        "actual_date": "2026-10-31",
+        "modify_date": null
+       },
+       {
+        "end_date": "2026-06-30",
+        "pre_date": "2026-08-29",
+        "delay_days": 0,
+        "actual_date": "2026-08-29",
+        "modify_date": null
+       },
+       {
+        "end_date": "2026-03-31",
+        "pre_date": "2026-04-28",
+        "delay_days": 0,
+        "actual_date": "2026-04-28",
+        "modify_date": null
+       },
+       {
+        "end_date": "2025-12-31",
+        "pre_date": "2026-04-01",
+        "delay_days": 0,
+        "actual_date": "2026-04-01",
+        "modify_date": null
+       }
+      ],
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "next_scheduled": null,
+      "delayed_periods": 0
+     },
+     "tool": "disclosure_calendar",
+     "warnings": [],
+     "elapsed_ms": 97
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近一年",
+     "stocks": [
+      "阳光电源"
+     ],
+     "metrics": [
+      "收盘价",
+      "总市值",
+      "市盈率",
+      "市净率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT d.trade_date, s.name AS stock_name, d.close, d.open, d.high, d.low, d.vol, d.amount, d.pct_chg, db.pe_ttm, db.pb, db.total_mv, db.circ_mv, db.turnover_rate\nFROM stock.daily d\nJOIN stock.stock_basic s ON d.ts_code = s.ts_code\nLEFT JOIN stock.daily_basic db\n    ON d.trade_date = db.trade_date AND d.ts_code = db.ts_code\nWHERE d.ts_code = '300274.SZ'\nORDER BY d.trade_date DESC\nLIMIT 30",
+      "data": [
+       {
+        "pb": 2.777,
+        "low": 65.8,
+        "vol": 291826.74,
+        "high": 67.66,
+        "open": 66.15,
+        "close": 66.23,
+        "amount": 1937720.73,
+        "pe_ttm": 16.7878,
+        "circ_mv": 10513745.3348,
+        "pct_chg": -1.297,
+        "total_mv": 13730879.2612,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-09",
+        "turnover_rate": 1.8383
+       },
+       {
+        "pb": 2.8135,
+        "low": 65.85,
+        "vol": 349650.73,
+        "high": 68.09,
+        "open": 66.89,
+        "close": 67.1,
+        "amount": 2345055.6,
+        "pe_ttm": 17.0083,
+        "circ_mv": 10651854.3253,
+        "pct_chg": 0.329,
+        "total_mv": 13911248.655,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-08",
+        "turnover_rate": 2.2026
+       },
+       {
+        "pb": 2.8043,
+        "low": 65.6,
+        "vol": 581325.25,
+        "high": 69.25,
+        "open": 68.94,
+        "close": 66.88,
+        "amount": 3889082.61,
+        "pe_ttm": 16.9525,
+        "circ_mv": 10616930.2128,
+        "pct_chg": -3.77,
+        "total_mv": 13865638.0037,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-07",
+        "turnover_rate": 3.662
+       },
+       {
+        "pb": 2.9141,
+        "low": 69.5,
+        "vol": 554956.31,
+        "high": 74.78,
+        "open": 73.39,
+        "close": 69.5,
+        "amount": 3973482.48,
+        "pe_ttm": 17.6166,
+        "circ_mv": 11032844.644,
+        "pct_chg": -5.3,
+        "total_mv": 14408819.3968,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-04",
+        "turnover_rate": 3.4959
+       },
+       {
+        "pb": 3.0772,
+        "low": 72.93,
+        "vol": 323024.95,
+        "high": 75.1,
+        "open": 73.22,
+        "close": 73.39,
+        "amount": 2382089.88,
+        "pe_ttm": 18.6027,
+        "circ_mv": 11650366.4521,
+        "pct_chg": -1.185,
+        "total_mv": 15215298.6407,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-03",
+        "turnover_rate": 2.0349
+       },
+       {
+        "pb": 3.1141,
+        "low": 73.5,
+        "vol": 512658.75,
+        "high": 76.6,
+        "open": 75.72,
+        "close": 74.27,
+        "amount": 3843267.01,
+        "pe_ttm": 18.8257,
+        "circ_mv": 11790062.9022,
+        "pct_chg": -0.987,
+        "total_mv": 15397741.246,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-02",
+        "turnover_rate": 3.2294
+       },
+       {
+        "pb": 3.1452,
+        "low": 74.85,
+        "vol": 706972.05,
+        "high": 79.89,
+        "open": 76.24,
+        "close": 75.01,
+        "amount": 5426657.85,
+        "pe_ttm": 19.0133,
+        "circ_mv": 11907534.9172,
+        "pct_chg": -3.549,
+        "total_mv": 15551158.8914,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-12-01",
+        "turnover_rate": 4.4535
+       },
+       {
+        "pb": 3.2609,
+        "low": 73.92,
+        "vol": 941754.84,
+        "high": 78.43,
+        "open": 76.87,
+        "close": 77.77,
+        "amount": 7156190.69,
+        "pe_ttm": 19.7129,
+        "circ_mv": 12345673.7836,
+        "pct_chg": 0.66,
+        "total_mv": 16123365.2444,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-30",
+        "turnover_rate": 5.9325
+       },
+       {
+        "pb": 3.2395,
+        "low": 69.38,
+        "vol": 732881.33,
+        "high": 77.67,
+        "open": 71.5,
+        "close": 77.26,
+        "amount": 5441992.67,
+        "pe_ttm": 19.5836,
+        "circ_mv": 12264713.3409,
+        "pct_chg": 9.279,
+        "total_mv": 16017631.4618,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-27",
+        "turnover_rate": 4.6167
+       },
+       {
+        "pb": 2.9645,
+        "low": 69.33,
+        "vol": 379512.22,
+        "high": 71.88,
+        "open": 71.29,
+        "close": 70.7,
+        "amount": 2677717.22,
+        "pe_ttm": 17.9208,
+        "circ_mv": 11223339.8033,
+        "pct_chg": 0.298,
+        "total_mv": 14657604.7677,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-26",
+        "turnover_rate": 2.3907
+       },
+       {
+        "pb": 2.9556,
+        "low": 69.2,
+        "vol": 611417.99,
+        "high": 72.33,
+        "open": 71.01,
+        "close": 70.49,
+        "amount": 4336282.42,
+        "pe_ttm": 17.8676,
+        "circ_mv": 11190003.1504,
+        "pct_chg": -4.252,
+        "total_mv": 14614067.3278,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-25",
+        "turnover_rate": 3.8515
+       },
+       {
+        "pb": 3.0869,
+        "low": 70.6,
+        "vol": 994863.35,
+        "high": 80.54,
+        "open": 71.51,
+        "close": 73.62,
+        "amount": 7453448.73,
+        "pe_ttm": 18.661,
+        "circ_mv": 11686878.0243,
+        "pct_chg": 4.827,
+        "total_mv": 15262982.5035,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-24",
+        "turnover_rate": 6.267
+       },
+       {
+        "pb": 2.9447,
+        "low": 68.68,
+        "vol": 359653.2,
+        "high": 70.97,
+        "open": 70.0,
+        "close": 70.23,
+        "amount": 2517296.36,
+        "pe_ttm": 17.8017,
+        "circ_mv": 11148729.4731,
+        "pct_chg": -0.256,
+        "total_mv": 14560164.3645,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-23",
+        "turnover_rate": 2.2656
+       },
+       {
+        "pb": 2.9523,
+        "low": 69.6,
+        "vol": 362915.39,
+        "high": 71.52,
+        "open": 70.71,
+        "close": 70.41,
+        "amount": 2560534.46,
+        "pe_ttm": 17.8473,
+        "circ_mv": 11177303.7477,
+        "pct_chg": -1.428,
+        "total_mv": 14597482.1715,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-20",
+        "turnover_rate": 2.2861
+       },
+       {
+        "pb": 2.9951,
+        "low": 69.41,
+        "vol": 460185.05,
+        "high": 73.99,
+        "open": 73.5,
+        "close": 71.43,
+        "amount": 3263516.84,
+        "pe_ttm": 18.1058,
+        "circ_mv": 11339224.6371,
+        "pct_chg": -3.473,
+        "total_mv": 14808949.7445,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-19",
+        "turnover_rate": 2.8989
+       },
+       {
+        "pb": 3.1028,
+        "low": 72.42,
+        "vol": 331069.27,
+        "high": 74.5,
+        "open": 73.9,
+        "close": 74.0,
+        "amount": 2432994.58,
+        "pe_ttm": 18.7573,
+        "circ_mv": 11747201.78,
+        "pct_chg": 0.068,
+        "total_mv": 15341765.1,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-18",
+        "turnover_rate": 2.0855
+       },
+       {
+        "pb": 3.1007,
+        "low": 72.99,
+        "vol": 510764.65,
+        "high": 78.18,
+        "open": 75.4,
+        "close": 73.95,
+        "amount": 3845427.93,
+        "pe_ttm": 18.7446,
+        "circ_mv": 11739264.4815,
+        "pct_chg": -2.454,
+        "total_mv": 15331399.0425,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-17",
+        "turnover_rate": 3.2175
+       },
+       {
+        "pb": 3.1787,
+        "low": 75.08,
+        "vol": 439605.79,
+        "high": 78.4,
+        "open": 78.05,
+        "close": 75.81,
+        "amount": 3347251.51,
+        "pe_ttm": 19.2161,
+        "circ_mv": 12034531.9857,
+        "pct_chg": -2.168,
+        "total_mv": 15717016.3815,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-16",
+        "turnover_rate": 2.7692
+       },
+       {
+        "pb": 3.2492,
+        "low": 76.85,
+        "vol": 430742.49,
+        "high": 78.88,
+        "open": 78.12,
+        "close": 77.49,
+        "amount": 3346547.01,
+        "pe_ttm": 19.6419,
+        "circ_mv": 12301225.2153,
+        "pct_chg": -0.984,
+        "total_mv": 16065315.9135,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-13",
+        "turnover_rate": 2.7134
+       },
+       {
+        "pb": 3.2814,
+        "low": 78.16,
+        "vol": 522597.09,
+        "high": 80.7,
+        "open": 78.49,
+        "close": 78.26,
+        "amount": 4140582.89,
+        "pe_ttm": 19.8371,
+        "circ_mv": 12423459.6122,
+        "pct_chg": -2.285,
+        "total_mv": 16224953.199,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-12",
+        "turnover_rate": 3.292
+       },
+       {
+        "pb": 3.3582,
+        "low": 76.81,
+        "vol": 659752.29,
+        "high": 80.5,
+        "open": 78.57,
+        "close": 80.09,
+        "amount": 5211844.66,
+        "pe_ttm": 20.301,
+        "circ_mv": 12713964.7373,
+        "pct_chg": 0.616,
+        "total_mv": 16604350.9035,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-11",
+        "turnover_rate": 4.156
+       },
+       {
+        "pb": 3.3376,
+        "low": 77.22,
+        "vol": 597933.59,
+        "high": 80.1,
+        "open": 78.94,
+        "close": 79.6,
+        "amount": 4719700.1,
+        "pe_ttm": 20.1768,
+        "circ_mv": 12636179.212,
+        "pct_chg": 2.248,
+        "total_mv": 16502763.54,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-10",
+        "turnover_rate": 3.7666
+       },
+       {
+        "pb": 3.2643,
+        "low": 77.77,
+        "vol": 893021.18,
+        "high": 83.44,
+        "open": 83.43,
+        "close": 77.85,
+        "amount": 7092912.69,
+        "pe_ttm": 19.7332,
+        "circ_mv": 12358373.7645,
+        "pct_chg": -5.026,
+        "total_mv": 16139951.5275,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-09",
+        "turnover_rate": 5.6255
+       },
+       {
+        "pb": 3.437,
+        "low": 81.01,
+        "vol": 1099896.53,
+        "high": 87.5,
+        "open": 81.99,
+        "close": 81.97,
+        "amount": 9242906.65,
+        "pe_ttm": 20.7775,
+        "circ_mv": 13012407.1609,
+        "pct_chg": -3.723,
+        "total_mv": 16994114.6655,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-06",
+        "turnover_rate": 6.9287
+       },
+       {
+        "pb": 3.5699,
+        "low": 80.13,
+        "vol": 1510807.96,
+        "high": 91.3,
+        "open": 80.14,
+        "close": 85.14,
+        "amount": 13048765.32,
+        "pe_ttm": 21.581,
+        "circ_mv": 13515631.8858,
+        "pct_chg": 4.891,
+        "total_mv": 17651322.711,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-05",
+        "turnover_rate": 9.5171
+       },
+       {
+        "pb": 3.4035,
+        "low": 74.5,
+        "vol": 1094003.78,
+        "high": 81.5,
+        "open": 76.5,
+        "close": 81.17,
+        "amount": 8608142.8,
+        "pe_ttm": 20.5747,
+        "circ_mv": 12885410.3849,
+        "pct_chg": 7.198,
+        "total_mv": 16828257.7455,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-04",
+        "turnover_rate": 6.8915
+       },
+       {
+        "pb": 3.1749,
+        "low": 71.54,
+        "vol": 961468.83,
+        "high": 76.98,
+        "open": 72.03,
+        "close": 75.72,
+        "amount": 7228424.63,
+        "pe_ttm": 19.1933,
+        "circ_mv": 12020244.8484,
+        "pct_chg": 5.843,
+        "total_mv": 15698357.478,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-03",
+        "turnover_rate": 6.0567
+       },
+       {
+        "pb": 2.9997,
+        "low": 62.0,
+        "vol": 1021437.16,
+        "high": 72.0,
+        "open": 62.0,
+        "close": 71.54,
+        "amount": 7057120.91,
+        "pe_ttm": 18.1337,
+        "circ_mv": 11356686.6938,
+        "pct_chg": 9.573,
+        "total_mv": 14831755.071,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-11-02",
+        "turnover_rate": 6.4344
+       },
+       {
+        "pb": 2.6996,
+        "low": 65.09,
+        "vol": 462001.39,
+        "high": 67.88,
+        "open": 67.04,
+        "close": 65.29,
+        "amount": 3056729.31,
+        "pe_ttm": 12.322,
+        "circ_mv": 10364524.3813,
+        "pct_chg": -2.857,
+        "total_mv": 13535997.8835,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-10-30",
+        "turnover_rate": 2.9103
+       },
+       {
+        "pb": 2.779,
+        "low": 67.18,
+        "vol": 332258.28,
+        "high": 68.77,
+        "open": 67.93,
+        "close": 67.21,
+        "amount": 2256686.11,
+        "pe_ttm": 12.6844,
+        "circ_mv": 10669316.6437,
+        "pct_chg": -1.495,
+        "total_mv": 13934054.4915,
+        "stock_name": "阳光电源",
+        "trade_date": "2026-10-29",
+        "turnover_rate": 2.093
+       }
+      ],
+      "rows": 30,
+      "stock": {
+       "name": "阳光电源",
+       "matched": "阳光电源",
+       "ts_code": "300274.SZ"
+      },
+      "columns": [
+       "trade_date",
+       "stock_name",
+       "close",
+       "open",
+       "high",
+       "low",
+       "vol",
+       "amount",
+       "pct_chg",
+       "pe_ttm",
+       "pb",
+       "total_mv",
+       "circ_mv",
+       "turnover_rate"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 363
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_a80d1aa217a74ebab6c089c6",
+       "name": "verify_forecasts",
+       "arguments": "{\"stock\": \"阳光电源\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 6809,
+     "completion_tokens": 59,
+     "cached_tokens": 6784
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_7687af382fac45009c5da3ac",
+       "name": "get_forecasts",
+       "arguments": "{\"stock\": \"阳光电源\"}"
+      },
+      {
+       "id": "call_c45252e256504c2b8df28638",
+       "name": "summarize_sell_side",
+       "arguments": "{\"stock\": \"阳光电源\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 7001,
+     "completion_tokens": 121,
+     "cached_tokens": 6784
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_627c4fc0ec7245f69a33a56e",
+       "name": "query_financials",
+       "arguments": "{\"stock\": \"阳光电源\", \"metrics\": [\"营收\", \"净利润\", \"毛利率\", \"每股收益\"], \"time\": \"最近两年\"}"
+      },
+      {
+       "id": "call_8d2402f13b6b484c9e56ca5d",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 16297, \"question\": \"这篇报告里，高盛对阳光电源2026年二季度的实际业绩与市场/其自身此前预期的偏差是怎么描述的？具体数字是多少？\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 10137,
+     "completion_tokens": 463,
+     "cached_tokens": 6912
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_053358db375c4e488da9112a",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"阳光电源\"], \"metrics\": [\"营收\", \"净利润\", \"每股收益\"], \"time\": \"最近两年\", \"mode\": \"single\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 11475,
+     "completion_tokens": 120,
+     "cached_tokens": 10112
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_258345b7eec9492a89daf12e",
+       "name": "disclosure_calendar",
+       "arguments": "{\"stock\": \"阳光电源\", \"periods\": 4}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 13364,
+     "completion_tokens": 1622,
+     "cached_tokens": 11392
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_f4c290f7a7d54d2e8166dd5e",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"metrics\": [\"收盘价\", \"总市值\", \"市盈率\", \"市净率\"], \"stocks\": [\"阳光电源\"], \"time\": \"最近一年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 13718,
+     "completion_tokens": 663,
+     "cached_tokens": 13312
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "## 直接结论\n\n**平台的历史“预测兑现校验”对阳光电源跑不出结果**：verified_groups = 0，原因是库里对它的盈利预测记录都是 2026 年 9 月以后发布、预测期间为 2026E–2028E（年报还没出），另外 4 条目标价记录不在校验口径内（工具跳过 target_price）。所以没有“命中率/平均偏差”这类统计可给。\n\n但用两个可核对的检查点看，**2026 这一轮券商预测目前的可信度偏低**：高盛自己的报告承认当季收入比其预测低 34%，而且前三季的实际进度落后于全年预测所需的节奏。\n\n## 依据一：高盛已自认当季预测偏高\n\n高盛 2026-09-01《阳光电源（300274.SZ）2026 二季度销售不及预期》（report_id 16297，评级“中性”，12 个月目标价 114 元，按 20 倍 2027E PE）核心观点：\n- “2Q26 收入 153.52 亿元同比降 37%，净利润 29.67 亿元降 24%，**收入较高盛预期低 34%**”\n- 同时下修：“下调 2026–2030E 净利润预测平均 3%，目标价由 128.9 元降至 114 元”\n\n这两个数与财报口径吻合（2025Q2 单季营收 244.97 亿、净利 39.09 亿，对应 -37%/-24%），可以确认是高盛自己的判断，非转述。\n\n## 依据二：2026E 预测隐含的 Q4 大幅跳升尚未兑现\n\n| 项目 | 数值 | 来源/口径 |\n|---|---|---|\n| 2026 前三季营收 | 488.63 亿（同比 -26.4%） | 三季报（10-31 披露） |\n| 2026 前三季净利 | 65.99 亿（同比 -44.5%），EPS 3.21 元 | 三季报 |\n| 其中 Q3 单季净利 | 13.41 亿（同比 -67.7%） | 单季=三季报-中报 |\n| 2025 全年净利 / 2025Q4 单季 | 134.61 亿 / 15.80 亿 | 2025 年报 |\n| 高盛 2026E 净利 | 109.74 亿（EPS 5.29） | 16297 |\n| 伯恩斯坦 2026E EPS | 6.93 元（隐含净利约 143.7 亿） | 16801，2026-10-12 |\n\n换算一下：要完成高盛的 109.74 亿，Q4 单季需赚 **43.75 亿，是 2025Q4 的 2.8 倍**；要完成伯恩斯坦隐含的 143.7 亿，Q4 需 **77.6 亿，约 5 倍**。而 2025 年前三季占全年利润 88%，今年前三季只占高盛全年预测的 60%。Q3 利润还在加速下滑（-67.7%，Q2 为 -24%），这个缺口不太容易靠 Q4 补上。\n\n## 依据三：预测分歧本身很大，且时点已滞后\n\n- 2026E EPS 只有 2 家：5.29（高盛）/ 6.93（伯恩斯坦），均值 6.11，**变异系数 19%**，分歧不算小；“方向=上修”因样本仅 2–3 条，参考价值有限。\n- 目标价 4 家：高盛 114（中性）、摩根大通 140（维持超配）、瑞银 144、伯恩斯坦 151，均值 132.67 元。\n- 但**最新收盘 66.23 元（2026-12-09），PE_TTM 16.8 倍、PB 2.78、总市值 1373 亿**；现价只有目标价均值的一半。这些 9–10 月的目标价对应的是股价高位，10-31 三季报披露后未见新记录，**目标价严重滞后于股价与基本面**，不能当作当前一致预期使用。\n\n## 结论怎么说\n\n- “准不准”这件事：**过去期间无法校验（无样本）**；对 2026 年的预测，要以 2027 年 4 月左右年报（2026 年报预约披露日 2026-04-01 为 2025 年报的历史值，2026 年报大概率次年 4 月初）才能正式验证。\n- 从现有信息推断：**收入端券商已经错过一次（高盛自认 -34%），利润端 2026E 的乐观情形（EPS 6.9）压力最大，高盛 5.29 的 EPS 也要求 Q4 逆季节性爆发**。引用这些预测时建议打折看，并把“Q4 单季能否做到 40 亿以上净利”作为校验点。\n\n## 后续观察点\n\n1. 2026 年报（约 2027 年 4 月初）：看 Q4 单季净利落在 15 亿量级还是 40 亿量级，直接判定这轮预测准不准；\n2. 高盛提到的储能转向分布式 AIDC（已获 2GWh 订单、在手管线超 10GWh）与光伏 EPC（1H26 净亏 3.80 亿）的边际变化；\n3. 美国业务受法规影响是否收缩——这是目标价分歧（114 vs 151）的主要来源之一。\n\n以上为数据与口径梳理，不构成投资建议。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 15807,
+     "completion_tokens": 3754,
+     "cached_tokens": 13312
+    }
+   }
+  ],
+  "final_text": "## 直接结论\n\n**平台的历史“预测兑现校验”对阳光电源跑不出结果**：verified_groups = 0，原因是库里对它的盈利预测记录都是 2026 年 9 月以后发布、预测期间为 2026E–2028E（年报还没出），另外 4 条目标价记录不在校验口径内（工具跳过 target_price）。所以没有“命中率/平均偏差”这类统计可给。\n\n但用两个可核对的检查点看，**2026 这一轮券商预测目前的可信度偏低**：高盛自己的报告承认当季收入比其预测低 34%，而且前三季的实际进度落后于全年预测所需的节奏。\n\n## 依据一：高盛已自认当季预测偏高\n\n高盛 2026-09-01《阳光电源（300274.SZ）2026 二季度销售不及预期》（report_id 16297，评级“中性”，12 个月目标价 114 元，按 20 倍 2027E PE）核心观点：\n- “2Q26 收入 153.52 亿元同比降 37%，净利润 29.67 亿元降 24%，**收入较高盛预期低 34%**”\n- 同时下修：“下调 2026–2030E 净利润预测平均 3%，目标价由 128.9 元降至 114 元”\n\n这两个数与财报口径吻合（2025Q2 单季营收 244.97 亿、净利 39.09 亿，对应 -37%/-24%），可以确认是高盛自己的判断，非转述。\n\n## 依据二：2026E 预测隐含的 Q4 大幅跳升尚未兑现\n\n| 项目 | 数值 | 来源/口径 |\n|---|---|---|\n| 2026 前三季营收 | 488.63 亿（同比 -26.4%） | 三季报（10-31 披露） |\n| 2026 前三季净利 | 65.99 亿（同比 -44.5%），EPS 3.21 元 | 三季报 |\n| 其中 Q3 单季净利 | 13.41 亿（同比 -67.7%） | 单季=三季报-中报 |\n| 2025 全年净利 / 2025Q4 单季 | 134.61 亿 / 15.80 亿 | 2025 年报 |\n| 高盛 2026E 净利 | 109.74 亿（EPS 5.29） | 16297 |\n| 伯恩斯坦 2026E EPS | 6.93 元（隐含净利约 143.7 亿） | 16801，2026-10-12 |\n\n换算一下：要完成高盛的 109.74 亿，Q4 单季需赚 **43.75 亿，是 2025Q4 的 2.8 倍**；要完成伯恩斯坦隐含的 143.7 亿，Q4 需 **77.6 亿，约 5 倍**。而 2025 年前三季占全年利润 88%，今年前三季只占高盛全年预测的 60%。Q3 利润还在加速下滑（-67.7%，Q2 为 -24%），这个缺口不太容易靠 Q4 补上。\n\n## 依据三：预测分歧本身很大，且时点已滞后\n\n- 2026E EPS 只有 2 家：5.29（高盛）/ 6.93（伯恩斯坦），均值 6.11，**变异系数 19%**，分歧不算小；“方向=上修”因样本仅 2–3 条，参考价值有限。\n- 目标价 4 家：高盛 114（中性）、摩根大通 140（维持超配）、瑞银 144、伯恩斯坦 151，均值 132.67 元。\n- 但**最新收盘 66.23 元（2026-12-09），PE_TTM 16.8 倍、PB 2.78、总市值 1373 亿**；现价只有目标价均值的一半。这些 9–10 月的目标价对应的是股价高位，10-31 三季报披露后未见新记录，**目标价严重滞后于股价与基本面**，不能当作当前一致预期使用。\n\n## 结论怎么说\n\n- “准不准”这件事：**过去期间无法校验（无样本）**；对 2026 年的预测，要以 2027 年 4 月左右年报（2026 年报预约披露日 2026-04-01 为 2025 年报的历史值，2026 年报大概率次年 4 月初）才能正式验证。\n- 从现有信息推断：**收入端券商已经错过一次（高盛自认 -34%），利润端 2026E 的乐观情形（EPS 6.9）压力最大，高盛 5.29 的 EPS 也要求 Q4 逆季节性爆发**。引用这些预测时建议打折看，并把“Q4 单季能否做到 40 亿以上净利”作为校验点。\n\n## 后续观察点\n\n1. 2026 年报（约 2027 年 4 月初）：看 Q4 单季净利落在 15 亿量级还是 40 亿量级，直接判定这轮预测准不准；\n2. 高盛提到的储能转向分布式 AIDC（已获 2GWh 订单、在手管线超 10GWh）与光伏 EPC（1H26 净亏 3.80 亿）的边际变化；\n3. 美国业务受法规影响是否收缩——这是目标价分歧（114 vs 151）的主要来源之一。\n\n以上为数据与口径梳理，不构成投资建议。"
+ }
+}

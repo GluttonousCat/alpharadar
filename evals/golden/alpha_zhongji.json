@@ -1,0 +1,484 @@
+{
+ "golden_version": 1,
+ "id": "alpha_zhongji",
+ "type": "alpha",
+ "source": "agent_cases",
+ "source_run_id": "86395f8e-d4ca-43f0-ab33-d9b95b2ddf6a",
+ "recorded_at": "2026-12-10 00:21:03",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "中际旭创的预期差怎么样",
+ "history": [],
+ "expect": {
+  "tools_any": [
+   "analyze_alpha"
+  ],
+  "contains_any": [
+   "预期",
+   "分歧"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "analyze_alpha",
+    "args": {
+     "stock": "中际旭创"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "table": {
+       "data": [
+        {
+         "value": "2份/2家",
+         "metric": "预测覆盖",
+         "signal": "NA"
+        },
+        {
+         "value": 0.009,
+         "metric": "预测分歧度CV",
+         "signal": "分歧小"
+        },
+        {
+         "value": "持平",
+         "metric": "预测方向",
+         "signal": "-1.3%"
+        },
+        {
+         "value": 178.13,
+         "metric": "营收同比(累计)",
+         "signal": "高位平稳"
+        },
+        {
+         "value": 171.83,
+         "metric": "单季营收同比",
+         "signal": "高位平稳"
+        },
+        {
+         "value": 211.81,
+         "metric": "净利同比(累计)",
+         "signal": "高位降速"
+        },
+        {
+         "value": 46.39,
+         "metric": "毛利率",
+         "signal": "上行"
+        },
+        {
+         "value": 4.6,
+         "metric": "PE(TTM)分位",
+         "signal": "现值18.31"
+        },
+        {
+         "value": 4.3,
+         "metric": "PB分位",
+         "signal": "现值5.03"
+        }
+       ],
+       "rows": 9,
+       "columns": [
+        "metric",
+        "value",
+        "signal"
+       ]
+      },
+      "quadrants": {
+       "name": "中际旭创",
+       "views": [
+        {
+         "org": "高盛",
+         "date": "2026-12-08",
+         "title": "新兴市场每周资金流监测：韩国引领本周60亿美元外资买入，印度持续流入，对冲基金亚洲配置降至历史低位",
+         "rating": null,
+         "core_view": "",
+         "lead_evidence": {
+          "kind": "industry",
+          "source": {
+           "page": 17,
+           "quote": "Exhibit 59: Margin balances have retreated from record highs in absolute terms but remain elevated across North Asia",
+           "segment": 17
+          },
+          "stance": "observation",
+          "statement": "北亚保证金余额已从历史高位回落，但绝对水平仍高。",
+          "attribution": "broker",
+          "insight_type": "watchpoints"
+         },
+         "material_type": "original",
+         "rating_source": null
+        },
+        {
+         "org": "高盛",
+         "date": "2026-12-07",
+         "title": "指数策略：富时全球股票指数系列调整审议及资金流影响（2026年12月）",
+         "rating": null,
+         "core_view": "【券商·预期】高盛回顾过去五年FTSE All World（发达市场）再平衡指出，新增成分股在初始公告前后波动期后跑赢被删除成分股，历史规律显示临近生效日有温和超额表现。（PDF 第5页）",
+         "lead_evidence": {
+          "kind": "industry",
+          "source": {
+           "page": 5,
+           "quote": "Exhibit 5: FTSE All World (Developed): Additions outperformed deletions after a volatile period around the initial announcement; historical patterns suggest mild outperformance toward the effective date.",
+           "segment": 7
+          },
+          "stance": "expectation",
+          "statement": "高盛回顾过去五年FTSE All World（发达市场）再平衡指出，新增成分股在初始公告前后波动期后跑赢被删除成分股，历史规律显示临近生效日有温和超额表现。",
+          "attribution": "broker",
+          "insight_type": "theses"
+         },
+         "material_type": "original",
+         "rating_source": null
+        },
+        {
+         "org": "野村证券",
+         "date": "2026-12-06",
+         "title": "英伟达GTC大会释放重磅信号，AI算力正式迈向太空，下一轮机会指向这几大产业链",
+         "rating": null,
+         "core_view": "",
+         "lead_evidence": {
+          "kind": "driver",
+          "source": {
+           "page": 2,
+           "quote": "一方面，英伟达与SpaceX合作推出Kyber Galaxy太空计算平台，计划2027年在近地轨道完成首次部署，意味着太空算力数据中心开始从概念走向实际订单落地。",
+           "segment": 2
+          },
+          "stance": "expectation",
+          "statement": "一方面，英伟达与SpaceX合作推出Kyber Galaxy太空计算平台，计划2027年在近地轨道完成首次部署，意味着太空算力数据中心开始从概念走向实际订单落地。",
+          "attribution": "unknown",
+          "insight_type": "theses"
+         },
+         "material_type": "commentary",
+         "rating_source": null
+        },
+        {
+         "org": "野村",
+         "date": "2026-12-06",
+         "title": "全球AI趋势追踪：英伟达华盛顿GTC大会要点",
+         "rating": null,
+         "core_view": "【券商·预期】野村科技团队认为，太空AIDC市场已进入订单跟踪阶段；英伟达与SpaceX有望成为太空AIDC基础设施的首批先行者，其组件供应合作伙伴可能从初期订单中受益。（PDF 第1页）",
+         "lead_evidence": {
+          "kind": "driver",
+          "source": {
+           "page": 1,
+           "quote": "According to our tech team’s report (Greater China Satellites – Space AIDC 2027-28 outlook), the space AIDC market has now entered the order tracking stage; NVIDIA/SpaceX look to be the first movers for space AIDC infrastructure, and their component supply partners could benefit from the initial orders.",
+           "segment": 1
+          },
+          "stance": "expectation",
+          "statement": "野村科技团队认为，太空AIDC市场已进入订单跟踪阶段；英伟达与SpaceX有望成为太空AIDC基础设施的首批先行者，其组件供应合作伙伴可能从初期订单中受益。",
+          "attribution": "broker",
+          "insight_type": "theses"
+         },
+         "material_type": "original",
+         "rating_source": null
+        },
+        {
+         "org": "野村",
+         "date": "2026-12-04",
+         "title": "全球AI趋势追踪：AWS reInvent 2026大会要点",
+         "rating": null,
+         "core_view": "【券商·预期】野村认为，AWS积极开发ASIC芯片应使其供应链合作伙伴受益，包括中际旭创和生益电子。（PDF 第1页）",
+         "lead_evidence": {
+          "kind": "driver",
+          "source": {
+           "page": 1,
+           "quote": "We think the company's proactive development on its ASIC chip should benefit its supply chain partners, such as InnoLight (300308 CH / 3308 HK, Buy) and Shengyi Electronics (688183 CH, Buy).",
+           "segment": 1
+          },
+          "stance": "expectation",
+          "statement": "野村认为，AWS积极开发ASIC芯片应使其供应链合作伙伴受益，包括中际旭创和生益电子。",
+          "attribution": "broker",
+          "insight_type": "theses"
+         },
+         "material_type": "original",
+         "rating_source": null
+        }
+       ],
+       "ts_code": "300308.SZ",
+       "forecast": [
+        {
+         "cv": 0.009,
+         "mean": 1204.0,
+         "unit": "元",
+         "n_orgs": 2,
+         "direction": "持平",
+         "drift_pct": -1.3,
+         "n_forecasts": 2,
+         "forecast_type": "target_price",
+         "forecast_period": "NA"
+        }
+       ],
+       "momentum": [
+        {
+         "or_yoy": 122.64,
+         "end_date": "2024-12-31",
+         "q_sales_yoy": 77.61,
+         "netprofit_yoy": 137.93,
+         "grossprofit_margin": 33.8
+        },
+        {
+         "or_yoy": 37.82,
+         "end_date": "2025-03-31",
+         "q_sales_yoy": 37.82,
+         "netprofit_yoy": 56.83,
+         "grossprofit_margin": 36.7
+        },
+        {
+         "or_yoy": 36.95,
+         "end_date": "2025-06-30",
+         "q_sales_yoy": 36.25,
+         "netprofit_yoy": 69.4,
+         "grossprofit_margin": 39.33
+        },
+        {
+         "or_yoy": 44.43,
+         "end_date": "2025-09-30",
+         "q_sales_yoy": 56.83,
+         "netprofit_yoy": 90.05,
+         "grossprofit_margin": 40.74
+        },
+        {
+         "or_yoy": 60.25,
+         "end_date": "2025-12-31",
+         "q_sales_yoy": 102.08,
+         "netprofit_yoy": 108.78,
+         "grossprofit_margin": 42.04
+        },
+        {
+         "or_yoy": 192.12,
+         "end_date": "2026-03-31",
+         "q_sales_yoy": 192.12,
+         "netprofit_yoy": 262.28,
+         "grossprofit_margin": 46.06
+        },
+        {
+         "or_yoy": 182.49,
+         "end_date": "2026-06-30",
+         "q_sales_yoy": 174.57,
+         "netprofit_yoy": 241.7,
+         "grossprofit_margin": 46.25
+        },
+        {
+         "trend": {
+          "gm_trend": "上行",
+          "or_yoy_trend": "高位平稳",
+          "q_sales_yoy_trend": "高位平稳",
+          "netprofit_yoy_trend": "高位降速"
+         },
+         "or_yoy": 178.13,
+         "end_date": "2026-09-30",
+         "q_sales_yoy": 171.83,
+         "netprofit_yoy": 211.81,
+         "grossprofit_margin": 46.39
+        }
+       ],
+       "valuation": {
+        "pb": {
+         "latest": 5.03,
+         "pct_rank": 4.3
+        },
+        "n_days": 699,
+        "pe_ttm": {
+         "latest": 18.31,
+         "pct_rank": 4.6
+        }
+       }
+      }
+     },
+     "tool": "analyze_alpha",
+     "warnings": [],
+     "elapsed_ms": 725
+    }
+   },
+   {
+    "name": "industry_peers",
+    "args": {
+     "limit": 8,
+     "stock": "中际旭创"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "data": [
+       {
+        "pb": 5.03,
+        "roe": 35.83,
+        "name": "中际旭创",
+        "pe_ttm": 18.31,
+        "ts_code": "300308.SZ",
+        "total_mv": 47420123.09,
+        "netprofit_yoy": 211.81,
+        "grossprofit_margin": 46.39
+       },
+       {
+        "pb": 8.85,
+        "roe": 49.57,
+        "name": "新易盛",
+        "pe_ttm": 16.97,
+        "ts_code": "300502.SZ",
+        "total_mv": 24742639.28,
+        "netprofit_yoy": 79.74,
+        "grossprofit_margin": 47.69
+       },
+       {
+        "pb": 11.17,
+        "roe": 37.73,
+        "name": "长飞光纤",
+        "pe_ttm": 32.23,
+        "ts_code": "601869.SH",
+        "total_mv": 20854929.67,
+        "netprofit_yoy": 1204.63,
+        "grossprofit_margin": 55.31
+       },
+       {
+        "pb": 22.74,
+        "roe": 34.48,
+        "name": "天孚通信",
+        "pe_ttm": 56.79,
+        "ts_code": "300394.SZ",
+        "total_mv": 14965029.45,
+        "netprofit_yoy": 42.18,
+        "grossprofit_margin": 62.56
+       },
+       {
+        "pb": 1.71,
+        "roe": 5.29,
+        "name": "中兴通讯",
+        "pe_ttm": 30.03,
+        "ts_code": "000063.SZ",
+        "total_mv": 13082967.92,
+        "netprofit_yoy": -23.71,
+        "grossprofit_margin": 25.18
+       },
+       {
+        "pb": 2.58,
+        "roe": 17.93,
+        "name": "亨通光电",
+        "pe_ttm": 14.76,
+        "ts_code": "600487.SH",
+        "total_mv": 9544938.03,
+        "netprofit_yoy": 159.42,
+        "grossprofit_margin": 19.53
+       },
+       {
+        "pb": 16.01,
+        "roe": 20.08,
+        "name": "锐捷网络",
+        "pe_ttm": 84.32,
+        "ts_code": "301165.SZ",
+        "total_mv": 9249863.63,
+        "netprofit_yoy": 58.87,
+        "grossprofit_margin": 32.11
+       },
+       {
+        "pb": 5.82,
+        "roe": 10.13,
+        "name": "光迅科技",
+        "pe_ttm": 58.83,
+        "ts_code": "002281.SZ",
+        "total_mv": 8893816.35,
+        "netprofit_yoy": 78.65,
+        "grossprofit_margin": 25.52
+       }
+      ],
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "sw_l2": "通信设备",
+      "peers_total": 82,
+      "target_ranks": {
+       "pb": {
+        "of": 82,
+        "rank": 51
+       },
+       "roe": {
+        "of": 82,
+        "rank": 3
+       },
+       "pe_ttm": {
+        "of": 58,
+        "rank": 6
+       },
+       "total_mv": {
+        "of": 82,
+        "rank": 1
+       },
+       "netprofit_yoy": {
+        "of": 82,
+        "rank": 6
+       }
+      },
+      "total_mv_unit": "万元"
+     },
+     "tool": "industry_peers",
+     "warnings": [],
+     "elapsed_ms": 2375
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_4d700b02206e4e8684ebd85a",
+       "name": "analyze_alpha",
+       "arguments": "{\"stock\": \"中际旭创\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 2103,
+     "completion_tokens": 71,
+     "cached_tokens": 1920
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_ccee23a7f0dc484284ec495f",
+       "name": "industry_peers",
+       "arguments": "{\"stock\": \"中际旭创\", \"limit\": 8}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3814,
+     "completion_tokens": 113,
+     "cached_tokens": 2048
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "## 结论：预期差集中在「估值端」，业绩端几乎没有预期差\n\n中际旭创当前呈现出一种**比较少见的不对称组合**：基本面动量极强，估值处于三年最低区域，但卖方预期几乎没有上修，覆盖也偏稀薄。这更像是市场对「高增速能否持续」仍存疑，而不是券商预期尚未跟上业绩。\n\n**① 预测端：一致但冷清（预期差低）**\n- 仅有 **2 家机构**给出目标价，均值 1204 元，分歧度 CV 仅 **0.9%**（几乎无分歧），方向标注「持平」，近一季 **微下修 1.3%**。\n- 解读：这种「高度一致 + 不修正 + 覆盖少」的状态，说明预期没有形成分歧，也没有被上调动量推动；因此不存在典型的「预期上修 → 预期差兑现」路径。\n\n**② 财务动量：仍然很强（这是最有力的支撑）**\n- 2026 年前三季度累计：营收 +178.1%、归母净利 +211.8%、毛利率 **46.39%**（Q1 46.06% → 中报 46.25% → 三季报 46.39%，连续抬升）。\n- 单季营收同比 +171.8%，处于高位且平稳；净利同比从 +262% 降至 +241.7%，再降至 +211.8%，属于**高位基数带来的降速**，绝对值仍未走弱。\n- 对比 2024 全年（营收 +122.6%、净利 +137.9%、毛利率 33.8%），2026 年是「增速再上台阶 + 毛利率跳升 12 个百分点」的组合。\n\n**③ 估值：三年 4.6% 分位（关键矛盾）**\n- PE-TTM **18.31 倍**，处三年 **4.6% 分位**；PB 5.03 倍，处 **4.3% 分位**。\n- 以 200%+ 的利润增速对应 18 倍 PE，意味着市场基本按「这轮高增速不可持续、明年会显著回落」在定价。**这才是预期差真正的所在：估值隐含的持续性质疑，vs 财报给出的连续三个季度毛利率上行的证据。**\n\n**④ 研报观点：本节资料未能支撑公司层面的判断**\n- 近期入库材料涉及高盛资金流与 FTSE 指数调整、野村关于英伟达 GTC 与太空 AIDC 的行业观点，**均未披露针对中际旭创的评级或目标价**。所以「机构怎么说这家公司」这一维度，本轮材料范围内信息不足，不能作为预期差依据。\n\n**同业位置（申万二级「通信设备」82 家）**\n- PE-TTM 18.31 倍，行业第 6 低；ROE 35.83%，行业第 3 高；净利同比 +211.8%，行业第 6。\n- 与光模块同业对比：新易盛 PE 16.97、PB 8.85；天孚通信 PE 56.79、PB 22.74；光迅科技 PE 58.83。旭创 **PE 与最低者接近，但 PB 仅为天孚 1/4**，在盈利最强的几家里估值最不「溢价」。\n\n**后续观察点**\n1. 卖方目标价是否从「持平微降」转为上修、覆盖机构数是否增加——这是预期差被市场真正发现的信号；\n2. Q4 单季毛利率能否守住 46% 一线（当前走势是判断估值分位能否修复的核心）；\n3. 净利同比继续降速的斜率——若增速回落到 100% 以内，18 倍 PE 的「便宜」标签需要重新计算。\n\n*以上为平台数据的量化梳理，不构成投资建议。*",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 4708,
+     "completion_tokens": 1482,
+     "cached_tokens": 3712
+    }
+   }
+  ],
+  "final_text": "## 结论：预期差集中在「估值端」，业绩端几乎没有预期差\n\n中际旭创当前呈现出一种**比较少见的不对称组合**：基本面动量极强，估值处于三年最低区域，但卖方预期几乎没有上修，覆盖也偏稀薄。这更像是市场对「高增速能否持续」仍存疑，而不是券商预期尚未跟上业绩。\n\n**① 预测端：一致但冷清（预期差低）**\n- 仅有 **2 家机构**给出目标价，均值 1204 元，分歧度 CV 仅 **0.9%**（几乎无分歧），方向标注「持平」，近一季 **微下修 1.3%**。\n- 解读：这种「高度一致 + 不修正 + 覆盖少」的状态，说明预期没有形成分歧，也没有被上调动量推动；因此不存在典型的「预期上修 → 预期差兑现」路径。\n\n**② 财务动量：仍然很强（这是最有力的支撑）**\n- 2026 年前三季度累计：营收 +178.1%、归母净利 +211.8%、毛利率 **46.39%**（Q1 46.06% → 中报 46.25% → 三季报 46.39%，连续抬升）。\n- 单季营收同比 +171.8%，处于高位且平稳；净利同比从 +262% 降至 +241.7%，再降至 +211.8%，属于**高位基数带来的降速**，绝对值仍未走弱。\n- 对比 2024 全年（营收 +122.6%、净利 +137.9%、毛利率 33.8%），2026 年是「增速再上台阶 + 毛利率跳升 12 个百分点」的组合。\n\n**③ 估值：三年 4.6% 分位（关键矛盾）**\n- PE-TTM **18.31 倍**，处三年 **4.6% 分位**；PB 5.03 倍，处 **4.3% 分位**。\n- 以 200%+ 的利润增速对应 18 倍 PE，意味着市场基本按「这轮高增速不可持续、明年会显著回落」在定价。**这才是预期差真正的所在：估值隐含的持续性质疑，vs 财报给出的连续三个季度毛利率上行的证据。**\n\n**④ 研报观点：本节资料未能支撑公司层面的判断**\n- 近期入库材料涉及高盛资金流与 FTSE 指数调整、野村关于英伟达 GTC 与太空 AIDC 的行业观点，**均未披露针对中际旭创的评级或目标价**。所以「机构怎么说这家公司」这一维度，本轮材料范围内信息不足，不能作为预期差依据。\n\n**同业位置（申万二级「通信设备」82 家）**\n- PE-TTM 18.31 倍，行业第 6 低；ROE 35.83%，行业第 3 高；净利同比 +211.8%，行业第 6。\n- 与光模块同业对比：新易盛 PE 16.97、PB 8.85；天孚通信 PE 56.79、PB 22.74；光迅科技 PE 58.83。旭创 **PE 与最低者接近，但 PB 仅为天孚 1/4**，在盈利最强的几家里估值最不「溢价」。\n\n**后续观察点**\n1. 卖方目标价是否从「持平微降」转为上修、覆盖机构数是否增加——这是预期差被市场真正发现的信号；\n2. Q4 单季毛利率能否守住 46% 一线（当前走势是判断估值分位能否修复的核心）；\n3. 净利同比继续降速的斜率——若增速回落到 100% 以内，18 倍 PE 的「便宜」标签需要重新计算。\n\n*以上为平台数据的量化梳理，不构成投资建议。*"
+ }
+}

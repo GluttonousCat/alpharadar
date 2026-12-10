@@ -1,0 +1,2494 @@
+{
+ "golden_version": 1,
+ "id": "traj-user-8-web-911dca03-e05c-46be-86f8-2ea67b20f5a2-1",
+ "type": "auto",
+ "source": "trajectory",
+ "source_run_id": "424014e2-02a8-48ba-9107-165bdfdd3608",
+ "recorded_at": "2026-12-10 00:43:14",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "看看下面这两篇研报的内容。\n美银「全球外汇周报：美元之山」\n高盛「2027 全球利率展望」「GOAL 启航」",
+ "history": [],
+ "expect": {},
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 15,
+     "keywords": [
+      "全球外汇周报",
+      "美元",
+      "全球利率展望",
+      "GOAL",
+      "高盛",
+      "美银"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 61,
+      "reports": [
+       {
+        "org": "美银证券",
+        "title": "美银证券-全球外汇周报：美元之山",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 814251518418882,
+        "symbols": null,
+        "copy_key": "d9f66ee92d9a27095a921241022591d2",
+        "report_id": 18920,
+        "topic_rank": 0,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "全球外汇周报"
+       },
+       {
+        "org": null,
+        "title": "野村-美元兑人民币中间价模型：预测值6.6652.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 214284522412121,
+        "symbols": null,
+        "copy_key": "bde12d2d4ec6ee0b971ccd16d3589790",
+        "report_id": 21151,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": null,
+        "title": "摩根大通-中国金属活动追踪：90美元吨铁矿石处于边际成本，11月巴西铁矿石出口同比约降4%、上周环比约降7%.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451244188882,
+        "symbols": null,
+        "copy_key": "8f0dc926e23b895e9802c0260b066480",
+        "report_id": 21118,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": null,
+        "title": "摩根士丹利-跨资产聚焦：收益率上行，美元走强.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522158242,
+        "symbols": null,
+        "copy_key": "af89e0715d451023f358c652840918d3",
+        "report_id": 21114,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "野村",
+        "title": "美元兑人民币中间价模型：预测值6.6661",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 814282115241442,
+        "symbols": null,
+        "copy_key": "e7b627f9043b759586b2085b49600d4d",
+        "report_id": 20953,
+        "topic_rank": 0,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Fig. 1: Top 4 weighted overnight contribution to projected change (without counter-cyclical factor)\n[图表]\n[图表解读｜模型读图]\n图表类型：柱状图\n标题：Top 4 weighted contribution to projected change (pips)\n坐标轴·图例·标签：Y轴范围从0到-16，单位为pips；X轴类别为GBP、EUR、JPY、KRW；图例显示红色方块代表数据系列。\n数据点：GBP约为-4；EUR约为-6；JPY约为-7.5；KRW约为-13.5。",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "未计入逆周期因子时，隔夜主要货币对预测中间价变化的加权贡献分别为：韩元约-13.5 pips、日元约-7.5 pips、欧元约-6 pips、英镑约-4 pips。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "高盛",
+        "title": "新兴市场每周资金流监测：韩国引领本周60亿美元外资买入，印度持续流入，对冲基金亚洲配置降至历史低位",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 584515882548824,
+        "symbols": null,
+        "copy_key": "10c69bde30468a9eae374549ae3e8289",
+        "report_id": 20949,
+        "topic_rank": 0,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "industry",
+         "source": {
+          "page": 17,
+          "quote": "Exhibit 59: Margin balances have retreated from record highs in absolute terms but remain elevated across North Asia",
+          "segment": 17
+         },
+         "stance": "observation",
+         "statement": "北亚保证金余额已从历史高位回落，但绝对水平仍高。",
+         "attribution": "broker",
+         "insight_type": "watchpoints"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "美银证券",
+        "title": "流动洞察：美元——囤积风险",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 214282254142451,
+        "symbols": null,
+        "copy_key": "983b9649e5ae3701bc7c6568fde5a6de",
+        "report_id": 19822,
+        "topic_rank": 0,
+        "publish_date": "2026-12-05",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "High US rates remain the anchor, with rotation more likely than dollar selling until the market narrative shifts from Fed hikes to cuts.",
+          "segment": 1
+         },
+         "stance": "conditional",
+         "statement": "美银证券认为，美国高利率仍是锚，在市场叙事从美联储加息转向降息之前，资金轮动比抛售美元更可能发生。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "野村",
+        "title": "美元兑人民币中间价模型：预测值6.6580",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 584515524844224,
+        "symbols": null,
+        "copy_key": "4ee097e00937bd943a4202813d7e7026",
+        "report_id": 19814,
+        "topic_rank": 0,
+        "publish_date": "2026-12-05",
+        "lead_evidence": {
+         "kind": "valuation",
+         "source": {
+          "page": 1,
+          "quote": "Model projection with counter-cyclical factor: 6.6775 (277 pips lower from previous fix).",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "含逆周期因子的模型预测为6.6775，较前次中间价低277个基点。",
+         "attribution": "broker",
+         "insight_type": "assumptions"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "德意志银行",
+        "title": "黄金：2027年底金价触及5000美元的理由",
+        "market": "商品",
+        "rating": null,
+        "target": "黄金",
+        "file_id": 814282542885252,
+        "symbols": null,
+        "copy_key": "db98433887bd86899f1b3e77fed6b3a0",
+        "report_id": 20966,
+        "topic_rank": 0,
+        "publish_date": "2026-12-04",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Daniel Ghali with a Gold Bull's Manifesto. The global financial system is facing growing stress associated with a decline in demand for US debt, competition for capital, and expanding geopolitical conflicts. Real rates have risen sharply,",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "报告中的黄金策略师在《黄金牛市宣言》中指出，全球金融体系正因美债需求下降、资本竞争和地缘冲突扩大而承压，实际利率大幅上升。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "野村",
+        "title": "美元兑人民币中间价模型：预测值6.6587",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 814282542885122,
+        "symbols": null,
+        "copy_key": "209decddd40936536d597f22c38b848f",
+        "report_id": 20772,
+        "topic_rank": 0,
+        "publish_date": "2026-12-04",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Model projection: 6.6587 versus 6.7079 previous (492 pips lower; 3 pips lower from the previous official spot close).",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "野村模型预计美元兑人民币中间价为6.6587，较前值6.7079低492点，较前一日官方即期收盘价低3点。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "摩根大通",
+        "title": "2027年大宗商品衍生品展望，原油或跌向60美元，黄金波动率仍将维持高位",
+        "market": "商品",
+        "rating": null,
+        "target": "原油",
+        "file_id": 814282582844142,
+        "symbols": null,
+        "copy_key": "fcd89bd83cb8cd0b84c313c3857a512c",
+        "report_id": 21001,
+        "topic_rank": 0,
+        "publish_date": "2026-12-03",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 4,
+          "quote": "摩根大通预计：\n2027年上半年：布伦特原油向75美元/桶回落。\n2027年下半年：布伦特原油进一步向60美元/桶回落。\n为什么看跌原油？\n核心还是供需关系。\n如果地缘政治冲突逐渐缓和，全球原油供应恢复，而需求又没有出现明显超预期增长，那么此前支撑油价的战争溢价就可能逐渐消失。",
+          "segment": 4
+         },
+         "stance": "conditional",
+         "statement": "摩根大通预计：\n2027年上半年：布伦特原油向75美元/桶回落。\n2027年下半年：布伦特原油进一步向60美元/桶回落。\n为什么看跌原油？\n核心还是供需关系。\n如果地缘政治冲突逐渐缓和，全球原油供应恢复，而需求又没有出现明显超预期增长，那么此前支撑油价的战争溢价就可能逐渐消失。",
+         "attribution": "unknown",
+         "insight_type": "theses"
+        },
+        "material_type": "commentary",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "野村",
+        "title": "新加坡利率新观点：建立支付3月IMM 2年期SORA对美元头寸",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 814285158218822,
+        "symbols": null,
+        "copy_key": "438718d1e965e6e8f43fb6881e604ca4",
+        "report_id": 19640,
+        "topic_rank": 0,
+        "publish_date": "2026-11-26",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "However, we expect this spread to compress, due to 1) higher SORA fixings\n2) a rise in the LTD ratio from robust credit growth and signs of deposit competition, 3)\na MAS that is more dovish, and 4) adequate market pricing of the Fed rate path.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "但我们预计该价差将收窄，原因是SORA定盘利率上升、信贷增长强劲推动LTD比率上升并出现存款竞争迹象、MAS更偏鸽派以及市场对美联储路径定价充分。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "野村",
+        "title": "美元兑人民币中间价模型：预测值6.6581",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 814285158218812,
+        "symbols": null,
+        "copy_key": "a7044ff8a4889d1e7fe70ed70ec4e43d",
+        "report_id": 19637,
+        "topic_rank": 0,
+        "publish_date": "2026-11-26",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Fig. 1: Top 4 weighted overnight contribution to projected change (without counter-cyclical factor)\n[图表: Fig. 1]\nTop 4 weighted contribution to projected change (pips)\nMXN | GBP | CAD | EUR",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "野村模型显示，隔夜对预测变动加权贡献最大的四个货币为MXN、GBP、CAD和EUR。",
+         "attribution": "broker",
+         "insight_type": ""
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "伯恩斯坦",
+        "title": "雷神技术（RTX.US）：三体解决方案？深度研究后上调目标价至231美元",
+        "market": "美股",
+        "rating": null,
+        "target": "雷神技术",
+        "file_id": 181452825485152,
+        "symbols": "RTX.US",
+        "copy_key": "09a46e78782cdb051fba186374c412d7",
+        "report_id": 19626,
+        "topic_rank": 0,
+        "publish_date": "2026-11-26",
+        "lead_evidence": {
+         "kind": "valuation",
+         "source": {
+          "page": 2,
+          "quote": "Compared with commercial aero stocks, RTX lies roughly in the middle. But, for defense, which is still more than 50% of revenues, the valuation is considerably more expensive than peers. This profile keeps us at a Market-Perform rating. But, we are at the high end, as there is 18% upside to our target price.",
+          "segment": 2
+         },
+         "stance": "observation",
+         "statement": "伯恩斯坦指出，与商用航空股相比RTX估值处于中间水平，但国防业务仍占其收入一半以上，而国防业务估值明显高于同业，这一估值结构使其维持「市场表现」评级，不过股价距目标价仍有18%上行空间，处于该评级区间的高端。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "摩根大通",
+        "title": "广东松发：马士基46亿美元后续订单，2030年舱位已锁定44%",
+        "market": "A股",
+        "rating": null,
+        "target": "广东松发",
+        "file_id": 412584148518258,
+        "symbols": "603268.SH",
+        "copy_key": "d2c99dce39c7049c46aef440c64ac560",
+        "report_id": 19622,
+        "topic_rank": 0,
+        "publish_date": "2026-11-26",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "The Maersk win adds higher-margin work. The award confirms our\nOctober Snapshot view that Songfa (Hengli) was the strongest contender and\ndoubles Maersk’s backlog at the yard to around 40 ships.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "马士基这笔订单带来更高毛利业务，并确认松发（恒力）是最有力竞争者；该订单使马士基在该船厂的订单积压翻倍至约40艘。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "伯恩斯坦",
+        "title": "戴尔科技：三季度业绩——服务器代工首选，重申跑赢大盘，目标价580美元",
+        "market": "美股",
+        "rating": null,
+        "target": "戴尔科技",
+        "file_id": 214285158452551,
+        "symbols": "DELL.N",
+        "copy_key": "e32e79207c70d790943874f5f3ace6fd",
+        "report_id": 19581,
+        "topic_rank": 0,
+        "publish_date": "2026-11-26",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Revenue grew 24% YoY, with seven consecutive quarters of Dell-IP storage demand growth and an all-time-high proprietary storage mix. AI-related unstructured storage demand grew triple digits for the third consecutive quarter, while PowerStore recorded its tenth consecutive quarter of double-digit growth.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "存储收入同比增长24%，Dell-IP存储需求连续七个季度增长且自有存储占比创新高；AI相关非结构化存储需求连续第三个季度三位数增长，PowerStore连续第十个季度双位数增长。",
+         "attribution": "unknown",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "美元"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-2027年全球利率展望：更好的缓冲垫",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 814251512528212,
+        "symbols": null,
+        "copy_key": "e667213593eeaccc2d5ba23d63470bfd",
+        "report_id": 18903,
+        "topic_rank": 0,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "全球利率展望"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL前瞻：在AI与利率之间——追踪跨资产与黄金相关性",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 412585114512158,
+        "symbols": null,
+        "copy_key": "e5b7b98b434422ff1c97400a04fd4196",
+        "report_id": 20926,
+        "topic_rank": 0,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "AI remains a key driver of cross-asset sentiment. The correlation between the relative performance of AI vs. ex-AI stocks and our Risk Appetite Indicator (RAI) reached multi-year highs over the past 3 months and has remained elevated in recent weeks (Exhibit 1).",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛认为，AI仍是跨资产情绪的关键驱动因素；过去3个月AI股票相对非AI股票的表现与风险偏好指标（RAI）的相关性达到多年高位，近几周仍处高位。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL仓位：仓位重置而非投降式抛售",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 584512551542844,
+        "symbols": null,
+        "copy_key": "4265fa047fb1a525ae8e037d16b7e604",
+        "report_id": 19442,
+        "topic_rank": 0,
+        "publish_date": "2026-11-25",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Our sentiment and positioning indicator fell to the $36^{th}$-ile – the lowest since Liberation Day. Higher volatility, less bullish option positioning (Exhibit 56), coupled with lower risk appetite and less optimistic surveys triggered most of the decline.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛的全球情绪与仓位指标降至36百分位，为“解放日”以来最低；报告将其归因于波动率上升、期权仓位看涨程度下降、风险偏好走低以及调查情绪转弱。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL开盘：风险偏好崩溃与2027年展望",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 214285815881581,
+        "symbols": null,
+        "copy_key": "04b2401dfc7aa912d35acd59cd176ad4",
+        "report_id": 19383,
+        "topic_rank": 0,
+        "publish_date": "2026-11-24",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Markets had a major ‘risk off’ rotation last week with global equities entering a correction and bonds rallying.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛指出，上周市场出现明显的风险偏好回落轮动，全球股市进入调整、债券上涨。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL全球资产配置：2027年展望——在增长见顶附近寻找平衡",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 814251412881182,
+        "symbols": null,
+        "copy_key": "27e1016ec5b4a9668f3f4fe6579ba2cd",
+        "report_id": 19275,
+        "topic_rank": 0,
+        "publish_date": "2026-11-20",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 2,
+          "quote": "We remain modestly pro-risk but favour greater balance across and within assets as nominal and earnings growth peak. Following the 2026 business-cycle acceleration, driven by AI capex and higher energy prices, we expect nominal growth to peak in 2027.",
+          "segment": 2
+         },
+         "stance": "expectation",
+         "statement": "高盛维持温和偏风险，但主张在资产间和资产内部更均衡配置；其判断2026年AI资本开支和高能源价格推动周期加速后，名义增长将在2027年见顶。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL启航：高盛宏观观点与2027年市场定价对标",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 584528285251454,
+        "symbols": null,
+        "copy_key": "1d073ab6b5db73c8c45c50ea95a42d2a",
+        "report_id": 18902,
+        "topic_rank": 0,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL启动：科技崩塌——AI股票轮动出逃延续至中期选举",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 214814844884811,
+        "symbols": null,
+        "copy_key": "de715618ec3c3f07aac60bd4cb0abb49",
+        "report_id": 19461,
+        "topic_rank": 0,
+        "publish_date": "2026-11-03",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "The US earnings season has generally been strong, with S&P 500 EPS growth tracking 33% year-on-year in Q3 2026 but momentum is slowing.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛称美国财报季总体强劲，标普500的2026年三季度EPS同比增长约33%，但动能正在放缓。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL：资产配置",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "file_id": 214814848248441,
+        "symbols": null,
+        "copy_key": "891494353d4e06ab07d3f0eda2c66817",
+        "report_id": 19232,
+        "topic_rank": 0,
+        "publish_date": "2026-11-03",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 2,
+          "quote": "More focused on balance but remain constructive on equities\n\n| 3-Month Horizon | | 12-Month Horizon | |\n| :--- | :--- | :--- | :--- |\n| **Asset Class** | **Weight\\*** | **Asset Class** | **Weight\\*** |\n| Equities | OW | Equities | OW |",
+          "segment": 2
+         },
+         "stance": "expectation",
+         "statement": "高盛在3个月和12个月期限均超配股票，并称在更注重平衡的同时仍对股票保持建设性看法。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL：全球机会资产定位器：给予信贷以平衡——债券逐渐从逆风转为对冲",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 412828485121548,
+        "symbols": null,
+        "copy_key": "5af87cf61f1a27de989f9d55b71c0a83",
+        "report_id": 16889,
+        "topic_rank": 0,
+        "publish_date": "2026-10-13",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL启动：估值重置后，2026年三季度盈利的不对称性更佳",
+        "market": "宏观",
+        "rating": "无",
+        "target": "高尔航空",
+        "file_id": 181515254818482,
+        "symbols": null,
+        "copy_key": "a95d0e56871d4aaa567daa4c1436987a",
+        "report_id": 16885,
+        "topic_rank": 0,
+        "publish_date": "2026-10-13",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL周度展望：央行密集会议周前的跨资产定价",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 412855418425258,
+        "symbols": null,
+        "copy_key": "cd70f4534c57e3dbfd5e6ac8b2d12596",
+        "report_id": 16509,
+        "topic_rank": 0,
+        "publish_date": "2026-09-15",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL仓位监测：尽管利率上行，固收需求依然坚挺",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 181551514218242,
+        "symbols": null,
+        "copy_key": "9fdade3219d89f28f83e96767be535e0",
+        "report_id": 16060,
+        "topic_rank": 0,
+        "publish_date": "2026-09-11",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL全球机会资产定位器：轮动放缓——12个月维持超配股票但战术上更偏防御",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 214888155188281,
+        "symbols": null,
+        "copy_key": "429a3286575c372049304ed662d0625b",
+        "report_id": 16494,
+        "topic_rank": 0,
+        "publish_date": "2026-09-03",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "野村",
+        "title": "韩国电池：野村投资论坛要点",
+        "market": "其他",
+        "rating": null,
+        "target": null,
+        "file_id": 214282115445881,
+        "symbols": null,
+        "copy_key": "3b401f749efec41e7c3c44c2d42db78d",
+        "report_id": 20918,
+        "topic_rank": 1,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "1) 2027E ESS shipments of at least 50GWh, up 40% from 30-35GWh in 2026;",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "公司预计2027年ESS出货量至少50GWh，较2026年的30-35GWh增长40%。",
+         "attribution": "management",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "摩根大通",
+        "title": "中国A股策略：政治局观察——科技仍是核心焦点，消费顺位上升",
+        "market": "A股",
+        "rating": null,
+        "target": null,
+        "file_id": 584515882481824,
+        "symbols": null,
+        "copy_key": "16e916251d859e8b1bb520f9684d7c5a",
+        "report_id": 20903,
+        "topic_rank": 1,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "We leave our 2027 outlook allocation unchanged: enter 2027 with a barbell of innovation and income names, with reasonably valued domestic AI supply chain (JPM top picks: Huafeng Test & Control, AMEC, NAURA) and healthcare innovation companies at the growth end, high-dividend stocks at the defensive end.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "摩根大通维持2027年展望配置不变：以创新与收益哑铃进入2027年，成长端配置估值合理的国内AI供应链（首选华峰测控、中微公司、北方华创）和医疗创新公司，防御端配置高股息股。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": "摩根大通",
+        "title": "中国A股策略：政治局观察——科技仍是核心焦点，消费顺位上升",
+        "market": "A股",
+        "rating": null,
+        "target": null,
+        "file_id": 181454882821122,
+        "symbols": null,
+        "copy_key": "16e916251d859e8b1bb520f9684d7c5a",
+        "report_id": 20898,
+        "topic_rank": 1,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "We leave our 2027 outlook allocation unchanged: enter 2027 with a barbell of innovation and income names, with reasonably valued domestic AI supply chain (JPM top picks: Huafeng Test & Control, AMEC, NAURA) and healthcare innovation companies at the growth end, high-dividend stocks at the defensive end.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "摩根大通维持2027年配置不变，以创新和收益型标的杠铃组合进入2027年：增长端为估值合理的国内AI供应链（JPM首选华峰测控、中微公司、北方华创）和医疗创新公司，防御端为高股息股票。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null,
+        "matched_keyword": "GOAL"
+       },
+       {
+        "org": null,
+        "title": "高盛-股票波动率监测：对冲鸽派政策转向、AI与盈利带来的上行风险.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 214284522412141,
+        "symbols": null,
+        "copy_key": "806d43dea009e938c0aae89d6a253563",
+        "report_id": 21148,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛：黄金定价的底层逻辑，真正决定金价的不是供需，而是全球投资者愿意持有多少黄金.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451282455222,
+        "symbols": null,
+        "copy_key": "68dd2430c18216611a176b21e08e0171",
+        "report_id": 21136,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-贵金属分析师：《黄金市场入门》.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 584514282511114,
+        "symbols": null,
+        "copy_key": "ab3ccf47abbb7e66d8b557bb92d9b592",
+        "report_id": 21135,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-SentinelOne（S.US）2027财年三季度：行业顺风与公司执行力共振，业绩强劲.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 214284522411511,
+        "symbols": null,
+        "copy_key": "869ad41f86899b165999f8e4aa1fc348",
+        "report_id": 21127,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-南亚科技（2408.TW）：管理层拜访——DRAM新产能2027年四季度起爬坡，产品覆盖全面，中性.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451244188522,
+        "symbols": null,
+        "copy_key": "9179a168b7c296a2a10b4094498a30c5",
+        "report_id": 21125,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-美洲零售：黑五之后——应用下载与流量趋势观察.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451244188442,
+        "symbols": null,
+        "copy_key": "a05512a80d4eb55a0d63e91dee1d5e52",
+        "report_id": 21123,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-大宗商品期货曲线报告.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 584514255488884,
+        "symbols": null,
+        "copy_key": "72ef6d85e382663210e9addf89f2e572",
+        "report_id": 21115,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-中国台湾：11月通胀如预期升至2.5%，食品价格反弹.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522158442,
+        "symbols": null,
+        "copy_key": "f25bf44aa6aa4c1658c85894806af006",
+        "report_id": 21112,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-中国：11月贸易增长基本符合预期.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522158182,
+        "symbols": null,
+        "copy_key": "251133164976c101372fa182d84b34ab",
+        "report_id": 21111,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-中国：12月政治局会议指向政策延续，符合预期.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 214284522152851,
+        "symbols": null,
+        "copy_key": "f40baefb8d374c39c4ebb66cdc46ab85",
+        "report_id": 21110,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-全球市场日报：中期选举后信用卡利率上限风险上升——影响评估.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451244821452,
+        "symbols": null,
+        "copy_key": "e4a0f3c09e1a1a77e1472853181acafe",
+        "report_id": 21109,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-华润置地（1109.HK）：供股之外——更具吸引力的整合逻辑，买入.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181451244821142,
+        "symbols": null,
+        "copy_key": "8e4eb69f82ce7f4f14800cb0a2bdf042",
+        "report_id": 21108,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-美洲运输与卡车：北美卡车运输现状——ACT研究圆桌会议要点.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522151852,
+        "symbols": null,
+        "copy_key": "4447dbeac7f86b992afd4d649d831e36",
+        "report_id": 21107,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-贝莱德（BLK）：金融服务大会要点.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522151822,
+        "symbols": null,
+        "copy_key": "0420f9d80b311d67c40d6e012590c7db",
+        "report_id": 21106,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "高盛-圣邦微（300661.SZ）：光模块模拟芯片与AI电源半导体支撑未来增长，中性.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522188852,
+        "symbols": null,
+        "copy_key": "6472ad3ea84a19e9d703deb356e24e11",
+        "report_id": 21099,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "高盛"
+       },
+       {
+        "org": null,
+        "title": "美银证券-欧洲科技：软件、支付与IT服务2027前瞻——AI登场时刻.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 412582455188458,
+        "symbols": null,
+        "copy_key": "5b86f880f825d419e5de99a3ba3915b4",
+        "report_id": 21101,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": null,
+        "title": "美银证券-台积电（2330.TT）：亚利桑那五厂动工彰显多元化雄心.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 412582455188428,
+        "symbols": null,
+        "copy_key": "74066510eb8d071d9ccd886226138c50",
+        "report_id": 21100,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": null,
+        "title": "美银证券-中国基础材料：铜锂钴上涨，铝分化、黄金回落.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 814284522188882,
+        "symbols": null,
+        "copy_key": "cbc1c7b1e1dd89bf0a384264ec4742d0",
+        "report_id": 21098,
+        "topic_rank": 0,
+        "publish_date": "2026-12-09",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": null,
+        "title": "美银证券-迈威尔科技（MRVL.US）：有机增长强劲，但激进的交易目标令其失色.pdf",
+        "market": null,
+        "rating": null,
+        "target": null,
+        "file_id": 181454222451812,
+        "symbols": null,
+        "copy_key": "e6b0b6cc8c95c0e92affdbe2f91d293b",
+        "report_id": 21009,
+        "topic_rank": 0,
+        "publish_date": "2026-12-03",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-中国房地产：10月新房销售同比下降18%，一线城市新房价格增速放缓",
+        "market": "行业",
+        "rating": "无",
+        "target": null,
+        "file_id": 814251852214512,
+        "symbols": null,
+        "copy_key": "0e0364ef8397ae1b0716d068e1bd8e4a",
+        "report_id": 18991,
+        "topic_rank": 0,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-全球外汇周报：美元之山",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "file_id": 814251518418882,
+        "symbols": null,
+        "copy_key": "d9f66ee92d9a27095a921241022591d2",
+        "report_id": 18920,
+        "topic_rank": 0,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-胜宏科技（A）：三季度处于买方预期低端，预计四季度温和复苏，买入",
+        "market": "A股",
+        "rating": "买入",
+        "target": "胜宏科技",
+        "file_id": 214812112284551,
+        "symbols": "300476.SZ",
+        "copy_key": "b2170afdd1c32f6d797b8df81af4c4b6",
+        "report_id": 18852,
+        "topic_rank": 0,
+        "publish_date": "2026-11-02",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-英特尔下调至中性，转型因PC供应逆风推迟",
+        "market": "美股",
+        "rating": "中性",
+        "target": "英特尔",
+        "file_id": 814812418281512,
+        "symbols": "INTC.O",
+        "copy_key": "0d021402ac77d843c62731b99ed5ab3e",
+        "report_id": 18810,
+        "topic_rank": 0,
+        "publish_date": "2026-10-31",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-长鑫存储（688825）中国存储AI关键标的，DRAM超级周期中的良好入场点，以买入开始覆盖",
+        "market": "A股",
+        "rating": "买入",
+        "target": "长鑫存储",
+        "file_id": 584185518252424,
+        "symbols": null,
+        "copy_key": "8c31cbc2589c27504ae85dec8a8659b1",
+        "report_id": 18725,
+        "topic_rank": 0,
+        "publish_date": "2026-10-30",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-阿特拉斯·科普柯（ATCOA.SS）压力复合",
+        "market": "欧洲股",
+        "rating": "买入",
+        "target": "阿特拉斯·科普柯",
+        "file_id": 412824145215548,
+        "symbols": "ATCOA.ST",
+        "copy_key": "825347f8eccfd7d14c1364f125ce8cca",
+        "report_id": 16769,
+        "topic_rank": 0,
+        "publish_date": "2026-10-11",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-股票策略_印度2027财年第二季度预览：韧性增长",
+        "market": "其他",
+        "rating": "无",
+        "target": null,
+        "file_id": 214845152412441,
+        "symbols": null,
+        "copy_key": "0d4fdee6d5e52ef83ee32ce06558b8e9",
+        "report_id": 16760,
+        "topic_rank": 0,
+        "publish_date": "2026-10-11",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-运输：美银货运追踪：奔向红海",
+        "market": "行业",
+        "rating": "无",
+        "target": null,
+        "file_id": 412824145215128,
+        "symbols": null,
+        "copy_key": "7d8f4014c39b854e0722a65b4dff7b52",
+        "report_id": 16751,
+        "topic_rank": 0,
+        "publish_date": "2026-10-11",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-全球存储技术分析周报主题：三星3Q业绩、全球预测更新与降规格影响",
+        "market": "行业",
+        "rating": "买入",
+        "target": "三星",
+        "file_id": 584142825821414,
+        "symbols": null,
+        "copy_key": "08d97614c5b1f39dddcffde162bcd226",
+        "report_id": 16683,
+        "topic_rank": 0,
+        "publish_date": "2026-10-11",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-印度汽车：Q2预览——销量强劲、利润率疲软，趁抛售选择性买入",
+        "market": "行业",
+        "rating": "买入",
+        "target": null,
+        "file_id": 214845444812451,
+        "symbols": null,
+        "copy_key": "531a74f0fec32efe05e89204d51f4752",
+        "report_id": 16668,
+        "topic_rank": 0,
+        "publish_date": "2026-10-10",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       },
+       {
+        "org": "美银证券",
+        "title": "美银证券-中国互联网：中国AI手册之三——AI助手发布潮，中国映射利好腾讯",
+        "market": "行业",
+        "rating": "无",
+        "target": "腾讯",
+        "file_id": 814845444245822,
+        "symbols": null,
+        "copy_key": "752198a7c56aef0edd705816154f20f0",
+        "report_id": 16600,
+        "topic_rank": 0,
+        "publish_date": "2026-10-10",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null,
+        "matched_keyword": "美银"
+       }
+      ]
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 652
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 180,
+     "limit": 15,
+     "keyword": "美元 利率 展望"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 0,
+      "reports": []
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 654
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 10,
+     "keyword": "2027 全球利率展望"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 0,
+      "reports": []
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 173
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 10,
+     "keyword": "GOAL"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 10,
+      "reports": [
+       {
+        "org": "高盛",
+        "title": "GOAL前瞻：在AI与利率之间——追踪跨资产与黄金相关性",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 20926,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "AI remains a key driver of cross-asset sentiment. The correlation between the relative performance of AI vs. ex-AI stocks and our Risk Appetite Indicator (RAI) reached multi-year highs over the past 3 months and has remained elevated in recent weeks (Exhibit 1).",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛认为，AI仍是跨资产情绪的关键驱动因素；过去3个月AI股票相对非AI股票的表现与风险偏好指标（RAI）的相关性达到多年高位，近几周仍处高位。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "野村",
+        "title": "韩国电池：野村投资论坛要点",
+        "market": "其他",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 20918,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "1) 2027E ESS shipments of at least 50GWh, up 40% from 30-35GWh in 2026;",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "公司预计2027年ESS出货量至少50GWh，较2026年的30-35GWh增长40%。",
+         "attribution": "management",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "摩根大通",
+        "title": "中国A股策略：政治局观察——科技仍是核心焦点，消费顺位上升",
+        "market": "A股",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 20903,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "We leave our 2027 outlook allocation unchanged: enter 2027 with a barbell of innovation and income names, with reasonably valued domestic AI supply chain (JPM top picks: Huafeng Test & Control, AMEC, NAURA) and healthcare innovation companies at the growth end, high-dividend stocks at the defensive end.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "摩根大通维持2027年展望配置不变：以创新与收益哑铃进入2027年，成长端配置估值合理的国内AI供应链（首选华峰测控、中微公司、北方华创）和医疗创新公司，防御端配置高股息股。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "摩根大通",
+        "title": "中国A股策略：政治局观察——科技仍是核心焦点，消费顺位上升",
+        "market": "A股",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 20898,
+        "publish_date": "2026-12-08",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "We leave our 2027 outlook allocation unchanged: enter 2027 with a barbell of innovation and income names, with reasonably valued domestic AI supply chain (JPM top picks: Huafeng Test & Control, AMEC, NAURA) and healthcare innovation companies at the growth end, high-dividend stocks at the defensive end.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "摩根大通维持2027年配置不变，以创新和收益型标的杠铃组合进入2027年：增长端为估值合理的国内AI供应链（JPM首选华峰测控、中微公司、北方华创）和医疗创新公司，防御端为高股息股票。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "title": "中国数据中心：三季度ADR财报回顾——主权转向与算力瓶颈成焦点，风险回报具吸引力",
+        "market": "行业",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 19836,
+        "publish_date": "2026-12-07",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "That said, while regulatory changes have transformed domestic silicon substitution from a long-term national goal into an immediate operational imperative, ramp-up pace of domestic AI compute remains constrained by supply chain bottlenecks including wafer fabrication and packaging capacity/yield rate, high-bandwidth memory (HBM) availability, etc.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛指出，监管变化已把国内硅替代从长期国家目标变为迫切的运营任务，但国产AI算力放量仍受晶圆制造、封装产能/良率、HBM供应等供应链瓶颈制约。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "摩根士丹利",
+        "title": "利洁时（RKT.L）：全球消费者与零售大会炉边谈话反馈",
+        "market": "欧洲股",
+        "rating": null,
+        "target": "利洁时",
+        "symbols": "RKT.L",
+        "report_id": 19779,
+        "publish_date": "2026-12-05",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Overall, our impression is that despite strong scanner data in recent weeks, investor expectations should remain in check for Q4.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "摩根士丹利认为，尽管近几周扫描数据强劲，投资者对第四季度的预期仍应保持谨慎。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "野村",
+        "title": "全球AI趋势追踪：AWS reInvent 2026大会要点",
+        "market": "行业",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 20716,
+        "publish_date": "2026-12-04",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "We think the company's proactive development on its ASIC chip should benefit its supply chain partners, such as InnoLight (300308 CH / 3308 HK, Buy) and Shengyi Electronics (688183 CH, Buy).",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "野村认为，AWS积极开发ASIC芯片应使其供应链合作伙伴受益，包括中际旭创和生益电子。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "摩根士丹利",
+        "title": "SpaceX Terafab：智能时代的曼哈顿计划？",
+        "market": "美股",
+        "rating": "增持",
+        "target": "太空探索技术公司",
+        "symbols": "SPCX.O",
+        "report_id": 20705,
+        "publish_date": "2026-12-04",
+        "lead_evidence": {
+         "kind": "industry",
+         "source": {
+          "page": 3,
+          "quote": "Exhibit 3: Terafab is scaling for significant capacity, with a goal of 1TW/year of output.\nExhibit 4: Terafab is planned to be the largest building on Earth upon completion.",
+          "segment": 3
+         },
+         "stance": "expectation",
+         "statement": "Terafab计划实现每年1TW产出，并计划在建成后成为全球最大建筑。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": {
+         "page": 1,
+         "quote": "Stock Rating | Overweight\nIndustry View | Attractive",
+         "segment": 1
+        }
+       },
+       {
+        "org": "高盛",
+        "title": "欧洲公用事业：欧洲数据中心逻辑遭遇重大挫折？",
+        "market": "行业",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 19443,
+        "publish_date": "2026-11-25",
+        "lead_evidence": {
+         "kind": "industry",
+         "source": {
+          "page": 1,
+          "quote": "The EU established a goal to triple (to 45 GW) its DC capacity over 2025-35.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "欧盟设定目标，2025-35年将数据中心容量增至三倍（达到45GW）。",
+         "attribution": "third_party",
+         "insight_type": "assumptions"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "title": "GOAL仓位：仓位重置而非投降式抛售",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 19442,
+        "publish_date": "2026-11-25",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Our sentiment and positioning indicator fell to the $36^{th}$-ile – the lowest since Liberation Day. Higher volatility, less bullish option positioning (Exhibit 56), coupled with lower risk appetite and less optimistic surveys triggered most of the decline.",
+          "segment": 1
+         },
+         "stance": "observation",
+         "statement": "高盛的全球情绪与仓位指标降至36百分位，为“解放日”以来最低；报告将其归因于波动率上升、期权仓位看涨程度下降、风险偏好走低以及调查情绪转弱。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       }
+      ]
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 336
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 15,
+     "keyword": "利率展望"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 4,
+      "reports": [
+       {
+        "org": "摩根大通",
+        "title": "全球金融：第三届金融大会要点",
+        "market": "行业",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 19647,
+        "publish_date": "2026-11-25",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 3,
+          "quote": "The messaging on NII was constructive given the rates outlook, stronger volume growth and still-supportive hedges, although the debate focused on deposit betas and liability mix ranging from less-pressured regions (Ireland, Greece - but also Italy, Spain) to more-pressured regions (UK domestics and internationals).",
+          "segment": 3
+         },
+         "stance": "observation",
+         "statement": "摩根大通指出，欧洲银行管理层对净利息收入展望偏建设性，受利率展望、贷款量增长和仍有支持作用的对冲推动；但存款贝塔与负债结构辩论升温，英国国内及国际银行压力更大。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-2027年全球利率展望：更好的缓冲垫",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "symbols": null,
+        "report_id": 18903,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "花旗",
+        "title": "花旗-2026年美国利率展望",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "symbols": null,
+        "report_id": 18934,
+        "publish_date": "2026-11-16",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "title": "全球市场日报 G10 利率展望 长端困境的短暂缓解",
+        "market": "宏观",
+        "rating": null,
+        "target": null,
+        "symbols": null,
+        "report_id": 19517,
+        "publish_date": "2026-08-29",
+        "lead_evidence": {
+         "kind": "driver",
+         "source": {
+          "page": 1,
+          "quote": "Despite mild spot inflation news, ongoing energy volatility and the AI borrowing boom are keeping G10 bonds under pressure, especially at the long-end. We think the inflation and fiscal drivers of higher term premium will prove persistent, with steeper curves a durable feature of the rates landscape.",
+          "segment": 1
+         },
+         "stance": "expectation",
+         "statement": "高盛认为，尽管即期通胀消息温和，能源价格波动与AI借债热潮仍使G10债券、尤其是长端承压；通胀和财政因素推高的期限溢价将具有持续性，曲线趋陡是利率市场较持久的特征。",
+         "attribution": "broker",
+         "insight_type": "theses"
+        },
+        "material_type": "original",
+        "rating_source": null
+       }
+      ]
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 205
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 15,
+     "keyword": "高盛 2027展望"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 0,
+      "reports": []
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 185
+    }
+   },
+   {
+    "name": "search_reports",
+    "args": {
+     "days": 0,
+     "limit": 10,
+     "keyword": "启航"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 2,
+      "reports": [
+       {
+        "org": "高盛",
+        "title": "高盛-全球每周启航：发布2027年全球宏观展望",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "symbols": null,
+        "report_id": 18912,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       },
+       {
+        "org": "高盛",
+        "title": "高盛-GOAL启航：高盛宏观观点与2027年市场定价对标",
+        "market": "宏观",
+        "rating": "无",
+        "target": null,
+        "symbols": null,
+        "report_id": 18902,
+        "publish_date": "2026-11-17",
+        "lead_evidence": null,
+        "material_type": "unknown",
+        "rating_source": null
+       }
+      ]
+     },
+     "tool": "search_reports",
+     "warnings": [],
+     "elapsed_ms": 235
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "report_id": 18920,
+     "excerpt_chars": 6000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "美银证券",
+      "title": "美银证券-全球外汇周报：美元之山",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "analysis": {
+       "tags": {
+        "themes": [
+         "美元走强",
+         "美联储加息",
+         "日元走强",
+         "人民币升值",
+         "AI交易"
+        ],
+        "regions": [
+         "全球",
+         "美国",
+         "欧洲",
+         "亚太",
+         "新兴市场"
+        ],
+        "targets": [],
+        "industries": [],
+        "commodities": [
+         "原油",
+         "黄金",
+         "铜"
+        ]
+       },
+       "risks": [
+        "美国通胀超预期及美联储加息快于预期。",
+        "AI股大幅回调引发风险偏好恶化。",
+        "日本央行干预或加息路径不确定。",
+        "欧洲政治与法国财政风险。",
+        "特朗普与习近平会晤及地缘政治不确定性。",
+        "油价波动影响新兴市场货币。"
+       ],
+       "author": "Claudio Piron、Adarsh Sinha、Michalis Rousakis",
+       "market": "宏观",
+       "rating": "无",
+       "symbols": [],
+       "org_name": "美银证券",
+       "ts_codes": [],
+       "core_view": "美元因美国经济韧性和通胀黏性走强，AI股抛售影响有限；预计欧元兑美元下行、日元走强，人民币年末有升值压力。",
+       "forecasts": [],
+       "key_points": [
+        "美国经济韧性与通胀黏性支撑美元，市场重新定价美联储加息路径。",
+        "预计美联储加息至4.25-4.50%，欧央行12月加息，日央行最终至2%。",
+        "AI股抛售对美元提振有限，科技股窄幅下跌时美元正面影响减弱。",
+        "预计2026年底EUR/USD为1.15、USD/JPY为152。",
+        "日本基本面改善和更快加息支持日元，关注USD/JPY 160附近干预风险。",
+        "预计2026年底USD/CNY 6.60，关注APEC/G20特朗普与习近平会晤。"
+       ],
+       "commodities": [
+        "原油",
+        "黄金",
+        "铜"
+       ],
+       "report_type": "策略",
+       "publish_date": "2026-11-13",
+       "company_names": []
+      },
+      "industry": "综合",
+      "body_note": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "report_id": 18920,
+      "truncated": true,
+      "page_count": 31,
+      "body_status": "legacy_unverified",
+      "publish_date": "2026-11-17",
+      "content_chars": 30440,
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null,
+      "content_excerpt": "Accessible version\nBofA GLOBAL RESEARCH\n每日获取更多外资投行研报\n加微信:maoge1848\nBofA SECURITIES\n\nGlobal FX weekly\nGreenback Mountain\n\nThe View\nG10 FX. Three questions as USD breaks higher. Does AI sell-off even matter? Is US growth outperformance perfectly priced? USD/JPY intervention risk at 160?\nEM FX. A busy year-end unfolds with potential Trump-Xi meetings at APEC Summit (Nov 18/19) and Miami G20 (Dec 14/15). Expect CNY appreciation and tension.\n\nG10 Themes\nG10 FX. Tech dominates cross-border equity flows, but more diversified in '26.\nNZD: seasonality, dairy flows and election outcomes skew AUD/NZD lower near term.\nG10 FX: COFER shows a modest USD-to-EUR shift in Q2. AUD also sees sizeable build.\nAUD: XCCY basis structurally lower as record Kanga issuance meets a housing downturn.\n\nEM Themes\nPHP. Near-term relief contingent on lower oil prices.\nIDR. Bank Indonesia's FX and liquidity balancing act.\nMXN. Postcard from Mexico: Exports and investment lift growth and sentiment.\nEMFX. EM credit quality continues to improve: 75% of rating actions are upgrades YTD.\n\nQuant & Vol Insights\nExpect lower G10 FX vol in '27; greater dispersion / live-tails favor selective exposure. Four catalysts define the tails: AI, Europe politics, US-Iran and renewed US exceptionalism. We favor selling rich front-end and post-event vol, owning targeted convexity where catalysts, fundamentals & pricing align.\n\nTechnical Strategy\nHot US CPI resumed USD strength and caused euro to weaken to new YTD lows. We reiterate our bearish EURUSD bias toward 1.10 / 1.0882, possibly 1.06s.\n\n13 November 2026\nFX Research\nGlobal\n\nTable of Contents\nKey views, forecasts and latest trades 2\nWeek ahead 3\nThe view 4\nG10 Themes 7\nTech-tonic shifts in G10 FX 7\nJPY: Japan BoP 8\nAUD/NZD: special votes, seasonal shorts 9\nIMF Q2 COFER: Out of USD into EUR 10\nAustralia & New Zealand: When the basis drops: record Kanga issuance meets a housing downturn 11\nEM Themes 12\nPHP- Near-term relief contingent on lower oil prices 12\nIDR - BI's FX and liquidity balancing act 14\nMXN: Exports and investment lift growth and sentiment 16\nEM FX - credit quality continues to improve 18\nQuant & Vol Insights 19\nTechnical Strategy 20\nTrade Recommendations G10 21\nTrade Recommendations EM 23\nWorld At A Glance Projections 26\nResearch Analysts 31\n\nG10 FX Strategy\nMLI (UK)\n+1 646 855 9342\n\nClaudio Piron\nEmerging Asia FI/FX Strategist\nMerrill Lynch (Singapore)\n+65 6678 0401\nclaudio.piron@bofa.com\n\nAdarsh Sinha\nFX and Rates Strategist\nMLI (UK)\n+44 20 7995 9745\nadarsh.sinha@bofa.com\n\nSee Team Page for List of Analysts\n\nTrading ideas and investment strategies discussed herein may give rise to significant risk and are not suitable for all investors. Investors should have experience in relevant markets and the financial resources to absorb any losses arising from applying these ideas or strategies.\nBofA Securities does and seeks to do business with issuers covered in its research reports. As a result, investors should be aware that the firm may have a conflict of interest that could affect the objectivity of this report. Investors should consider this report as only a single factor in making their investment decision.\nRefer to important disclosures on page 28 to 30. Analyst Certification on page 27. 13044598\n\n知识星球：猫哥的研报圈\n每日获取更多外资投行研报\n加微信：maoge1848\n\nBofA GLOBAL RESEARCH\n\n# Key views, forecasts and latest trades\n\n**Michalis Rousakis**\nMLI (UK)\nmichalis.rousakis@bofa.com\n\n**Claudio Piron**\nMerrill Lynch (Singapore)\nclaudio.piron@bofa.com\n\n## Exhibit 1: Our medium-term views\nG10 and EM FX medium-term views\n\n**G10**\nThere is downside risk to our YE forecast of 1.15 for EUR/USD, given the challenging backdrop for France. As a reminder, our estimates imply that every 10bp widening in OAT-Bund spreads is associated with a 0.4% weaker EUR/USD, conditional on large moves. However, we do not see USD as offering the best risk-reward EUR short: 1) US data remain very resilient, but this is increasingly priced in, while uncertainty remains around the Fed's reaction function. 2) the intense focus on AI risks clouds the outlook for USD – equity sell-offs should be USD positive but less so when narrowly driven by technology stocks; and 3) USD longs must contend with negative December seasonality. We remain bullish on JPY, forecasting USD/JPY at 152 by year-end, supported by improving Japanese fundamentals, our expectation of faster BoJ hikes, and potential public pension fund rebalancing. We have been long-term GBP bulls, but having reached our 0.84 target for EUR/GBP, we adopt a more neutral near-term stance. We have a mildly constructive bias for AUD & NZD, but see near-term catalysts favoring NZD. We retain a bullish bias on SEK, while leaning bearish on NOK, CAD and CHF.\n\n**EM**\nEM FX performance remains variable, but NE Asia FX is making a comeback with KRW leading on strong export gains due to the AI investment boom. Long TWD is also popular but frustrated by foreign equity outflows on AI concerns. Our preference remains for carry/relative value trades as US real rates push higher, while questions over US policy credibility act as a brake on USD gains. ZAR remains the best hedge given its high beta to the Iran situation. In Latam, we remain long PEN based on bullish commodity outlook and growth. We exited BRL heading into the election and anticipate depreciation to USD/BRL 5.75 post the election result. Among CEE FX, HUF has substantially outperformed its terms of trade due to the elections but has more room in our view.\n\nSource: BofA Global Research\n\nBofA GLOBAL RESEARCH\n\n## Our key forecasts\n\n### Exhibit 2: Key BofA G10 and EM FX forecasts\nForecasts as of 12-Nov-2026\n\n(EOP) | YE 2023 | YE 2024 | YE 2025 | 1Q 26 | 2Q 26 | 3Q 26 | YE 2026 | YE 2027 | YE 2028\n---|---|---|---|---|---|---|---|---|---\nEUR/USD | 1.10 | 1.04 | 1.17 | 1.16 | 1.14 | 1.13 | 1.15 | 1.20 | 1.22\nUSD/JPY | 141 | 157 | 157 | 159 | 161 | 157 | 152 | 145 | 145\nGBP/USD | 1.27 | 1.25 | 1.35 | 1.32 | 1.33 | 1.33 | 1.37 | 1.45 | 1.",
+      "pages_with_text": 0
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 238
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "report_id": 18903,
+     "excerpt_chars": 6000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "高盛",
+      "title": "高盛-2027年全球利率展望：更好的缓冲垫",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "analysis": {
+       "tags": {
+        "themes": [
+         "全球利率",
+         "债券久期",
+         "降息交易",
+         "量化紧缩",
+         "主权利差"
+        ],
+        "regions": [
+         "全球",
+         "美国",
+         "欧洲",
+         "英国",
+         "日本"
+        ],
+        "targets": [],
+        "industries": [],
+        "commodities": []
+       },
+       "risks": [
+        "通胀回落不及预期或央行重新鹰派",
+        "能源价格波动加剧通胀与利差风险",
+        "法国财政与政治不确定性",
+        "美国债务上限引发融资市场波动",
+        "QT与流动性下降导致主权债压力",
+        "增长下行超预期冲击风险资产与利率波动"
+       ],
+       "author": "威廉·马歇尔等",
+       "market": "宏观",
+       "rating": "无",
+       "symbols": [],
+       "org_name": "高盛",
+       "ts_codes": [],
+       "core_view": "债券起始收益率高、通胀回落及对冲价值改善，2027年全球利率风险偏下行，但央行宽松节奏有限且尾部风险仍存。",
+       "forecasts": [],
+       "key_points": [
+        "10年期美债2027年底4.6%、英债4.8%、德债3.1%、日债2.75%。",
+        "多数G10央行2027年加息少于市场定价，日本例外。",
+        "曲线策略：英债陡峭化、日债平坦化，美债与德债偏好中段。",
+        "通胀冲击共同但路径分化，美国实际收益率下行，欧英通胀定价下行。",
+        "美英国债供给可控，德日供给压力偏高，关注QT与债务上限。",
+        "能源缓和利好BTP，法国政治明朗化才能推动OAT利差收窄。"
+       ],
+       "commodities": [],
+       "report_type": "宏观",
+       "publish_date": "2026-11-16",
+       "company_names": []
+      },
+      "industry": "综合",
+      "body_note": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "report_id": 18903,
+      "truncated": true,
+      "page_count": 22,
+      "body_status": "legacy_unverified",
+      "publish_date": "2026-11-17",
+      "content_chars": 31024,
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null,
+      "content_excerpt": "Goldman Sachs Research\n每日获取更多外资投行研报\n加微信: maoge1848\n\nEconomics Research\n16 November 2026 | 5:57AM EST\n\n2027 GLOBAL RATES OUTLOOK\nA Better Buffer\n\nGS Macro Outlook 2027\nExplore >\n\n■ Bonds' better buffer: High starting yield levels, fading hawkish risks, and bonds' improved hedge value should support total returns. We expect the largest rallies in 10y USTs (4.6% YE27) and Gilts (4.8% YE27), a more measured decline in 10y Bunds yields (3.1% YE27), and rangebound 10y JGBs (2.75% YE27).\n\n■ Easing pressures, but tailwinds take time: We expect most central banks to deliver fewer hikes than markets price for 2027. While it may take time, evidence of inflation progress should see the balance of risks shift from higher to lower policy rates across much of the G10.\n\n■ Gilt steepeners, JGB flatteners, and belly preference in USTs and Bunds: Steeper curves will likely accompany lower yields, but we expect steepening to be most pronounced in the UK. The JGB curve should flatten as BoJ hikes mature.\n\n■ Common inflation shock, different paths: We expect our inflation outlook to translate to lower real yields in the US versus lower inflation pricing in Europe and the UK.\n\n■ Net bond supply leveling out: 2027 sovereign issuance looks relatively benign in the US and UK. Fiscal trajectories and QT point to higher Bund and JGB supply.\n\n■ Debt limit dynamics in the US; Finding equilibrium in Europe: Debt limit dynamics present a potential source of US funding volatility, while liquidity levels and sovereign stress leave ECB QT in the spotlight.\n\n■ Between energy and French tail risks: Energy volatility and political risks have tested EUR sovereign spreads to varied degrees. Energy relief is likely to be most helpful to BTPs, while further compression in OATs depends on political clarity.\n\n■ Shifting tails around a benign baseline: Our macro baseline points to lower rates vol. Growth downside concerns are a more likely source of vol upside after hawkish policy pressures took vol higher this year.\n\nWilliam Marshall\n+1(212)357-0413 |\nwilliam.c.marshall@gs.com\nGoldman Sachs & Co. LLC\n\nSimon Freycenet\n+44(20)7774-5017 |\nsimon.freycenet@gs.com\nGoldman Sachs Bank Europe SE - Paris Branch\n\nIsabella Rosenberg\n+1(212)357-7628 |\nisabella.rosenberg@gs.com\nGoldman Sachs & Co. LLC\n\nFriedrich Schaper\n+1(917)343-3214 |\nfriedrich.schaper@gs.com\nGoldman Sachs & Co. LLC\n\nLoic Mathys\n+44(20)7051-1664 |\nloic.mathys@gs.com\nGoldman Sachs International\n\nInvestors should consider this report as only a single factor in making their investment decision. For Reg AC certification and other important disclosures, see the Disclosure Appendix, or go to www.gs.com/research/hedge.html.\nGoldman Sachs\n每日获取更多外资投行研报\n加微信：maoge1848\n2027 Global Rates Outlook\n\n**Market view summary**\n\n■ **Bonds’ better buffer:** *Positive total returns primarily reflect high starting levels for yields. Falling inflation should support duration via less hawkish policy pricing and reinforced hedge value over time.*\n\n■ **Gilt steepeners, JGB flatteners, and a belly preference in USTs and Bunds:** *Late hike cycle dynamics favor positioning for 5y outperformance in the US and Euro Area; 2s10s Gilt curve to steepen most, while 2s10s JGB curve to flatten towards global peers.*\n\n■ **Common inflation shock, different paths:** *Distinct responses to the inflation shock favor owning 10y TIPS on a beta versus nominals in the US versus a bias to be short inflation via 1y1y or 1y2y nominal longs in Europe and the UK.*\n\n■ **Net bond supply leveling out:** *Supply looks digestible in the US and UK, but scope for spread widening looks limited outside of long-end Gilts; short Bund swap spreads should perform if sovereign spread concerns moderate, while elevated supply and wide valuations bias JGB swap spreads tighter.*\n\n■ **Debt limit dynamics in the US; Finding equilibrium in Europe:** *Debt limit dynamics create room for SOFR to fall more than priced before risk of sharper tightening later in 2027. European sovereign stress and declining excess liquidity to keep focus on clues into QT’s conclusion; look to engage on ESTR-BOR widenars on compression.*\n\n■ **Between energy and French tail risks:** *Sovereign spread tightening likely staggered over 2027 as BTPs stand to benefit most from energy relief; further OAT-Bund compression hinges on credible improvements in fiscal policy.*\n\n■ **Shifting tails around a benign baseline:** *Macro baseline points to lower rate vol and favors selling gamma, but broader risks argue for overlay hedges such as long vega or low strike receivers in the US; sell EUR payers to fade 2027 hike pricing amid speed limit from sovereign stress.*\n\n**Further reading**\nWe have published a series of reports that cover the themes below in more detail:\n\n■ **On supply:** Global Markets Daily: G4 Net Bond Supply—Leveling Out\n\n■ **On traded inflation:** Global Markets Daily: G3 Inflation Pricing: Common Shocks, Different Paths\n\n■ **On money markets:** Global Rates Notes: Reserves’ Ebb and Flow in an Ample Liquidity Regime & Global Markets Analyst: ECB Reserves Entering the Grey Zone\n\n■ **On rates volatility:** Rates Vol Monitor: Shifting Tails Around a Benign Baseline\n\n■ **On sovereign spreads:** Euro Area Sovereign Credit Monitor: Between Energy and French Tail Risk\n\n16 November 2026\n2\nGoldman Sachs\n每日获取更多外资投行研报\n加微信：maoge1848\n2027 Global Rates Outlook\n\nEasing pressures, but tailwinds take time\nRange-bound yields likely in the near-term, but inflation progress should sustain rate relief, particularly in the US and UK; Bunds likely more constrained by trade-off between policy pressures and sovereign spread risks; BoJ follow-through likely to keep 10y JGBs anchored.\n\nA range of drivers contributed to the broad-based selloff across G10 bond markets in 2026. The energy shock was the spark, but resilient growth, stable labor markets, a debt financed investment boom, and episodic fiscal sustainability concerns supported the yield move, with bearish impulses coming from all mark",
+      "pages_with_text": 0
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 270
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "report_id": 18902,
+     "excerpt_chars": 6000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "高盛",
+      "title": "高盛-GOAL启航：高盛宏观观点与2027年市场定价对标",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "analysis": {
+       "tags": {
+        "themes": [
+         "AI资本开支",
+         "资产配置",
+         "货币政策",
+         "风险偏好"
+        ],
+        "regions": [
+         "全球",
+         "美国",
+         "欧洲",
+         "日本",
+         "新兴市场",
+         "中国"
+        ],
+        "targets": [],
+        "industries": [
+         "半导体"
+        ],
+        "commodities": [
+         "铜",
+         "黄金",
+         "原油"
+        ]
+       },
+       "risks": [
+        "伊朗局势升级推高能源价格",
+        "财政风险推高长期收益率",
+        "AI资本开支增长不及预期",
+        "半导体股进一步回调"
+       ],
+       "author": "Andrea Ferrario 等",
+       "market": "宏观",
+       "rating": "无",
+       "symbols": [],
+       "org_name": "高盛",
+       "ts_codes": [],
+       "core_view": "高盛预计2027年全球GDP增长2.8%、通胀放缓且政策较市场更鸽派；估值重置后风险资产回报门槛降低，看好美股、EM、日股及铜金，看多美英长债和人民币。",
+       "forecasts": [],
+       "key_points": [
+        "预计2027年全球实际GDP增长2.8%，略高于2026年的2.7%，但风险偏下行。",
+        "能源价格回落与AI资本开支仍强，可抵消金融条件收紧和财政政策中性化。",
+        "预计2027年通胀放缓，多数经济体仅需小幅收紧，随后逐步降息。",
+        "政策路径较市场更鸽派，欧央行、美联储、瑞央行和英央行差距较大。",
+        "看好美股、EM和日股；铜目标15,600美元/吨、黄金4,610美元/盎司。",
+        "看多美英长债与人民币，预计USD/CNY 12个月降至6.30。"
+       ],
+       "commodities": [
+        "铜",
+        "黄金",
+        "原油"
+       ],
+       "report_type": "策略",
+       "publish_date": "2026-11-16",
+       "company_names": []
+      },
+      "industry": "综合",
+      "body_note": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "report_id": 18902,
+      "truncated": true,
+      "page_count": 32,
+      "body_status": "legacy_unverified",
+      "publish_date": "2026-11-17",
+      "content_chars": 14610,
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null,
+      "content_excerpt": "Goldman Sachs Research\n每日获取更多外资投行研报\n加微信：maoge1848\nPortfolio Strategy Research\n16 November 2026 | 7:17PM GMT\n\nGOAL KICKSTART\nBenchmarking GS macro views vs. market pricing for 2027\n\nIn 2027, our economists expect global real GDP growth of 2.8% (slightly above 2.7% in 2026, but with risks tilted to the downside), as lower energy prices and still-strong AI capex outweigh tighter financial conditions and more neutral fiscal policy. They expect inflation to slow in 2027, as the impulse from US tariffs, energy and AI-related pressures fade. As a result, they expect only incremental policy tightening through early 2027 in most major economies before gradual normalization cuts later in 2027 as inflation comes down.\n\nMarkets have already repriced growth lower across regions over the past few months: our RAI PC1 “Global growth factor” dropped as cyclicals sold-off relative to defensives, equities underperformed bonds, and credit spreads widened (Exhibit 1). While growth pricing showed some strength last week, the valuation re-set in risky assets and our Risk Appetite Indicator still close to 0 suggests a lower bar for risky assets to deliver positive returns if growth remains at healthy levels next year, even though both upside or downside tails remain possible.\n\nOn monetary policy, our economists baseline forecast remain more dovish than market pricing for next year (Exhibit 2). The gap is widest for the ECB (our economist expect normalisation cuts from 2027Q4), followed by the Fed (our economists expect two 25bp hikes in Dec. 2026 and March 2027 followed by gradual cuts starting in Nov. 2027), SNB, and BoE (our economists expect only 1 hike in February), while it’s the narrowest for the BoJ (our economists expect 3 25bp hikes in Dec. 2026, March and June 2027). Overall, our forecasts are generally dovish relative to market pricing also on a risk-adjusted basis.\n\nExhibit 3 compares GS 12m forecasts across asset classes to market pricing, divided by each asset’s implied volatility. Our forecasts differ from market pricing the most for CNY and BRL: our FX team expect further CNY strength due to strong exports, persistent undervaluation and policy support for gradual appreciation, and think BRL (and COP) should remain supported by exceptionally high carry and tight monetary policy, alongside a more range-bound Dollar backdrop. In line with the monetary policy view, our rates forecasts are lower than market pricing, in particular for UK and US 2y yields: our rates team expect the largest 10y bond rallies in the US and UK, with the 2s10s Gilt curve steepening the most. Our strategists also see the most upside relative to market pricing for US, EM, and Japan equities, driven by slowing but healthy earnings growth. Among commodities, our strategists see the largest upside\n\nAndrea Ferrario\n+44(20)7552-4353 |\nandrea.ferrario@gs.com\nGoldman Sachs International\n\nChristian Mueller-Glissmann, CFA\n+44(20)7774-1714 | christian.mueller-glissmann@gs.com\nGoldman Sachs International\n\nAlessandro Giglio\n+44(20)7051-6240 |\nalessandro.giglio@gs.com\nGoldman Sachs International\n\nElena Porfidia\n+44(20)7051-5240 |\nelena.porfidia@gs.com\nGoldman Sachs International\n\nPeter Oppenheimer\n+44(20)7552-5782 |\npeter.oppenheimer@gs.com\nGoldman Sachs International\n\nInvestors should consider this report as only a single factor in making their investment decision. For Reg AC certification and other important disclosures, see the Disclosure Appendix, or go to www.gs.com/research/hedge.html.\n\n知识星球：猫哥的研报圈\nGoldman Sachs\n每日获取更多外资投行研报\n加微信：maoge1848\nGOAL Kickstart\n\nvs. futures for Copper (where AI and electrification demand meets constrained supply) and Gold (driven by structural central-bank buying and eventual Fed easing).\n\nThat said, our economists see 3 main risks to their baseline view of steady growth next year: 1) higher energy prices due to a renewed escalation in Iran; 2) fiscal risks raising long-term yields; and 3) disappointments on AI capex growth. Since October markets have become more worried about AI capex, with rising implied probability of a further sell-off in Semiconductor stocks (Exhibit 4). On the other hand the implied probability of a further sell-off in long-dated USTs has eased, and the probability of a further raise in oil prices remains flat and below the peak in March.\n\n知识星球：猫哥的研报圈\n\n16 November 2026\n2\n知识星球：猫哥的研报圈\nGoldman Sachs\n每日获取更多外资投行研报\n加微信: maoge1848\nGOAL Kickstart\n\nBenchmarking GS macro views vs. market pricing for 2027\n\nExhibit 1: Markets have repriced growth lower\n[图表: Exhibit 1]\nSource: Datastream, Bloomberg, Goldman Sachs Global Investment Research\n\nExhibit 2: Our economists remain less hawkish for next year\nYE27 vs. YE26 policy rates (bps). GS is baseline path\n[图表: Exhibit 2]\nSource: Bloomberg, Goldman Sachs Global Investment Research\n\nExhibit 3: More rates downside, equity upside, selective FX upside vs dollar\nGS 12m forecasts upside/downside vs. market pricing / current implied vol\n[图表: Exhibit 3]\nSource: Bloomberg, Goldman Sachs FICC and Equities, Goldman Sachs Global Investment Research\n\nExhibit 4: Market-pricing of the 3 tails: Energy, Rates, AI capex\nMarket implied probability of market moves over the next 3m\n[图表: Exhibit 4]\nSource: Bloomberg, Goldman Sachs Global Investment Research\n\n知识星球：猫哥的研报圈\n16 November 2026\n3\nGoldman Sachs\n每日获取更多外资投行研报\n加微信: maoge1848\nGOAL Kickstart\n\nCross-asset: Forecasts\n\nExhibit 5: GOAL asset allocation recommendations and GS cross-asset forecasts\n\n| | Allocation Weighting | | Current Level | Forecasts | | | Forecast Upside/Downside (%) | | |\n|---|---|---|---|---|---|---|---|---|---|\n| | 3m | 12m | | 3m | 6m | 12 m | 3m | 6m | 12 m |\n| **Equities** | OW | OW | | Index level | | | Total Return | | |\n| S&P 500 ($) | OW | OW | 7562 | 8300 | 8500 | 8700 | 10.1 | 13.0 | 16.2 |\n| Stoxx Europe 600 (€) | UW | UW | 664 | 670 | 680 | 700 | 1.7 | 4.0 | 8.7 |\n| MSCI Asia-Pacific ex. JP ($) | N | N | 804 | 850 | 900 | 960 | 5.6 | 12.0 | 20.4 |\n| Topix (¥) | OW | OW | 3942 | 4200 | 4300 |",
+      "pages_with_text": 0
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 442
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "focus": "美元指数、EURUSD、USDJPY 预期点位与干预风险",
+     "report_id": 18920,
+     "excerpt_chars": 8000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "美银证券",
+      "title": "美银证券-全球外汇周报：美元之山",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "industry": "综合",
+      "passages": [],
+      "body_note": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "report_id": 18920,
+      "page_count": 31,
+      "body_status": "legacy_unverified",
+      "publish_date": "2026-11-17",
+      "indexed_quote": null,
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null,
+      "pages_with_text": 0
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 200
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "focus": "10年期美债、英债、德债、日债收益率预测 央行加息路径",
+     "report_id": 18903,
+     "excerpt_chars": 8000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "高盛",
+      "title": "高盛-2027年全球利率展望：更好的缓冲垫",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "industry": "综合",
+      "passages": [],
+      "body_note": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "report_id": 18903,
+      "page_count": 22,
+      "body_status": "legacy_unverified",
+      "publish_date": "2026-11-17",
+      "indexed_quote": null,
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null,
+      "pages_with_text": 0
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 169
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "question": "高盛2027年宏观观点与市场定价的差异具体有哪些？包括GDP、通胀、各央行政策路径、各类资产12个月预测与市场定价的对比结论，以及风险情景。",
+     "report_id": 18902,
+     "excerpt_chars": 10000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "高盛",
+      "title": "高盛-GOAL启航：高盛宏观观点与2027年市场定价对标",
+      "answer": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "analysis": {
+       "tags": {
+        "themes": [
+         "AI资本开支",
+         "资产配置",
+         "货币政策",
+         "风险偏好"
+        ],
+        "regions": [
+         "全球",
+         "美国",
+         "欧洲",
+         "日本",
+         "新兴市场",
+         "中国"
+        ],
+        "targets": [],
+        "industries": [
+         "半导体"
+        ],
+        "commodities": [
+         "铜",
+         "黄金",
+         "原油"
+        ]
+       },
+       "risks": [
+        "伊朗局势升级推高能源价格",
+        "财政风险推高长期收益率",
+        "AI资本开支增长不及预期",
+        "半导体股进一步回调"
+       ],
+       "author": "Andrea Ferrario 等",
+       "market": "宏观",
+       "rating": "无",
+       "symbols": [],
+       "org_name": "高盛",
+       "ts_codes": [],
+       "core_view": "高盛预计2027年全球GDP增长2.8%、通胀放缓且政策较市场更鸽派；估值重置后风险资产回报门槛降低，看好美股、EM、日股及铜金，看多美英长债和人民币。",
+       "forecasts": [],
+       "key_points": [
+        "预计2027年全球实际GDP增长2.8%，略高于2026年的2.7%，但风险偏下行。",
+        "能源价格回落与AI资本开支仍强，可抵消金融条件收紧和财政政策中性化。",
+        "预计2027年通胀放缓，多数经济体仅需小幅收紧，随后逐步降息。",
+        "政策路径较市场更鸽派，欧央行、美联储、瑞央行和英央行差距较大。",
+        "看好美股、EM和日股；铜目标15,600美元/吨、黄金4,610美元/盎司。",
+        "看多美英长债与人民币，预计USD/CNY 12个月降至6.30。"
+       ],
+       "commodities": [
+        "铜",
+        "黄金",
+        "原油"
+       ],
+       "report_type": "策略",
+       "publish_date": "2026-11-16",
+       "company_names": []
+      },
+      "industry": "综合",
+      "question": "高盛2027年宏观观点与市场定价的差异具体有哪些？包括GDP、通胀、各央行政策路径、各类资产12个月预测与市场定价的对比结论，以及风险情景。",
+      "citations": [],
+      "report_id": 18902,
+      "publish_date": "2026-11-17",
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 930
+    }
+   },
+   {
+    "name": "read_report",
+    "args": {
+     "question": "这份外汇周报对美元指数、EUR/USD、USD/JPY、USD/CNY 的中期预测点位是多少？对2027年美元的核心判断和三大问题（AI抛售影响、美国增长优势是否已定价、160干预风险）分别怎么说？",
+     "report_id": 18920,
+     "excerpt_chars": 10000
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "org": "美银证券",
+      "title": "美银证券-全球外汇周报：美元之山",
+      "answer": "扫描件只有旧版文字，出处和页码待核对，请勿据此引用券商观点。",
+      "market": "宏观",
+      "rating": "无",
+      "target": null,
+      "symbols": null,
+      "analysis": {
+       "tags": {
+        "themes": [
+         "美元走强",
+         "美联储加息",
+         "日元走强",
+         "人民币升值",
+         "AI交易"
+        ],
+        "regions": [
+         "全球",
+         "美国",
+         "欧洲",
+         "亚太",
+         "新兴市场"
+        ],
+        "targets": [],
+        "industries": [],
+        "commodities": [
+         "原油",
+         "黄金",
+         "铜"
+        ]
+       },
+       "risks": [
+        "美国通胀超预期及美联储加息快于预期。",
+        "AI股大幅回调引发风险偏好恶化。",
+        "日本央行干预或加息路径不确定。",
+        "欧洲政治与法国财政风险。",
+        "特朗普与习近平会晤及地缘政治不确定性。",
+        "油价波动影响新兴市场货币。"
+       ],
+       "author": "Claudio Piron、Adarsh Sinha、Michalis Rousakis",
+       "market": "宏观",
+       "rating": "无",
+       "symbols": [],
+       "org_name": "美银证券",
+       "ts_codes": [],
+       "core_view": "美元因美国经济韧性和通胀黏性走强，AI股抛售影响有限；预计欧元兑美元下行、日元走强，人民币年末有升值压力。",
+       "forecasts": [],
+       "key_points": [
+        "美国经济韧性与通胀黏性支撑美元，市场重新定价美联储加息路径。",
+        "预计美联储加息至4.25-4.50%，欧央行12月加息，日央行最终至2%。",
+        "AI股抛售对美元提振有限，科技股窄幅下跌时美元正面影响减弱。",
+        "预计2026年底EUR/USD为1.15、USD/JPY为152。",
+        "日本基本面改善和更快加息支持日元，关注USD/JPY 160附近干预风险。",
+        "预计2026年底USD/CNY 6.60，关注APEC/G20特朗普与习近平会晤。"
+       ],
+       "commodities": [
+        "原油",
+        "黄金",
+        "铜"
+       ],
+       "report_type": "策略",
+       "publish_date": "2026-11-13",
+       "company_names": []
+      },
+      "industry": "综合",
+      "question": "这份外汇周报对美元指数、EUR/USD、USD/JPY、USD/CNY 的中期预测点位是多少？对2027年美元的核心判断和三大问题（AI抛售影响、美国增长优势是否已定价、160干预风险）分别怎么说？",
+      "citations": [],
+      "report_id": 18920,
+      "publish_date": "2026-11-17",
+      "lead_evidence": null,
+      "material_type": "unknown",
+      "rating_source": null
+     },
+     "tool": "read_report",
+     "warnings": [],
+     "elapsed_ms": 980
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_63a2927f868741f09a114cfb",
+       "name": "search_reports",
+       "arguments": "{\"keywords\": [\"全球外汇周报\", \"美元\", \"全球利率展望\", \"GOAL\", \"高盛\", \"美银\"], \"days\": 0, \"limit\": 15}"
+      },
+      {
+       "id": "call_6bfbb382f13e4d34a85f52ec",
+       "name": "search_reports",
+       "arguments": "{\"keyword\": \"美元 利率 展望\", \"days\": 180, \"limit\": 15}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 2637,
+     "completion_tokens": 230,
+     "cached_tokens": 2304
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_5a37b01b5abd4a88bbcf10a2",
+       "name": "search_reports",
+       "arguments": "{\"keyword\": \"2027 全球利率展望\", \"days\": 0, \"limit\": 10}"
+      },
+      {
+       "id": "call_e5a8e5af76f046ca92f8d181",
+       "name": "search_reports",
+       "arguments": "{\"keyword\": \"GOAL\", \"days\": 0, \"limit\": 10}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 4416,
+     "completion_tokens": 186,
+     "cached_tokens": 2560
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_c04063cf95ef45cb9fb447d7",
+       "name": "search_reports",
+       "arguments": "{\"days\": 0, \"keyword\": \"利率展望\", \"limit\": 15}"
+      },
+      {
+       "id": "call_6e9e49c66b6a4af598439cad",
+       "name": "search_reports",
+       "arguments": "{\"days\": 0, \"keyword\": \"高盛 2027展望\", \"limit\": 15}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 5993,
+     "completion_tokens": 224,
+     "cached_tokens": 4352
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_cf8c10c60cfd447db22d7bca",
+       "name": "search_reports",
+       "arguments": "{\"days\": 0, \"keyword\": \"启航\", \"limit\": 10}"
+      },
+      {
+       "id": "call_e96927525ad940699b0b8d41",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 18920, \"excerpt_chars\": 6000}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 6906,
+     "completion_tokens": 252,
+     "cached_tokens": 5120
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_36909873b6944ba78bf3d04b",
+       "name": "read_report",
+       "arguments": "{\"excerpt_chars\": 6000, \"report_id\": 18903}"
+      },
+      {
+       "id": "call_99d5143680f944dc8f090131",
+       "name": "read_report",
+       "arguments": "{\"excerpt_chars\": 6000, \"report_id\": 18902}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 8386,
+     "completion_tokens": 293,
+     "cached_tokens": 6144
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_15fdb653668c496fb695d807",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 18920, \"focus\": \"美元指数、EURUSD、USDJPY 预期点位与干预风险\", \"excerpt_chars\": 8000}"
+      },
+      {
+       "id": "call_9e283fa6e7684b17bd531ebc",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 18903, \"focus\": \"10年期美债、英债、德债、日债收益率预测 央行加息路径\", \"excerpt_chars\": 8000}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 10642,
+     "completion_tokens": 390,
+     "cached_tokens": 8192
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_b4f56432dded4318a1df3c12",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 18920, \"question\": \"这份外汇周报对美元指数、EUR/USD、USD/JPY、USD/CNY 的中期预测点位是多少？对2027年美元的核心判断和三大问题（AI抛售影响、美国增长优势是否已定价、160干预风险）分别怎么说？\", \"excerpt_chars\": 10000}"
+      },
+      {
+       "id": "call_500060ecc9b448b98c7f21d1",
+       "name": "read_report",
+       "arguments": "{\"report_id\": 18902, \"question\": \"高盛2027年宏观观点与市场定价的差异具体有哪些？包括GDP、通胀、各央行政策路径、各类资产12个月预测与市场定价的对比结论，以及风险情景。\", \"excerpt_chars\": 10000}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 11212,
+     "completion_tokens": 372,
+     "cached_tokens": 10240
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_c63cc5ae4fe840d4ac5548f1",
+       "name": "read_report",
+       "arguments": "{\"excerpt_chars\": 10000, \"question\": \"2027年全球利率展望的核心结论：10年美债/英债/德债/日债收益率年末目标、曲线形态交易建议、央行加息预期与市场定价差异、以及主要风险（财政、QT、期限溢价、能源、法国政治）分别说了什么？\", \"report_id\": 18903}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 12715,
+     "completion_tokens": 385,
+     "cached_tokens": 11136
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "## 先给结论\n\n三篇都是外资投行的**宏观策略**材料，不是个股研报，也没有评级或目标价。能确定的是：它们都在 2026 年 11 月 17 日前后发布，并且都在回答同一个问题——**2027 年还存在明显的加息预期，市场可能定价过度，债券和风险资产的缓冲垫比市场预期更好**。差异在于：高盛（GS）对央行鸽派转向的预期更早、点位列得更明确；美银（BofA）更强调“美元山”（美元强势）仍未被打破。\n\n⚠️ 先说数据质量前提：三篇在平台里都是**扫描件，只有旧版文字（legacy_unverified）**，`pages_with_text = 0`，页码和出处无法核对。下面的数值来自工具返回的旧版文字与结构化摘要，**可用于理解观点方向，不应作为对券商原文的逐字引用**；引用前请核对原 PDF 页。本轮阅读额度已用在三篇正文的识别上，利率展望的细部追问没有执行完。\n\n---\n\n## 一、美银「全球外汇周报：美元之山」（2026-11-17，31 页，正文标注 11 月 13 日）\n\n观点框架是“美元突破走高后的三个问题”：AI 股抛售到底重不重要？美国增长优势是否已经被完全定价？USD/JPY 在 160 附近的干预风险？\n\n要点（旧版文字，待核对）：\n- **美元逻辑**：美国经济韧性、通胀黏性支撑美元，市场正在重定价美联储路径；AI 股抛售对美元的提振有限，因为科技股只是窄幅下跌时，美元的正向溢出会减弱。\n- **政策假设**：美联储加息至 4.25–4.50%，欧央行 12 月加息，日本央行最终升至 2%。\n- **汇率点位**：2026 年底 EUR/USD 1.15、USD/JPY 152、USD/CNY 6.60（预期人民币升值，但伴随中美摩擦；关注 APEC 11/18-19、G20 12/14-15 的特朗普与习近平会晤）。\n- **技术面与中期预测存在差异**：同一篇里技术策略段写的是“美国 CPI 走热令美元重回升势，欧元创年内新低，重申看空 EUR/USD，目标 1.10 / 1.0882，可能到 1.06”。它与上面“年底 1.15”的方向不一致，**大概率是不同期限或不同口径的目标，引用前务必回原文核对**。\n- **波动率与尾部**：看 2027 年 G10 外汇波动率下行，但离散度和已触发的尾部风险更大，主张选择性暴露；四个尾部催化剂是 AI、欧洲政治、美伊、美国例外论回归。\n- 另外提到 IMF Q2 COFER 显示美元向欧元小幅转移。\n\n## 二、高盛「2027 全球利率展望：更好的缓冲垫」（2026-11-17，22 页，正文 11 月 16 日）\n\n标题里的“缓冲垫”指债券的起点收益率较高。核心判断是：**先不让“鹰派”继续推动市场，债市总回报转正，但下行幅度因国别而分档**。\n\n- **年末收益率目标**：10 年美债 4.6%、10 年英债（Gilts）4.8%、10 年德债（Bunds）3.1%、10 年日债（JGB）2.75%。其中美英是其最看好的“最大涨幅”市场，日债区间震荡。\n- **央行**：多数央行 2027 年加息次数**少于市场定价**，通胀进展的证据会让 G10 大部分地区的风险平衡从“更高利率”转向“更低利率”，但需要时间。\n- **曲线**：降息伴随陡峭化，英国 2s10s 最陡；JGB 曲线在日央行加息成熟后平坦化；美债和德债偏好**腹部（5 年）**。\n- **通胀路径的分化**：同一通胀冲击，美国体现为实际收益率下行（对应多 10 年 TIPS 对名义的 beta），欧英体现为通胀定价下行（对应做空 1y1y、1y2y 通胀）。\n- **供需**：2027 年美英净发行相对温和、可消化，德日供给因财政和 QT 抬升；美国债务上限是融资波动来源，欧洲焦点在 ECB 的 QT 与流动性。\n- **尾部**：能源缓和最利好 BTP，OAT 进一步压缩取决于法国政治明朗化；基准情形下利率波动率下行，**波动率上行风险主要来自增长下行**（今年的上行来自鹰派压力）。\n\n## 三、高盛「GOAL 启航：宏观观点与 2027 年市场定价对标」（2026-11-17，32 页，正文 11 月 16 日）\n\n这篇是“把 GS 观点换算成与市场定价的差距”的对标手册，信息量最集中：\n\n- **宏观基准**：2027 年全球实际 GDP 2.8%（vs 2026 年 2.7%，**风险偏下行**），能源价格回落 + AI 资本开支仍强，抵消金融条件收紧和财政中性化；2027 年通胀放缓，多数经济体只需在 2027 年初小幅收紧，随后在 2027 年下半年逐步降息。\n- **比市场更鸽派的排序**：ECB 差距最大（其经济学家预期从 2027Q4 起才开始正常化降息）> Fed（2026 年 12 月、2027 年 3 月各加 25bp，2027 年 11 月起逐步降息）> SNB > BoE（仅 2 月一次加息）；**BoJ 差距最小**（2026 年 12 月、2027 年 3 月、6 月各加 25bp）。\n- **按隐含波动率调整后差距最大的是人民币和雷亚尔**：CNY 因出口强、持续低估、政策支持渐进升值；BRL、COP 受极高利差与紧货币支撑，美元环境“更偏区间”。\n- **资产**：利率预测低于市场、尤其美英 2 年期；10 年债最大涨幅在美英；美股、EM、日股相对定价上行空间最大（盈利放缓但健康）；商品里铜 15,600 美元/吨、金 4,610 美元/盎司；**USD/CNY 12 个月 6.30**。\n- **风险**：伊朗局势推高能源、财政推高长端收益率、AI 资本开支不及预期、半导体股再回调。风险偏好指标（RAI）接近 0，意味着若增长维持健康，风险资产取得正回报的门槛较低。\n\n---\n\n## 交叉对比：三篇在说什么、分歧在哪\n\n| 维度 | 美银（11/17 外汇周报） | 高盛（11/17 利率展望 + GOAL） |\n|---|---|---|\n| 美元 | 美国高利率仍是锚，美元强、市场“轮动”优先于“抛售美元” | 美元**更偏区间震荡**，不押单边 |\n| Fed 路径 | 加息至 4.25–4.50% | 2026/12 + 2027/3 各 25bp，2027/11 起降息（比市场更鸽） |\n| 长端利率 | 未给出本批目标的收益率点位 | 美 4.6%、英 4.8%、德 3.1%、日 2.75%（2027 年底） |\n| 人民币 | 2026 年底 USD/CNY 6.60 | 12 个月 USD/CNY 6.30（更看升值） |\n| 最大不确定性 | AI、欧洲政治、美伊、美国例外论回归 | 伊朗能源、财政长端、AI 资本开支、半导体回调 |\n\n**共识**：2027 年人民币升值、AI 是跨资产主线、长端供给和财政是结构性压力。\n**真正的分歧**：①美元是“结构性偏强”还是“区间”；②央行是“2027 年上半年还在收紧”还是“2027 年下半年就转降息”——这直接决定美银“美元山”的假设与高盛“缓冲垫”的假设哪个成立。注意美银自己就写了“在市场叙事从加息转向降息之前，轮动比抛售美元更可能”（12/5 另一篇《流动洞察：美元——囤积风险》），这与高盛的“鸽派更早”是同一分岔点。\n\n## 相关但本轮未读\n\n平台同批次还有《高盛—全球每周启航：发布 2027 年全球宏观展望》（2026-11-17）、《花旗—2026 年美国利率展望》（2026-11-16）、《摩根士丹利—跨资产聚焦：收益率上行，美元走强》（2026-12-09，最新），可用来检验上述分歧在 12 月是否已被市场修正。本轮阅读额度已用尽，以上均**仅标题命中、正文未读**。\n\n**后续观察点**：①Fed 2026/12 与 BoJ 2026/12 会议是否按高盛路径落地；②10 年美债能否走到 4.6% 附近、英债 2s10s 是否如预期最陡；③USD/CNY 中间价模型值（野村 12/09 报 6.6652）与 6.30/6.60 目标的路径差；④AI 资本开支与半导体回调是否成为波动率上行的真实触发点。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 11445,
+     "completion_tokens": 3692,
+     "cached_tokens": 896
+    }
+   }
+  ],
+  "final_text": "## 先给结论\n\n三篇都是外资投行的**宏观策略**材料，不是个股研报，也没有评级或目标价。能确定的是：它们都在 2026 年 11 月 17 日前后发布，并且都在回答同一个问题——**2027 年还存在明显的加息预期，市场可能定价过度，债券和风险资产的缓冲垫比市场预期更好**。差异在于：高盛（GS）对央行鸽派转向的预期更早、点位列得更明确；美银（BofA）更强调“美元山”（美元强势）仍未被打破。\n\n⚠️ 先说数据质量前提：三篇在平台里都是**扫描件，只有旧版文字（legacy_unverified）**，`pages_with_text = 0`，页码和出处无法核对。下面的数值来自工具返回的旧版文字与结构化摘要，**可用于理解观点方向，不应作为对券商原文的逐字引用**；引用前请核对原 PDF 页。本轮阅读额度已用在三篇正文的识别上，利率展望的细部追问没有执行完。\n\n---\n\n## 一、美银「全球外汇周报：美元之山」（2026-11-17，31 页，正文标注 11 月 13 日）\n\n观点框架是“美元突破走高后的三个问题”：AI 股抛售到底重不重要？美国增长优势是否已经被完全定价？USD/JPY 在 160 附近的干预风险？\n\n要点（旧版文字，待核对）：\n- **美元逻辑**：美国经济韧性、通胀黏性支撑美元，市场正在重定价美联储路径；AI 股抛售对美元的提振有限，因为科技股只是窄幅下跌时，美元的正向溢出会减弱。\n- **政策假设**：美联储加息至 4.25–4.50%，欧央行 12 月加息，日本央行最终升至 2%。\n- **汇率点位**：2026 年底 EUR/USD 1.15、USD/JPY 152、USD/CNY 6.60（预期人民币升值，但伴随中美摩擦；关注 APEC 11/18-19、G20 12/14-15 的特朗普与习近平会晤）。\n- **技术面与中期预测存在差异**：同一篇里技术策略段写的是“美国 CPI 走热令美元重回升势，欧元创年内新低，重申看空 EUR/USD，目标 1.10 / 1.0882，可能到 1.06”。它与上面“年底 1.15”的方向不一致，**大概率是不同期限或不同口径的目标，引用前务必回原文核对**。\n- **波动率与尾部**：看 2027 年 G10 外汇波动率下行，但离散度和已触发的尾部风险更大，主张选择性暴露；四个尾部催化剂是 AI、欧洲政治、美伊、美国例外论回归。\n- 另外提到 IMF Q2 COFER 显示美元向欧元小幅转移。\n\n## 二、高盛「2027 全球利率展望：更好的缓冲垫」（2026-11-17，22 页，正文 11 月 16 日）\n\n标题里的“缓冲垫”指债券的起点收益率较高。核心判断是：**先不让“鹰派”继续推动市场，债市总回报转正，但下行幅度因国别而分档**。\n\n- **年末收益率目标**：10 年美债 4.6%、10 年英债（Gilts）4.8%、10 年德债（Bunds）3.1%、10 年日债（JGB）2.75%。其中美英是其最看好的“最大涨幅”市场，日债区间震荡。\n- **央行**：多数央行 2027 年加息次数**少于市场定价**，通胀进展的证据会让 G10 大部分地区的风险平衡从“更高利率”转向“更低利率”，但需要时间。\n- **曲线**：降息伴随陡峭化，英国 2s10s 最陡；JGB 曲线在日央行加息成熟后平坦化；美债和德债偏好**腹部（5 年）**。\n- **通胀路径的分化**：同一通胀冲击，美国体现为实际收益率下行（对应多 10 年 TIPS 对名义的 beta），欧英体现为通胀定价下行（对应做空 1y1y、1y2y 通胀）。\n- **供需**：2027 年美英净发行相对温和、可消化，德日供给因财政和 QT 抬升；美国债务上限是融资波动来源，欧洲焦点在 ECB 的 QT 与流动性。\n- **尾部**：能源缓和最利好 BTP，OAT 进一步压缩取决于法国政治明朗化；基准情形下利率波动率下行，**波动率上行风险主要来自增长下行**（今年的上行来自鹰派压力）。\n\n## 三、高盛「GOAL 启航：宏观观点与 2027 年市场定价对标」（2026-11-17，32 页，正文 11 月 16 日）\n\n这篇是“把 GS 观点换算成与市场定价的差距”的对标手册，信息量最集中：\n\n- **宏观基准**：2027 年全球实际 GDP 2.8%（vs 2026 年 2.7%，**风险偏下行**），能源价格回落 + AI 资本开支仍强，抵消金融条件收紧和财政中性化；2027 年通胀放缓，多数经济体只需在 2027 年初小幅收紧，随后在 2027 年下半年逐步降息。\n- **比市场更鸽派的排序**：ECB 差距最大（其经济学家预期从 2027Q4 起才开始正常化降息）> Fed（2026 年 12 月、2027 年 3 月各加 25bp，2027 年 11 月起逐步降息）> SNB > BoE（仅 2 月一次加息）；**BoJ 差距最小**（2026 年 12 月、2027 年 3 月、6 月各加 25bp）。\n- **按隐含波动率调整后差距最大的是人民币和雷亚尔**：CNY 因出口强、持续低估、政策支持渐进升值；BRL、COP 受极高利差与紧货币支撑，美元环境“更偏区间”。\n- **资产**：利率预测低于市场、尤其美英 2 年期；10 年债最大涨幅在美英；美股、EM、日股相对定价上行空间最大（盈利放缓但健康）；商品里铜 15,600 美元/吨、金 4,610 美元/盎司；**USD/CNY 12 个月 6.30**。\n- **风险**：伊朗局势推高能源、财政推高长端收益率、AI 资本开支不及预期、半导体股再回调。风险偏好指标（RAI）接近 0，意味着若增长维持健康，风险资产取得正回报的门槛较低。\n\n---\n\n## 交叉对比：三篇在说什么、分歧在哪\n\n| 维度 | 美银（11/17 外汇周报） | 高盛（11/17 利率展望 + GOAL） |\n|---|---|---|\n| 美元 | 美国高利率仍是锚，美元强、市场“轮动”优先于“抛售美元” | 美元**更偏区间震荡**，不押单边 |\n| Fed 路径 | 加息至 4.25–4.50% | 2026/12 + 2027/3 各 25bp，2027/11 起降息（比市场更鸽） |\n| 长端利率 | 未给出本批目标的收益率点位 | 美 4.6%、英 4.8%、德 3.1%、日 2.75%（2027 年底） |\n| 人民币 | 2026 年底 USD/CNY 6.60 | 12 个月 USD/CNY 6.30（更看升值） |\n| 最大不确定性 | AI、欧洲政治、美伊、美国例外论回归 | 伊朗能源、财政长端、AI 资本开支、半导体回调 |\n\n**共识**：2027 年人民币升值、AI 是跨资产主线、长端供给和财政是结构性压力。\n**真正的分歧**：①美元是“结构性偏强”还是“区间”；②央行是“2027 年上半年还在收紧”还是“2027 年下半年就转降息”——这直接决定美银“美元山”的假设与高盛“缓冲垫”的假设哪个成立。注意美银自己就写了“在市场叙事从加息转向降息之前，轮动比抛售美元更可能”（12/5 另一篇《流动洞察：美元——囤积风险》），这与高盛的“鸽派更早”是同一分岔点。\n\n## 相关但本轮未读\n\n平台同批次还有《高盛—全球每周启航：发布 2027 年全球宏观展望》（2026-11-17）、《花旗—2026 年美国利率展望》（2026-11-16）、《摩根士丹利—跨资产聚焦：收益率上行，美元走强》（2026-12-09，最新），可用来检验上述分歧在 12 月是否已被市场修正。本轮阅读额度已用尽，以上均**仅标题命中、正文未读**。\n\n**后续观察点**：①Fed 2026/12 与 BoJ 2026/12 会议是否按高盛路径落地；②10 年美债能否走到 4.6% 附近、英债 2s10s 是否如预期最陡；③USD/CNY 中间价模型值（野村 12/09 报 6.6652）与 6.30/6.60 目标的路径差；④AI 资本开支与半导体回调是否成为波动率上行的真实触发点。"
+ }
+}
