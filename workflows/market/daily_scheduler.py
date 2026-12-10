@@ -25,6 +25,7 @@ from typing import Optional
 from core.config import get_config as _cfg
 from core.logger import get_logger
 from core.observability import observed
+from skills.trend.resonance import RELEASE
 from tools.kline.calendar import is_trading_day
 from tools.market.refresh_clock import SHANGHAI as SHANGHAI, market_time as _market_time
 from workflows.runtime.scheduled_task import ScheduledTask, report_dead_task
@@ -263,7 +264,7 @@ class DailySyncScheduler(ScheduledTask):
 
     async def _loop(self):
         """Scheduling loop."""
-        logger.info(f"增量同步调度器已启动 (每日 {SYNC_HOUR}:{SYNC_MINUTE:02d})")
+        logger.info("增量同步调度器已启动 (每日 %02d:%02d，盘后策略 %s)", SYNC_HOUR, SYNC_MINUTE, RELEASE)
 
         # Check all market stages; a fresh daily MAX cannot hide stale minutes.
         await self._catchup_if_missed()

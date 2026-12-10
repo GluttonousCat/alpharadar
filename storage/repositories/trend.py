@@ -240,7 +240,8 @@ def published_chart_events(run_id, code):
             WITH versions(version, release_order) AS (VALUES
                 ('60f-dual-volume-v1.0', 0), ('60f-v4-dual-volume-regime-1', 0),
                 ('60f-resonance-v1.1', 1), ('60f-resonance-v1.2', 2), ('60f-resonance-v1.3', 3),
-                ('60f-resonance-v1.4', 4), ('60f-resonance-v1.5', 5), ('60f-resonance-v1.6', 6)
+                ('60f-resonance-v1.4', 4), ('60f-resonance-v1.5', 5), ('60f-resonance-v1.6', 6),
+                ('60f-resonance-v2.0', 7)
             ), anchor AS (
                 SELECT as_of,created_at,version FROM stock.trend_scan WHERE run_id=%s
             ), runs AS (

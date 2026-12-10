@@ -286,7 +286,7 @@ def run(day, clock="11:30", wait=False, render_static=False):
         config = snapshot["metadata"]["config"]
         resonance = config.get("selection_mode") == MODE
         context, breadth = market_context(manifest["universe"], cutoff,
-            config.get("release_label") in {"v1.3", "v1.4", "v1.5", "v1.6"}) if resonance else ({}, {})
+            config.get("release_label") in {"v1.3", "v1.4", "v1.5", "v1.6", "v2.0"}) if resonance else ({}, {})
         report = build_report(results, snapshot, manifest, audit, folder.name, cutoff, daily_cutoff,
                               bad, context, breadth, _previous_rounds(day, clock, config))
         if resonance:

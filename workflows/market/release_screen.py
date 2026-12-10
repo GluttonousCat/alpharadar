@@ -8,6 +8,10 @@ import pandas as pd
 
 from core.config import get_config
 from core.local_state import read_json
+from skills.quant.growth import (
+    LIQUIDITY_YUAN, MAX_REPORT_AGE_DAYS, PEAK_PROTECTION_SHARE, PEAK_PROTECTION_TRIGGER,
+    GrowthScreen, pool_sizing, priority,
+)
 from skills.quant.resonance_allocation import (
     CAMPAIGN_WEIGHT_LIMIT, SUPPORT_PRIORITY_PCT, allocation, prioritize_near_support, sector_strength,
 )
@@ -18,7 +22,7 @@ from skills.trend.resonance import EXECUTION, MAX_ENTRY_RISK_PCT, MODE, RELEASE,
 from workflows.market.resonance import market_context
 from skills.trend.release_screen import LABELS, VERSION
 from skills.trend.volume_trend import _market_state
-from tools.market.backtest_data import input_dates, quotes
+from tools.market.backtest_data import growth_disclosures, input_dates, quotes
 from tools.market.queries import stock_industries
 from tools.market.trend_data import scan_universe
 from tools.market.universe import strategy_member
@@ -169,7 +173,20 @@ def screen_config():
     return dict(selection_mode=MODE, risk_setups=True, release_label=RELEASE, universe_scope="sh_sz_non_st",
                 allocation_revision=EXECUTION, max_entry_risk_pct=MAX_ENTRY_RISK_PCT, position_weight=CAMPAIGN_WEIGHT_LIMIT,
                 support_priority_pct=SUPPORT_PRIORITY_PCT, hourly_support=True,
-                reservation_policy="proportional", strong_exit_weights=[.2, .3, .5])
+                reservation_policy="proportional", strong_exit_weights=[.2, .3, .5],
+                growth_report_age_days=MAX_REPORT_AGE_DAYS, liquidity_priority_yuan=LIQUIDITY_YUAN,
+                peak_protection=dict(trigger_pct=100 * PEAK_PROTECTION_TRIGGER,
+                                     lock_fraction=PEAK_PROTECTION_SHARE),
+                max_positions=PLAN_532.base.max_positions, risk_budget_pct=PLAN_532.base.risk_budget_pct,
+                add_at_r=list(PLAN_532.add_at_r))
+
+
+def rank_pool_orders(orders, day):
+    if not orders:
+        return {}
+    end = pd.Timestamp(day).date().isoformat()
+    screen = GrowthScreen(growth_disclosures(end, end))
+    return dict(screen.ranked(orders.items(), day, "pool"))
 
 
 def scan(target, progress=None, panel=None, *, frozen_members=None):
@@ -194,12 +211,12 @@ def scan(target, progress=None, panel=None, *, frozen_members=None):
         raise ValueError("策略行情覆盖或截止日不一致")
     policy_ctx, _ = exit_terms(ctx, "keep_tail", PLAN_532, max_entry_risk_pct=MAX_ENTRY_RISK_PCT)
     day = pd.Timestamp(end)
-    policy = policy_ctx.policies[day]
+    policy = pool_sizing(policy_ctx.policies[day])
     context, breadth = market_context(members, ctx.clock[-1], closing_guard=True)
     if breadth.get("stress") or breadth.get("guard_paused"):
         policy = replace(policy, risk_multiplier=0.0, allow_add=False)
     selected = selected_signals(stocks, day, context)
-    orders = closing_orders(selected, members, ctx)
+    orders = rank_pool_orders(closing_orders(selected, members, ctx), day)
     return snapshot_rows(ctx.clock[-1], members, selected, orders, policy, breadth, issues)
 
 
@@ -245,6 +262,8 @@ def snapshot_rows(cutoff, members, selected, orders, policy, breadth, issues, *,
         reason = f"{LABELS[family]} · {describe(evidence['resonance'])} · {state}"
         if stock.code in orders:
             reason += " · " + ("行业领先" if evidence["opportunity_lane"] == "sector" else "深跌缺口守稳")
+            if settings.get("allocation_revision") == EXECUTION and priority(stock.code, evidence)[0]:
+                reason += " · 成长优先"
         bid = evidence.get("declared_auction_limit")
         if bid is not None:
             reason += f"，预挂上限 {bid:.2f} 元"
@@ -296,6 +315,7 @@ def snapshot_rows(cutoff, members, selected, orders, policy, breadth, issues, *,
         ),
         method=(f"60F双形态、原生30F、行业与市场情绪。趋势回调结构风险上限{family_risk_limit(max_risk, 'trend_pullback'):g}%，底部反转上限{max_risk:g}%，"
                 f"量价共振分严格大于{RESONANCE_MIN_SCORE:g}分入选，无每日名额。"
-                f"本期市场状态的开盘风险上限为{policy.max_entry_risk_pct:g}%，次日按竞价、仓位和可成交性核验。"),
+                f"本期市场状态的开盘风险上限为{policy.max_entry_risk_pct:g}%，次日按竞价、仓位和可成交性核验。"
+                + ("沪深非ST共用一个候选队列，按成长、流动性和支撑排序。" if settings["release_label"] == RELEASE else "")),
     )
     return stamp, metadata, list(rows.values())

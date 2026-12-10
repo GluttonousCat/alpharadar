@@ -1,5 +1,5 @@
 import { MARKER, opportunityFor } from './opportunities.js'
-import { isVisibleVersion, visibleVersion } from './screenVersion.js'
+import { releaseLabel as versionLabel } from './screenVersion.js'
 
 // Only choose incremental updates when historical prices are unchanged.
 // A corrected/adjusted historical candle must replace the full series.
@@ -44,11 +44,12 @@ export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabe
     case 'resonance':
     case 'dual_volume': {
       if (timeframe !== '60F') return []
-      const current = mode === 'resonance' && isVisibleVersion(releaseLabel)
+      const visibleVersion = versionLabel(releaseLabel)
+      const current = mode === 'resonance' && visibleVersion
       const pinned = current ? signalMarkers(rows.filter(row => !row.screen_marks?.length))
         .map((marker) => ({ ...marker, text: `${visibleVersion} · ${marker.text}` })) : []
       const replay = current ? rows.filter((row) => row.replay_watch).map(replayMarker) : []
-      const formal = rows.flatMap((row) => (row.screen_marks || []).filter(mark => isVisibleVersion(mark.version)).map(({ stage, family, replay: historical }) => {
+      const formal = rows.flatMap((row) => (row.screen_marks || []).filter(mark => visibleVersion && versionLabel(mark.version) === visibleVersion).map(({ stage, family, replay: historical }) => {
         const buy = stage === '回测买入', sell = stage === '回测卖出', entry = stage === '入场候选'
         return { time: row.time, position: buy || entry ? 'belowBar' : 'aboveBar',
           shape: sell ? 'arrowDown' : buy ? 'arrowUp' : entry ? 'square' : 'circle',

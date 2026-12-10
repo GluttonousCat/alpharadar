@@ -18,7 +18,9 @@ from lab.studies.hourly_drawdown import run as audit_hourly
 from lab.studies.resonance_replay import dated
 from lab.studies.support_release import audited_account
 from lab.studies.v4_portfolio_audit import run as audit_cash
-from skills.quant.growth import ACCESS, LIQUIDITY_YUAN, GrowthScreen, eligible, pool_member
+from skills.quant.growth import (
+    ACCESS, LIQUIDITY_YUAN, PEAK_PROTECTION_TRIGGER, GrowthScreen, eligible, pool_member, pool_sizing,
+)
 from skills.quant.service import meets_current_target
 from tools.market.backtest_data import growth_disclosures, load_run, publish_run
 from tools.market.universe import risk_name
@@ -26,7 +28,7 @@ from workflows.quant.provenance import digest
 
 
 CASES = {"pool": support_sizing.CASES, "pool_100m": ("base",), "pool_neutral": ("base",)}
-SIZING = dict(support_sizing.variants())["721_half"]
+SIZING = pool_sizing
 
 
 def select(stocks, screen, label):
@@ -71,7 +73,7 @@ def run_history(panel, reference, output, screen, prepared=None):
     paths = []
     for label, cases in CASES.items():
         source = select(stocks, screen, label)
-        exit_rule = replace(rule, defend=True)
+        exit_rule = replace(rule, defend=True, targets=(PEAK_PROTECTION_TRIGGER, rule.targets[1]))
         for case in cases:
             report = support_sizing.replay_case(source, ctx, membership, plan, exit_rule, market, case)
             path = output / f"{label}_{case}_full.json"
