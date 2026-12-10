@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
+import { countLimitConcepts, groupLimitStocks, orderConceptTags } from './limitBoardConcepts'
 import './limitBoard.css'
 
 const POOLS = { up: '涨停', broken: '炸板', down: '跌停' }
@@ -57,17 +58,17 @@ function SessionHistory({ history, selected, onDate }) {
   </section>
 }
 
-function ConceptTags({ tags, counts, selected }) {
+function ConceptTags({ tags, counts, primary }) {
   const [expanded, setExpanded] = useState(false)
   if (!tags?.length) return <span className="limit-concept-empty">{tags ? '—' : '待补'}</span>
-  const ranked = [...tags].sort((a, b) => Number(b === selected) - Number(a === selected) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
+  const ranked = orderConceptTags(tags, counts, primary)
   return <div className="limit-concept-tags">
-    {(expanded ? ranked : ranked.slice(0, 3)).map((name) => <span key={name} className={name === selected ? 'selected' : ''}>{name}</span>)}
-    {tags.length > 3 && <button type="button" aria-expanded={expanded} aria-label={expanded ? '收起概念' : `展开其余 ${tags.length - 3} 个概念`} onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : `+${tags.length - 3}`}</button>}
+    {(expanded ? ranked : ranked.slice(0, 3)).map((name) => <span key={name} className={name === primary ? 'selected' : ''}>{name}</span>)}
+    {ranked.length > 3 && <button type="button" aria-expanded={expanded} aria-label={expanded ? '收起概念' : `展开其余 ${ranked.length - 3} 个概念`} onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : `+${ranked.length - 3}`}</button>}
   </div>
 }
 
-function StockTable({ groups, pool, memberships, counts, selected }) {
+function StockTable({ groups, pool, memberships, counts }) {
   const up = pool === 'up'
   const down = pool === 'down'
   return <div className="limit-table-scroll" tabIndex={0} role="region" aria-label={`${POOLS[pool]}股池，可横向滚动`}>
@@ -77,11 +78,11 @@ function StockTable({ groups, pool, memberships, counts, selected }) {
       <th scope="col">流通市值</th>{!down && <th scope="col">首次封板</th>}{pool !== 'broken' && <th scope="col">最后封板</th>}
       <th scope="col">开板次数</th>
     </tr></thead>
-      {groups.map(([industry, rows]) => <tbody key={industry}>
-        <tr className="limit-group"><th colSpan={up ? 11 : down ? 10 : 9} scope="rowgroup">{industry} <span>{rows.length} 只</span><small>合计成交 {money(rows.every((row) => row.amount != null) ? rows.reduce((sum, row) => sum + row.amount, 0) : null)}</small></th></tr>
+      {groups.map(([concept, rows]) => <tbody key={concept}>
+        <tr className="limit-group"><th colSpan={up ? 11 : down ? 10 : 9} scope="rowgroup">{concept} <span>{rows.length} 只</span><small>组内成交 {money(rows.every((row) => row.amount != null) ? rows.reduce((sum, row) => sum + row.amount, 0) : null)}</small></th></tr>
         {rows.map((row) => <tr className="limit-stock" key={row.ts_code}>
           <th scope="row"><strong>{row.name}</strong><span>{row.ts_code} · {row.board}</span></th>
-          <td className="limit-concept-cell"><ConceptTags tags={memberships[row.ts_code]} counts={counts} selected={selected} /></td>
+          <td className="limit-concept-cell"><ConceptTags tags={memberships[row.ts_code]} counts={counts} primary={concept} /></td>
           <td>{number(row.price)}</td><td className={row.change_pct > 0 ? 'limit-rise' : row.change_pct < 0 ? 'limit-fall' : ''}>{row.change_pct > 0 && '+'}{percent(row.change_pct)}</td>
           <td>{down ? row.streak ?? '—' : row.recent_hits > 1 ? `${row.recent_days}天${row.recent_hits}板` : up ? '首板' : '—'}</td>
           <td>{percent(row.turnover_pct)}</td>{pool !== 'broken' && <td>{money(row.seal_amount)}</td>}<td>{money(row.float_mv)}</td>
@@ -123,18 +124,15 @@ export default function LimitBoard() {
   const limitUps = snapshot?.pools.up || []
   const tiers = groupBy(limitUps, 'streak').sort(([a], [b]) => b - a)
   const memberships = response?.concepts?.by_stock || {}
-  const counts = new Map()
-  for (const row of limitUps) {
-    for (const name of memberships[row.ts_code] || []) counts.set(name, (counts.get(name) || 0) + 1)
-  }
-  const leading = [...counts].filter(([, count]) => count >= 2).sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b, 'zh-CN')).slice(0, 8)
+  const counts = countLimitConcepts(rows, memberships)
+  const activeConcept = counts.has(concept) ? concept : ''
+  const leading = [...counts].filter(([, count]) => count >= 2).slice(0, 8)
   const boards = [...new Set(rows.map((row) => row.board))]
   const query = search.trim().toUpperCase()
   const filtered = rows.filter((row) => (!board || row.board === board) && (!streak || row.streak === streak)
-    && (!concept || memberships[row.ts_code]?.includes(concept))
-    && (!query || [row.ts_code, row.name, row.industry, ...(memberships[row.ts_code] || [])].some((text) => text.toUpperCase().includes(query))))
-  const groups = groupBy(filtered, 'industry')
-    .sort(([nameA, a], [nameB, b]) => b.length - a.length || nameA.localeCompare(nameB, 'zh-CN'))
+    && (!query || [row.ts_code, row.name, row.industry, ...(memberships[row.ts_code] || [])].some((text) => text?.toUpperCase().includes(query))))
+  const groups = groupLimitStocks(filtered, memberships, counts, activeConcept)
+  const visibleCount = groups.reduce((total, [, members]) => total + members.length, 0)
   function selectDate(date) {
     setDay(date)
     setBoard('')
@@ -142,14 +140,10 @@ export default function LimitBoard() {
     setConcept('')
   }
   function selectPool(kind) {
+    if (kind !== pool) setConcept('')
     setPool(kind)
     setBoard('')
     setStreak(null)
-  }
-  function selectConcept(name) {
-    selectPool('up')
-    setSearch('')
-    setConcept((value) => value === name ? '' : name)
   }
 
   return <div className="limit-board" aria-busy={busy}>
@@ -171,25 +165,27 @@ export default function LimitBoard() {
       <SessionHistory history={response.history} selected={snapshot.trade_date} onDate={selectDate} />
       <section className="limit-detail" aria-label="涨跌停明细">
         <div className="limit-detail-head">
-          <div><h2>{POOLS[pool]}明细 <span>{filtered.length} / {rows.length} 只</span></h2><p>按东方财富行业分组</p></div>
+          <div><h2>{POOLS[pool]}明细 <span>{visibleCount} / {rows.length} 只</span></h2><p>按概念分组，每只股票展示一次</p></div>
           <div className="limit-controls">
             <input type="search" aria-label="搜索股票、行业或概念" placeholder="股票、行业或概念" value={search} onChange={(event) => setSearch(event.target.value)} />
+            {counts.size > 0 && <select aria-label="概念板块" className="limit-concept-select" value={activeConcept} onChange={(event) => setConcept(event.target.value)}><option value="">全部概念</option>{[...counts].map(([name, count]) => <option key={name} value={name}>{name} · {count} 只</option>)}</select>}
             <select aria-label="上市板块" value={board} onChange={(event) => setBoard(event.target.value)}><option value="">全部板块</option>{boards.map((name) => <option key={name}>{name}</option>)}</select>
           </div>
         </div>
-        {leading.length > 0 && <div className="limit-concept-leaders" aria-label="同概念涨停家数">
-          <span>同概念涨停</span>{leading.map(([name, count]) => <button type="button" key={name} aria-pressed={name === concept} onClick={() => selectConcept(name)}>{name} <b>{count}</b></button>)}
+        {leading.length > 0 && <div className="limit-concept-leaders" aria-label={`同概念${POOLS[pool]}家数`}>
+          <span>同概念{POOLS[pool]}</span>{leading.map(([name, count]) => <button type="button" key={name} aria-pressed={name === activeConcept} onClick={() => setConcept(activeConcept === name ? '' : name)}>{name} <b>{count}</b></button>)}
         </div>}
         {tiers.length > 0 && <div className="limit-tiers" aria-label="连板梯队筛选">
           {tiers.map(([level, stocks]) => <button type="button" key={level} aria-pressed={pool === 'up' && streak === level} title={stocks.map((row) => row.name).join('、')} onClick={() => {
             setBoard('')
+            if (pool !== 'up') setConcept('')
             setPool('up')
             setStreak((value) => value === level ? null : level)
           }}><b>{level === 1 ? '首板' : `${level} 连板`}</b><span>{stocks.length} 只</span></button>)}
         </div>}
-        {groups.length ? <StockTable key={`${snapshot.trade_date}:${pool}`} groups={groups} pool={pool} memberships={memberships} counts={counts} selected={concept} /> : <div className="trend-placeholder">{rows.length ? '没有符合当前筛选的股票。' : `当日${POOLS[pool]}股池为空。`}</div>}
+        {groups.length ? <StockTable key={`${snapshot.trade_date}:${pool}`} groups={groups} pool={pool} memberships={memberships} counts={counts} /> : <div className="trend-placeholder">{rows.length ? '没有符合当前筛选的股票。' : `当日${POOLS[pool]}股池为空。`}</div>}
       </section>
-      <p className="limit-source">榜单、行业与概念归属来自东方财富，成交额及涨跌家数由 Tushare A 股日线汇总。{response.concepts && `概念采集于 ${response.concepts.observed_on}，同概念家数按所选交易日的涨停名单统计。涨停原因需结合当日事件判断。`}</p>
+      <p className="limit-source">榜单、行业与概念归属来自东方财富，成交额及涨跌家数由 Tushare A 股日线汇总。{response.concepts && `概念采集于 ${response.concepts.observed_on}，同概念家数按当前股池统计，包含有多个概念的股票。涨停原因需结合当日事件判断。`}</p>
     </>}
   </div>
 }

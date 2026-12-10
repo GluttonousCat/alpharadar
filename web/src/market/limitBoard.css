@@ -6,6 +6,7 @@
 .limit-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .limit-controls select, .limit-controls input { border: 1px solid var(--limit-line); border-radius: 7px; background: var(--limit-surface); color: var(--text); color-scheme: dark; font: inherit; font-size: 13px; padding: 8px 10px; }
 .limit-controls input::placeholder { color: var(--limit-muted); }
+.limit-concept-select { max-width: 145px; }
 .limit-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .limit-total { display: grid; gap: 8px; padding: 13px 15px; min-width: 0; text-align: left; color: inherit; background: var(--limit-surface); border: 1px solid var(--limit-line); border-radius: 10px; font: inherit; }
 button.limit-total { cursor: pointer; }
@@ -71,6 +72,7 @@ button.limit-total { cursor: pointer; }
   .limit-total small { font-size: 10px; }
   .limit-detail-head .limit-controls { width: 100%; }
   .limit-detail-head input { flex: 1; min-width: 110px; }
+  .limit-detail-head input[type='search'] { flex-basis: 100%; }
   .limit-table :is(th, td) { padding: 7px 10px; }
   .limit-concept-tags { width: 160px; }
   .market-section-tabs { gap: 4px; }
