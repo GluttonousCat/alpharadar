@@ -25,7 +25,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--action); }
 button:disabled { cursor: not-allowed; }
 a { text-underline-offset: .2em; }
 :where(.page-frame, .chat-table, .md table) { font-variant-numeric: tabular-nums; }
-::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent) 20%, var(--bg-2)); color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 
 .app { min-height: 100%; display: flex; flex-direction: column; }

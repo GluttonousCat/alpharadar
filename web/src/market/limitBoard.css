@@ -4,7 +4,7 @@
 .limit-toolbar > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
 .limit-toolbar span, .limit-history-title span, .limit-source { color: var(--limit-muted); font-size: 12px; }
 .limit-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.limit-controls select, .limit-controls input { border: 1px solid var(--limit-line); border-radius: 7px; background: var(--limit-surface); color: var(--text); color-scheme: dark; font: inherit; font-size: 13px; padding: 8px 10px; }
+.limit-controls select, .limit-controls input { border: 1px solid var(--limit-line); border-radius: 7px; background: var(--limit-surface); color: var(--text); font: inherit; font-size: 13px; padding: 8px 10px; }
 .limit-controls input::placeholder { color: var(--limit-muted); }
 .limit-concept-select { max-width: 145px; }
 .limit-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
@@ -26,8 +26,8 @@ button.limit-total { cursor: pointer; }
 .limit-history-grid button:hover, .limit-history-grid button[aria-current] { background: var(--accent-tint); border-color: var(--accent-line); }
 .limit-history-bar { position: relative; display: grid; width: min(86%, 54px); height: 60px; place-items: end center; }
 .limit-history-bar span { position: absolute; width: 100%; min-height: 2px; bottom: 0; border-radius: 4px 4px 0 0; background: var(--accent-tint); }
-.limit-history-grid button[aria-current] .limit-history-bar span { background: var(--accent); }
-.limit-history-grid button[aria-current] .limit-history-bar b { color: var(--on-accent); }
+.limit-history-grid button[aria-current] .limit-history-bar span { background: color-mix(in srgb, var(--accent) 22%, var(--bg-2)); }
+.limit-history-grid button[aria-current] .limit-history-bar b { color: var(--accent-deep); }
 .limit-history-bar b { z-index: 0; margin-bottom: 3px; color: var(--accent-strong); font-size: 16px; font-variant-numeric: tabular-nums; }
 .limit-history-grid small { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; color: var(--limit-muted); font-size:12px; }
 .limit-detail-head { padding: 15px 16px 12px; }
@@ -40,7 +40,7 @@ button.limit-total { cursor: pointer; }
 .limit-concept-leaders { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
 .limit-concept-leaders > span { margin-right: 3px; color: var(--limit-muted); font-size:12px; }
 .limit-concept-leaders button, .limit-concept-tags button { border: 1px solid var(--border-strong); border-radius: 5px; background: var(--accent-tint); color: var(--accent-soft); cursor: pointer; padding: 4px 7px; font: inherit; font-size:12px; }
-.limit-concept-leaders button:hover, .limit-concept-leaders button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.limit-concept-leaders button:hover, .limit-concept-leaders button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-tint-solid); color: var(--accent-strong); }
 .limit-concept-leaders b { color: var(--accent-strong); margin-left: 3px; }
 .limit-table { width: 100%; min-width: max-content; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .limit-table :is(th, td) { padding: 8px 12px; text-align: right; }
@@ -49,7 +49,7 @@ button.limit-total { cursor: pointer; }
 .limit-table .limit-concept-cell { text-align: left; }
 .limit-concept-tags { display: flex; flex-wrap: wrap; gap: 4px; width: clamp(218px, 22vw, 320px); }
 .limit-concept-tags span { padding: 3px 6px; border-radius: 4px; background: var(--accent-tint); color: var(--accent-soft); font-size:12px; line-height: 1.35; }
-.limit-concept-tags span.selected { color: var(--accent-strong); background: color-mix(in srgb, var(--accent) 32%, transparent); }
+.limit-concept-tags span.selected { color: var(--accent-strong); background: var(--accent-tint-solid); box-shadow: inset 0 0 0 1px var(--accent); }
 .limit-concept-tags button { color: var(--limit-muted); padding: 2px 5px; }
 .limit-concept-empty { color: var(--limit-muted); font-size:12px; }
 .limit-table tr:not(.limit-group) > th:first-child { position: sticky; left: 0; z-index: 1; min-width: 115px; }

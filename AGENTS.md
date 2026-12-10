@@ -202,7 +202,7 @@ vision=qwen3.8-flash。**思考开关由 `llm.enable_thinking` 全局控制（�
 | 量化策略与回测 | [docs/agents/quant_backtesting.md](docs/agents/quant_backtesting.md) | 注册策略/真实限价/T+1资金组合/2026样本内研究/固定名单偏差与实际已知名单对照 |
 | 研报中心与早报 | [docs/frontend/reports.md](docs/frontend/reports.md) | 研报解析与去重、出处核对、AI 分析弹窗、07:30 观点邮件；版面解析与结构化 v1.0（金标评测 `python -m evals.report_structure_eval`） |
 | 运行观测 | [docs/frontend/monitor.md](docs/frontend/monitor.md) | 后台采集阶段/跨进程任务历史/日志筛选脱敏/Agent监控，仅管理员 |
-| 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/深色科技蓝主题/桌面入口 |
+| 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/日间主题/桌面入口 |
 | 模型体系 | [docs/agents/llm_models.md](docs/agents/llm_models.md) | 用途路由/两个模型的坑 |
 | MCP 工具层 | [harness/mcp/README.md](harness/mcp/README.md) | 33 工具(30 只读)/ToolSpec 规范/中文description约定/stdio 服务(默认只读) |
 | Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；另有 `/api/v1/agent/runs`（创建+订阅，断线不中止）；沙盒参数与五域定义在 config.yaml `agent:` 段；运行记录落 PG agent schema（run/run_event/span/blob/session，见该文档第六至十节），轨迹文件已由 `agent.trajectory.enabled` 关闭；回放评测 `python -m evals.run_replay` |

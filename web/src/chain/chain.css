@@ -63,11 +63,11 @@
   color: var(--text); border-radius: 8px; padding: 3px 9px;
   min-height: 30px; font-size: 13px; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
 }
-.member-chip:hover { border-color: var(--accent); color: var(--accent-soft); }
+.member-chip:hover { background: var(--accent-tint-solid); color: var(--accent-strong); }
 .member-chip em { font-style: normal; font-size: 12px; color: var(--text-dim); }
-.member-chip.t-strong { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.member-chip.t-strong { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .member-chip.t-strong em { color: var(--accent-soft); }
-.member-chip.t-mid { border-color: color-mix(in srgb, var(--violet) 40%, transparent); }
+.member-chip.t-mid { border-color: color-mix(in srgb, var(--violet) 25%, transparent); }
 .chain-evidence { margin-top: 14px; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 table.grid.chain-member-table { border: 0; border-radius: 0; }
 .chain-member-table caption { display: none; }
@@ -76,7 +76,7 @@ table.grid.chain-member-table :is(th, td):is(:nth-child(4), :nth-child(6)) { tex
 table.grid.chain-member-table td:is(:nth-child(4), :nth-child(6)) { min-width: 15ch; max-width: 38ch; white-space: normal; line-height: 1.65; overflow-wrap: anywhere; }
 .chain-member-table .evi { color: var(--text-2); }
 .tier-dot { font-size: 12px; border-radius: 6px; padding: 1px 7px; }
-.tier-dot.t-strong { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-soft); }
+.tier-dot.t-strong { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-soft); }
 .tier-dot.t-mid { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
 .tier-dot.t-weak { background: var(--bg-3); color: var(--text-dim); }
 .chain-ai { margin-top: 16px; }
@@ -125,7 +125,7 @@ table.grid.chain-member-table td:is(:nth-child(4), :nth-child(6)) { min-width: 1
   border: 1px solid var(--border);
 }
 .kw-chip.hit { background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
-.kw-chip.miss { background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); opacity: .85; }
+.kw-chip.miss { background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .forge-actions { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 10px; font-size: 13px; line-height: 1.6; }
 .forge-actions > span { margin-right: auto; color: var(--text-2); }
 .forge-review { display: grid; flex: 1 1 340px; gap: 4px; color: var(--text-2); }

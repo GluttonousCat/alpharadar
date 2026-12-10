@@ -2,64 +2,66 @@
    Canvas charts read the same custom properties at runtime (lib/theme.js), and
    theme.test.js keeps that module's offline fallbacks equal to the values here. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Surfaces, darkest first. */
-  --bg: #0a0e15;
-  --bg-2: #10151e;
-  --bg-3: #171e29;
-  --bg-4: #1e2837;
-  --bg-5: #232a36;
-  --bg-sidebar: #0d131c;
+  /* Page, paper, controls, hover and selection. */
+  --bg: #f5f6f8;
+  --bg-2: #ffffff;
+  --bg-3: #f1f4f7;
+  --bg-4: #e8edf2;
+  --bg-5: #dce3ea;
+  --bg-sidebar: #ffffff;
 
   /* Lines. */
-  --line: #1f2836;
-  --border: #2b3647;
-  --border-strong: #40506a;
+  --line: #e7ebef;
+  --border: #d8dfe6;
+  --border-strong: #b6c2cd;
 
   /* Text, strongest first. */
-  --text: #edf2fa;
-  --text-2: #c9d3e1;
-  --text-dim: #acbacc;
-  --text-faint: #97a6bb;
+  --text: #182230;
+  --text-2: #344255;
+  --text-dim: #4c5b6d;
+  --text-faint: #5b697b;
   --on-accent: #ffffff;
 
-  /* Brand: a calm technical blue. */
-  --accent: #3b82f6;
-  --action: #225bcc;
-  --accent-hover: #3267d5;
-  --accent-soft: #79b8ff;
-  --accent-strong: #93c5fd;
-  --accent-deep: #1d4ed8;
-  --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
-  --accent-tint: color-mix(in srgb, var(--accent) 16%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 42%, transparent);
+  /* Muted blue for navigation, selection and actions. */
+  --accent: #315f7d;
+  --action: #315f7d;
+  --accent-hover: #254d69;
+  --accent-soft: #2a5a79;
+  --accent-strong: #1f4c6b;
+  --accent-deep: #203f56;
+  --accent-wash: color-mix(in srgb, var(--accent) 5%, transparent);
+  --accent-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Opaque tint, for sticky cells and overlays that must hide what scrolls beneath. */
-  --accent-tint-solid: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
+  --accent-tint-solid: #e6eff5;
 
   /* Market direction: A shares rise red and fall green. */
-  --up: #ef5350;
-  --down: #26a69a;
+  --up: #bd283a;
+  --down: #007454;
   --mkt-up: var(--up);   --mkt-down: var(--down);
   --limit-up: var(--up); --limit-down: var(--down);
   --quant-up: var(--up); --quant-down: var(--down);
 
   /* Status and data hues. */
-  --danger: #f87171;
-  --success: #34d399;
-  --gold: #f5b942;
-  --violet: #a78bfa;
+  --danger: #aa2736;
+  --success: #006747;
+  --gold: #814f08;
+  --violet: #69409c;
   --purple: var(--violet);
 
   /* Charts. */
-  --chart-bg: #10151e;
-  --chart-grid: #1f2836;
-  --chart-border: #2b3647;
-  --chart-text: #acbacc;
-  --chart-crosshair: #60a5fa;
-  --ma-fast: #f5b942;
-  --ma-quick: #e48fc6;
-  --ma-slow: #7dd3fc;
+  --series-blue: #235e99;
+  --series-teal: #0b6b70;
+  --chart-bg: #ffffff;
+  --chart-grid: #edf0f3;
+  --chart-border: #d8dfe6;
+  --chart-text: #4c5b6d;
+  --chart-crosshair: #70889a;
+  --ma-fast: #9b5b0a;
+  --ma-quick: #ad377f;
+  --ma-slow: #1766a1;
 
   /* Layout: one frame and rhythm for every page. */
   --sidebar-w: 224px;
@@ -76,8 +78,9 @@
   --r-lg: 12px;
   --r-xl: 16px;
   --r-pill: 999px;
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(24, 34, 48, .32);
+  --shadow: 0 16px 48px rgba(24, 34, 48, .15), 0 2px 8px rgba(24, 34, 48, .06);
+  --shadow-sm: 0 2px 6px rgba(24, 34, 48, .05), 0 8px 24px rgba(24, 34, 48, .04);
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-soft);
 
   /* Motion. */
