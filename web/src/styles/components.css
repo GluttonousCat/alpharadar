@@ -4,16 +4,16 @@
 /* ---------- Buttons and segmented controls ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  background: var(--accent); border: 1px solid transparent; color: var(--on-accent);
-  padding: 8px 18px; border-radius: var(--r-md); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+  background: var(--action); border: 1px solid transparent; color: var(--on-accent);
+  min-height: 36px; padding: 8px 16px; border-radius: var(--r-md); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
   transition: background-color var(--dur-fast), border-color var(--dur-fast), box-shadow var(--dur), transform var(--dur-fast);
 }
-.btn:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 32%, transparent); }
+.btn:hover:not(:disabled) { background: var(--accent-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .btn.ghost { background: var(--bg-3); border-color: var(--border); color: var(--text); font-weight: 500; }
-.btn.ghost:hover:not(:disabled) { background: var(--bg-4); border-color: var(--border-strong); box-shadow: none; }
-.btn.sm { padding: 3px 10px; font-size: 12px; }
+.btn.ghost:hover:not(:disabled) { background: var(--bg-4); border-color: var(--border-strong); }
+.btn.sm { min-height: 28px; padding: 4px 10px; font-size: 12px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 .seg { display: flex; gap: 2px; padding: 3px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
@@ -23,7 +23,7 @@
   transition: background-color var(--dur-fast), color var(--dur-fast);
 }
 .seg button:hover:not(.on) { color: var(--text); background: var(--bg-3); }
-.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.seg button.on { background: var(--action); color: var(--on-accent); font-weight: 600; }
 
 /* ---------- Tables ----------
    One flat, bordered table everywhere: a quiet header band and hairline row dividers. */
@@ -56,7 +56,7 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 .badge {
   --badge: var(--text-dim);
   display: inline-block; padding: 2px 9px; border-radius: var(--r-pill);
-  font-size: 11px; font-weight: 600; line-height: 1.6;
+  font-size: 12px; font-weight: 600; line-height: 1.5;
   color: var(--badge); background: color-mix(in srgb, var(--badge) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--badge) 24%, transparent);
 }
@@ -67,20 +67,17 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 .badge.success { --badge: var(--success); }
 
 /* Shared opportunity labels for stock charts, screeners and backtest trades. */
-.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 35%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 9%, transparent); color: var(--opportunity-color); font-size: 10px; font-weight: 500; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
+.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 35%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 9%, transparent); color: var(--opportunity-color); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .opportunity-badge > span { font-size: 11px; }
 
 /* ---------- Dialogs ---------- */
-.modal-mask {
-  position: fixed; inset: 0; background: rgba(3, 5, 9, 0.68);
-  backdrop-filter: blur(4px); z-index: 100;
-  display: flex; align-items: center; justify-content: center; padding: 30px;
+dialog.modal {
+  max-width: calc(100vw - 24px); max-height: calc(100dvh - 40px);
+  overflow: auto; overscroll-behavior: contain;
+  color: var(--text); background: var(--bg-2); border: 0;
+  border-radius: var(--r-xl); box-shadow: var(--shadow); padding: clamp(14px, 3vw, 26px);
 }
-.modal {
-  width: 980px; max-width: 96vw; max-height: 92vh; overflow: auto;
-  background: var(--bg-2); border: 1px solid var(--border);
-  border-radius: var(--r-xl); box-shadow: var(--shadow); padding: 22px 26px;
-}
+dialog.modal::backdrop { background: rgba(0, 0, 0, .62); }
 .modal:focus { outline: none; }
 .modal-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 4px; }
 .modal-head h2 { margin: 0; font-size: 20px; }
@@ -112,10 +109,10 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
   position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
   background: transparent; border: none; cursor: pointer;
   font-size: 16px; line-height: 1; padding: 6px;
-  opacity: 0.6; transition: opacity var(--dur-fast);
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); color: var(--text-dim);
 }
-.pwd-toggle:hover { opacity: 1; }
-.field-hint { font-style: normal; font-size: 11px; color: var(--text-dim); margin-left: 6px; }
+.pwd-toggle:hover { color: var(--text); background: var(--bg-4); }
+.field-hint { font-style: normal; font-size: 12px; color: var(--text-dim); margin-left: 6px; }
 
 /* ---------- Conversation pieces (chat, chain AI, report analysis) ---------- */
 .chat-page {
@@ -136,7 +133,6 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
   font-size: 12px; padding: 4px 11px; border-radius: var(--r-pill);
   color: var(--tone); background: var(--bg-3); border: 1px solid var(--border);
 }
-.chat-type-badge .icon { font-size: 13px; }
 .chat-type-badge.query, .chat-type-badge.compare, .chat-type-badge.report {
   background: color-mix(in srgb, var(--tone) 9%, transparent);
   border-color: color-mix(in srgb, var(--tone) 24%, transparent);
@@ -246,10 +242,9 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
   display: flex; align-items: center; gap: 10px;
   background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--r-xl); padding: 6px 6px 6px 16px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
   transition: border-color var(--dur), box-shadow var(--dur);
 }
-.chat-input-shell:focus-within { border-color: var(--accent-line); box-shadow: var(--focus-ring), 0 10px 28px rgba(0, 0, 0, 0.35); }
+.chat-input-shell:focus-within { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
 
 /* Agent timeline. */
 .agent-steps {

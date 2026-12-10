@@ -27,18 +27,19 @@ button.limit-total { cursor: pointer; }
 .limit-history-bar { position: relative; display: grid; width: min(86%, 54px); height: 60px; place-items: end center; }
 .limit-history-bar span { position: absolute; width: 100%; min-height: 2px; bottom: 0; border-radius: 4px 4px 0 0; background: var(--accent-tint); }
 .limit-history-grid button[aria-current] .limit-history-bar span { background: var(--accent); }
+.limit-history-grid button[aria-current] .limit-history-bar b { color: var(--on-accent); }
 .limit-history-bar b { z-index: 0; margin-bottom: 3px; color: var(--accent-strong); font-size: 16px; font-variant-numeric: tabular-nums; }
-.limit-history-grid small { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; color: var(--limit-muted); font-size: 10px; }
+.limit-history-grid small { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; color: var(--limit-muted); font-size:12px; }
 .limit-detail-head { padding: 15px 16px 12px; }
 .limit-detail-head h2 span { margin-left: 5px; color: var(--limit-muted); font-size: 12px; font-weight: 400; }
 .limit-detail-head p { margin: 4px 0 0; color: var(--limit-muted); font-size: 12px; }
 .limit-tiers { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 16px 13px; }
 .limit-tiers button { display: flex; gap: 7px; align-items: baseline; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg-3); color: var(--accent-soft); cursor: pointer; font: inherit; font-size: 12px; }
 .limit-tiers button:hover, .limit-tiers button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-tint); }
-.limit-tiers span { color: var(--limit-muted); font-size: 11px; }
+.limit-tiers span { color: var(--limit-muted); font-size:12px; }
 .limit-concept-leaders { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
-.limit-concept-leaders > span { margin-right: 3px; color: var(--limit-muted); font-size: 11px; }
-.limit-concept-leaders button, .limit-concept-tags button { border: 1px solid var(--border-strong); border-radius: 5px; background: var(--accent-tint); color: var(--accent-soft); cursor: pointer; padding: 4px 7px; font: inherit; font-size: 11px; }
+.limit-concept-leaders > span { margin-right: 3px; color: var(--limit-muted); font-size:12px; }
+.limit-concept-leaders button, .limit-concept-tags button { border: 1px solid var(--border-strong); border-radius: 5px; background: var(--accent-tint); color: var(--accent-soft); cursor: pointer; padding: 4px 7px; font: inherit; font-size:12px; }
 .limit-concept-leaders button:hover, .limit-concept-leaders button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .limit-concept-leaders b { color: var(--accent-strong); margin-left: 3px; }
 .limit-table { width: 100%; min-width: max-content; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -47,17 +48,17 @@ button.limit-total { cursor: pointer; }
 .limit-table tr > :first-child { text-align: left; }
 .limit-table .limit-concept-cell { text-align: left; }
 .limit-concept-tags { display: flex; flex-wrap: wrap; gap: 4px; width: clamp(218px, 22vw, 320px); }
-.limit-concept-tags span { padding: 3px 6px; border-radius: 4px; background: var(--accent-tint); color: var(--accent-soft); font-size: 11px; line-height: 1.35; }
+.limit-concept-tags span { padding: 3px 6px; border-radius: 4px; background: var(--accent-tint); color: var(--accent-soft); font-size:12px; line-height: 1.35; }
 .limit-concept-tags span.selected { color: var(--accent-strong); background: color-mix(in srgb, var(--accent) 32%, transparent); }
 .limit-concept-tags button { color: var(--limit-muted); padding: 2px 5px; }
-.limit-concept-empty { color: var(--limit-muted); font-size: 11px; }
+.limit-concept-empty { color: var(--limit-muted); font-size:12px; }
 .limit-table tr:not(.limit-group) > th:first-child { position: sticky; left: 0; z-index: 1; min-width: 115px; }
 .limit-group th { background: var(--accent-tint); color: var(--accent-soft); }
-.limit-group span, .limit-group small { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--text-dim); }
+.limit-group span, .limit-group small { margin-left: 8px; font-size:12px; font-weight: 400; color: var(--text-dim); }
 .limit-stock th { background: var(--limit-surface); }
 .limit-stock :is(th, td) { border-bottom: 1px solid var(--border); }
 .limit-stock:hover :is(th, td) { background-color: var(--accent-tint-solid); }
-.limit-stock th span { display: block; margin-top: 2px; font-size: 10px; font-weight: 400; color: var(--limit-muted); }
+.limit-stock th span { display: block; margin-top: 2px; font-size:12px; font-weight: 400; color: var(--limit-muted); }
 .limit-source { margin: 0; line-height: 1.5; }
 
 @media (max-width: 920px) {
@@ -69,12 +70,29 @@ button.limit-total { cursor: pointer; }
   .limit-board { gap: 12px; }
   .limit-totals { gap: 7px; }
   .limit-total { padding: 10px 8px; }
-  .limit-total small { font-size: 10px; }
+  .limit-total small { font-size:12px; }
   .limit-detail-head .limit-controls { width: 100%; }
   .limit-detail-head input { flex: 1; min-width: 110px; }
   .limit-detail-head input[type='search'] { flex-basis: 100%; }
   .limit-table :is(th, td) { padding: 7px 10px; }
   .limit-concept-tags { width: 160px; }
-  .market-section-tabs { gap: 4px; }
-  .market-section-tabs button { white-space: nowrap; padding-inline: 5px; }
+}
+
+.limit-history summary { color: var(--text-2); font-size: 13px; cursor: pointer; }
+.limit-history p, .limit-detail > p { font-size: 13px; color: var(--text-2); line-height: 1.7; }
+.limit-detail > p { padding-inline: 16px; }
+.limit-table tbody tr:not(.limit-group) > td:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--limit-surface); }
+.limit-table tbody tr:not(.limit-group):hover > td { background: var(--accent-tint-solid); }
+.limit-table tbody tr:not(.limit-group) > td { border-bottom: 1px solid var(--line); }
+@container market (max-width: 800px) {
+  .limit-totals { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .limit-total { grid-column: span 2; }
+  .limit-total:nth-child(-n+2) { grid-column: span 3; }
+}
+@container market (max-width: 410px) {
+  .limit-controls { width: 100%; }
+  .limit-controls select, .limit-controls input { flex: 1 1 96px; min-width: 0; max-width: 100%; }
+  .limit-controls button, .limit-tiers button, .limit-concept-leaders button { min-height: 36px; }
+  .limit-history, .limit-detail-head { padding: 10px; }
+  .limit-total { overflow-wrap: anywhere; }
 }

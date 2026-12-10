@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { platformApi, auth } from './platformApi'
+import NavIcon from './components/NavIcon'
 import brandMark from './assets/favicon.svg?no-inline'
 
 // Login/register page: authenticated platform entry
@@ -18,7 +19,7 @@ export default function Login({ onLogin }) {
   function validate() {
     const u = username.trim()
     if (!u || !password) return '请输入用户名和密码'
-    if (!USERNAME_RE.test(u)) return '用户名仅限英文字母/数字/下划线, 至少 6 位'
+    if (!USERNAME_RE.test(u)) return '用户名至少 6 位，只能使用英文字母、数字或下划线'
     if (mode === 'register' && password.length < 8) return '密码至少 8 位'
     if (mode === 'register' && !inviteCode.trim()) return '请输入注册码'
     return null
@@ -61,17 +62,17 @@ export default function Login({ onLogin }) {
         </div>
 
         <div className="seg login-seg">
-          <button className={mode === 'login' ? 'on' : ''} onClick={() => { setMode('login'); setMsg(null) }}>登录</button>
-          <button className={mode === 'register' ? 'on' : ''} onClick={() => { setMode('register'); setMsg(null) }}>注册</button>
+          <button disabled={busy} aria-pressed={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => { setMode('login'); setMsg(null) }}>登录</button>
+          <button disabled={busy} aria-pressed={mode === 'register'} className={mode === 'register' ? 'on' : ''} onClick={() => { setMode('register'); setMsg(null) }}>注册</button>
         </div>
 
         <form onSubmit={submit} className="login-form">
           <label>
-            <span>用户名 <em className="field-hint">英文/数字/下划线 ≥ 6 位</em></span>
+            <span>用户名 <em className="field-hint">英文、数字或下划线，至少 6 位</em></span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="username"
+              placeholder="请输入用户名"
               autoComplete="username"
               autoFocus
             />
@@ -87,13 +88,13 @@ export default function Login({ onLogin }) {
               />
             </label>
           )}
-          <label>
-            <span>
+          <div className="login-field">
+            <label htmlFor="login-password">
               密码
               {mode === 'register' && <em className="field-hint">≥ 8 位</em>}
-            </span>
+            </label>
             <div className="pwd-wrap">
-              <input
+              <input id="login-password"
                 type={showPwd ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -103,15 +104,15 @@ export default function Login({ onLogin }) {
               />
               <button type="button" className="pwd-toggle" aria-label={showPwd ? '隐藏密码' : '显示密码'}
                 onClick={() => setShowPwd((v) => !v)}>
-                {showPwd ? '🙈' : '👁'}
+                <NavIcon name={showPwd ? 'eyeOff' : 'eye'} />
               </button>
             </div>
-          </label>
+          </div>
 
-          {msg && <div className={`login-msg ${msg.type}`}>{msg.text}</div>}
+          {msg && <div role="alert" className={`login-msg ${msg.type}`}>{msg.text}</div>}
 
           <button className="btn login-btn" type="submit" disabled={busy}>
-            {busy ? '请稍候…' : mode === 'login' ? '登 录' : '注册并登录'}
+            {busy ? '请稍候…' : mode === 'login' ? '登录' : '注册并登录'}
           </button>
         </form>
       </div>

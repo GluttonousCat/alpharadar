@@ -5,29 +5,30 @@
   color-scheme: dark;
 
   /* Surfaces, darkest first. */
-  --bg: #0a0c10;
-  --bg-2: #0f1218;
-  --bg-3: #151a22;
-  --bg-4: #1b212b;
+  --bg: #0a0e15;
+  --bg-2: #10151e;
+  --bg-3: #171e29;
+  --bg-4: #1e2837;
   --bg-5: #232a36;
-  --bg-sidebar: #0e131b;
+  --bg-sidebar: #0d131c;
 
   /* Lines. */
-  --line: #1a2029;
-  --border: #252d3a;
-  --border-strong: #344052;
+  --line: #1f2836;
+  --border: #2b3647;
+  --border-strong: #40506a;
 
   /* Text, strongest first. */
-  --text: #e6e9ef;
-  --text-2: #b6bfcc;
-  --text-dim: #8b95a5;
-  --text-faint: #687284;
+  --text: #edf2fa;
+  --text-2: #c9d3e1;
+  --text-dim: #acbacc;
+  --text-faint: #97a6bb;
   --on-accent: #ffffff;
 
   /* Brand: a calm technical blue. */
   --accent: #3b82f6;
-  --accent-hover: #4b8ff8;
-  --accent-soft: #60a5fa;
+  --action: #225bcc;
+  --accent-hover: #3267d5;
+  --accent-soft: #79b8ff;
   --accent-strong: #93c5fd;
   --accent-deep: #1d4ed8;
   --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -51,10 +52,10 @@
   --purple: var(--violet);
 
   /* Charts. */
-  --chart-bg: #0f1218;
-  --chart-grid: #1a2029;
-  --chart-border: #252d3a;
-  --chart-text: #8b95a5;
+  --chart-bg: #10151e;
+  --chart-grid: #1f2836;
+  --chart-border: #2b3647;
+  --chart-text: #acbacc;
   --chart-crosshair: #60a5fa;
   --ma-fast: #f5b942;
   --ma-quick: #e48fc6;
@@ -77,7 +78,7 @@
   --r-pill: 999px;
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-soft);
 
   /* Motion. */
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
