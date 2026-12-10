@@ -11,14 +11,18 @@ from lab.quant.swing_exit import BAR_END_MINUTES
 from workflows.quant.provenance import digest
 
 
-def mark_account(report, quotes, scale):
+def mark_account(report, quotes, scale, *, initial_peak=None):
     fills = deque(sorted(
         ((pd.Timestamp(f["time"]), p["ts_code"], f) for p in report["trades"] + report["open_positions"]
          for f in p["fills"]), key=lambda row: row[0]))
     cash = peak = report["config"]["base"]["initial_cash"]
+    if initial_peak is not None:
+        if not isfinite(initial_peak) or initial_peak < cash:
+            raise ValueError("Historical peak cannot be below the opening cash balance")
+        peak = initial_peak
     units, marks = {}, {}
     drawdown = stale = observations = 0
-    peak_at = "initial"
+    peak_at = "prior" if peak > cash else "initial"
     worst = (None, None)
     for end in report["equity"]:
         day = pd.Timestamp(end["date"])
@@ -50,7 +54,7 @@ def mark_account(report, quotes, scale):
             raise ValueError(f"Hourly portfolio disagrees with closing ledger on {day.date()}")
     if fills:
         raise ValueError("Fills outside the portfolio calendar")
-    return dict(drawdown_pct=drawdown, peak=worst[0], trough=worst[1],
+    return dict(drawdown_pct=drawdown, peak_nav=peak, peak=worst[0], trough=worst[1],
                 stale_position_marks=stale, position_marks=observations)
 
 

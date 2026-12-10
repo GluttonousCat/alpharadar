@@ -1,5 +1,8 @@
 """Read-only quant application service; simulations stay in offline jobs."""
 
+from decimal import Decimal
+from math import isfinite
+
 from tools.market.backtest_data import list_runs, load_run
 from skills.quant.resonance_allocation import CAMPAIGN_WEIGHT_LIMIT, SUPPORT_PRIORITY_PCT
 from skills.trend import family_risk_limit
@@ -8,7 +11,21 @@ from skills.trend.resonance import EXECUTION, MAX_ENTRY_RISK_PCT, RELEASE
 
 RETURN_TARGET = {"minimum_net_pct": 8, "minimum_excess_pp": 5}
 RUNNER_TARGET = {"minimum_net_pct": 12, "minimum_excess_pp": 5, "maximum_drawdown_pct": 3.5}
-CURRENT_TARGET = {**RUNNER_TARGET, "minimum_net_pct": 10}
+RISK8_TARGET = {**RUNNER_TARGET, "minimum_net_pct": 10}
+CURRENT_TARGET = {**RISK8_TARGET, "minimum_excess_pp": 15, "excess_strict": True}
+
+
+def meets_current_target(net_pct, benchmark_pct, daily_drawdown_pct, hourly_drawdown_pct):
+    """Compare unrounded period returns in percentage points for the combined v1.6 account."""
+    values = net_pct, benchmark_pct, daily_drawdown_pct, hourly_drawdown_pct
+    if not all(value is not None and isfinite(value) for value in values):
+        return False
+    # Avoid crossing the strict threshold on a binary subtraction such as 16.1 - 1.1.
+    excess = Decimal(str(net_pct)) - Decimal(str(benchmark_pct))
+    return bool(net_pct >= CURRENT_TARGET["minimum_net_pct"]
+                and excess > CURRENT_TARGET["minimum_excess_pp"]
+                and 0 <= daily_drawdown_pct <= CURRENT_TARGET["maximum_drawdown_pct"]
+                and 0 <= hourly_drawdown_pct <= CURRENT_TARGET["maximum_drawdown_pct"])
 
 
 def return_target(net_pct, benchmark_pct):
@@ -35,10 +52,18 @@ def result(run_id, offset=0, limit=100):
     report = load_run(run_id, offset, limit)
     if not report or report["strategy_id"] != "dual_volume_release":
         return None
-    if report.get("execution_version") in {"proportional-runner-1", "proportional-runner-risk8-1", "support-priority-20-1"}:
+    execution = report.get("execution_version")
+    if execution == "support-priority-20-1":
+        metrics, diagnostics = report["metrics"], report["diagnostics"]
+        met = meets_current_target(
+            metrics["total_return_pct"], diagnostics.get("benchmark_pct"),
+            metrics["max_drawdown_pct"], diagnostics.get("hourly_drawdown_pct"),
+        )
+        return {**report, "current_target": {**CURRENT_TARGET, "met": met}}
+    if execution in {"proportional-runner-1", "proportional-runner-risk8-1"}:
         net = report["metrics"]["total_return_pct"]
         diagnostics = report["diagnostics"]
-        target = RUNNER_TARGET if report["execution_version"] == "proportional-runner-1" else CURRENT_TARGET
+        target = RUNNER_TARGET if execution == "proportional-runner-1" else RISK8_TARGET
         return {**report, "current_target": {**target, "met": (
             net >= target["minimum_net_pct"] and diagnostics["excess_pp"] >= target["minimum_excess_pp"]
             and max(report["metrics"]["max_drawdown_pct"], diagnostics["hourly_drawdown_pct"]) <= target["maximum_drawdown_pct"]

@@ -2,13 +2,14 @@
 
 import argparse
 from copy import deepcopy
-from math import isclose, isfinite
+from math import isclose
 from pathlib import Path
 
 import pandas as pd
 
 from core.config import get_config
 from core.local_state import file_lock, read_json
+from skills.quant.service import meets_current_target
 from tools.market.backtest_data import load_run
 from lab.studies.entry_distance_replay import checked_extension, publish_account
 from lab.studies.entry_distance_tail import extend_verified_cash
@@ -40,8 +41,7 @@ def audited_account(path):
 
 
 def validate_target(net, benchmark, daily, hourly):
-    if (not all(isfinite(v) for v in (net, benchmark, daily, hourly))
-            or net < 10 or net - benchmark < 5 or min(daily, hourly) < 0 or max(daily, hourly) > 3.5):
+    if not meets_current_target(net, benchmark, daily, hourly):
         raise ValueError("Combined account failed its return or drawdown target")
 
 

@@ -92,7 +92,12 @@ export default function QuantDashboard() {
         {!detail.workspace_spec && isSwing(detail) && <div className={`quant-notice${detail.diagnostics.training_qualified === false ? ' error' : ''}`}>主板60F参数研究 · {detail.diagnostics.training_qualified === false ? '开发段未通过收益或风险门槛，保留失败研究供检查。' : '参数与执行规则按报告冻结；历史收益不代表未来收益。'} 5%是目标，计划止损不是实际损失保证。</div>}{detail.diagnostics.superseded && <div className="quant-notice error">此批结果已被替代：{detail.diagnostics.superseded_reason}。保留原始结果供核查，不应用于评价当前策略。</div>}
         {detail.diagnostics.excess_pp != null && <div className="quant-notice">同期沪深300 {percent(detail.diagnostics.benchmark_pct)}　·　策略超额 {number(detail.diagnostics.excess_pp)} 个百分点
           {detail.current_target && <div>{detail.universe_mode === 'combined'
-            ? `沪深合并账户目标为区间扣费收益至少 ${detail.current_target.minimum_net_pct}%，同时跑赢沪深300至少 ${detail.current_target.minimum_excess_pp} 个百分点。本期${detail.current_target.met ? '已达标' : '未达标'}。`
+            ? <>
+              沪深合并账户的区间扣费收益至少为 {detail.current_target.minimum_net_pct}%，
+              相对沪深300的超额收益{detail.current_target.excess_strict ? '须超过' : '至少为'} {detail.current_target.minimum_excess_pp} 个百分点。
+              {detail.current_target.maximum_drawdown_pct != null && <>日线和 60F 收盘最大回撤均不得超过 {detail.current_target.maximum_drawdown_pct}%。</>}
+              按未四舍五入的数值计算，本期{detail.current_target.met ? '已达标' : '未达标'}。
+            </>
             : '此报告用于分组对照，策略目标以沪深合并账户的区间净收益和超额收益验收。'}</div>}
           {detail.diagnostics.first_half && <div>上半年截至 {detail.diagnostics.first_half.end}，组合 {percent(detail.diagnostics.first_half.net_pct)}，同期沪深300 {percent(detail.diagnostics.first_half.benchmark_pct)}。</div>}
           {detail.diagnostics.exposure_matched_pct != null && <div>按策略前一日仓位持有沪深300，其余留现金，同期收益 {percent(detail.diagnostics.exposure_matched_pct)}（未扣指数交易费）。</div>}

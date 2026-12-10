@@ -63,6 +63,9 @@ def test_official_catalog_exposes_only_the_released_strategy():
     assert rows[0]["max_entry_risk_pct"] == 8
     assert (rows[0]["position_weight"], rows[0]["support_priority_pct"]) == (.20, 4)
     assert rows[0]["family_max_entry_risk_pct"] == {"trend_pullback": 5, "base_rebound": 8}
+    assert rows[0]["return_target"] == {
+        "minimum_net_pct": 10, "minimum_excess_pp": 15, "excess_strict": True, "maximum_drawdown_pct": 3.5,
+    }
 
 
 @pytest.mark.parametrize(("net", "benchmark", "met"), [
@@ -89,6 +92,32 @@ def test_interim_portfolio_keeps_the_unmet_twelve_percent_target(monkeypatch):
     assert service.result("run")["current_target"]["met"]
     report["diagnostics"]["hourly_drawdown_pct"] = 3.51
     assert not service.result("run")["current_target"]["met"]
+
+
+def test_v15_keeps_its_inclusive_five_point_target(monkeypatch):
+    from skills.quant import service
+
+    report = dict(strategy_id="dual_volume_release", execution_version="proportional-runner-risk8-1",
+                  metrics=dict(total_return_pct=10, max_drawdown_pct=3.5),
+                  diagnostics=dict(excess_pp=5, benchmark_pct=5, hourly_drawdown_pct=3.5))
+    monkeypatch.setattr(service, "load_run", lambda *args: report)
+    assert service.result("run")["current_target"] == {
+        "minimum_net_pct": 10, "minimum_excess_pp": 5, "maximum_drawdown_pct": 3.5, "met": True,
+    }
+
+
+@pytest.mark.parametrize(("net", "benchmark", "met"), [
+    (10, -5, False), (16.1, 1.1, False), (10, -5.00001, True), (9.99999, -12, False),
+    (20, 5.00001, False), (20, 4.99999, True),
+])
+def test_v16_checks_unrounded_returns_instead_of_display_excess(monkeypatch, net, benchmark, met):
+    from skills.quant import service
+
+    report = dict(strategy_id="dual_volume_release", execution_version="support-priority-20-1",
+                  metrics=dict(total_return_pct=net, max_drawdown_pct=3.5),
+                  diagnostics=dict(excess_pp=round(net - benchmark, 2), benchmark_pct=benchmark, hourly_drawdown_pct=3.5))
+    monkeypatch.setattr(service, "load_run", lambda *args: report)
+    assert service.result("run")["current_target"] == {**service.strategies()[0]["return_target"], "met": met}
 
 
 def test_detail_reads_only_requested_page(monkeypatch):
