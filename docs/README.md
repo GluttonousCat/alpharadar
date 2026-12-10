@@ -34,6 +34,7 @@ docs/
 | 我想… | 看 |
 |-------|-----|
 | 快速理解整个项目 | [AGENTS.md](../AGENTS.md) |
+| 了解目标用户、三条研究路径与产品设计原则 | [PRODUCT.md](../PRODUCT.md) |
 | 查看技术审核、修复与后续工作 | [ops/technical_review.md](ops/technical_review.md) |
 | 数据库命名与兼容迁移 | [ops/schema_naming.md](ops/schema_naming.md) |
 | 工程目录、后台工作流、旧命令兼容、回归与 SQL 性能验证 | [ops/module_boundaries.md](ops/module_boundaries.md) |

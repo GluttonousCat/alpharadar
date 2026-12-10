@@ -1,6 +1,6 @@
 # Alpha Finance Radar
 
-个人智能投研平台 —— Tushare 财务数据 × 知识星球研报 × Agent 分析。
+智能投研平台，结合 Tushare 行情与财务数据、知识星球研报和 Agent 分析。[产品设计](PRODUCT.md)优先服务小型投研团队，具体协作方式待定。
 
 ## 功能
 

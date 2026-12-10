@@ -2,13 +2,13 @@
 
 > 本文件是给 AI Agent（及新成员）的**项目第一入口**。读完本文件即可建立全局认知，
 > 再按需深入 `docs/` 对应模块文档。人类同事请从 [docs/README.md](docs/README.md) 进。
-> 更新：2026-12-09
+> 更新：2026-12-10
 
 **所有 Agent 开始本仓库的研发、重构、测试或代码审核前，必须先阅读并遵循[项目研发与审核准则](.agents/skills/alpha-finance-engineering/SKILL.md)。** 从子目录开始工作或当前工具没有自动加载 skill 时，也请直接打开该文件。再按本次改动查阅下方对应的业务文档。
 
 ## 1. 项目是什么
 
-**Alpha Finance Radar**（`ai-assistant`）——运行在 Windows 上的个人智能投研平台。
+**Alpha Finance Radar**（`ai-assistant`）——运行在 Windows 上的智能投研平台。产品设计优先服务小型投研团队，具体协作方式待定，见[产品上下文](PRODUCT.md)。
 
 三大数据/能力支柱：
 1. **Tushare A 股数据**：日线行情 + 财务三表 + 估值，PG 数仓（`stock`/`fin` schema）
