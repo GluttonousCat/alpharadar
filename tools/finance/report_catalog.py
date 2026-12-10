@@ -11,6 +11,7 @@ from storage.repositories.reports import (
     add_report,
     search_research,
     report_body,
+    forecasts_of,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "add_report",
     "search_research",
     "report_body",
+    "forecasts_of",
 ]

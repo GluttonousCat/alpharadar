@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 import pytest
 
@@ -59,6 +60,47 @@ def test_unread_scope_queues_ocr_only_for_pdfs_without_their_own_text(monkeypatc
     monkeypatch.setattr(reanalyze, "enqueue", lambda kind, report_id: queued.append((kind, report_id)))
     assert reanalyze.main(["--unread", "--apply"]) == 0
     assert queued == [("report_ocr", 1)]
+
+
+def test_structure_redo_previews_and_queues_only_the_requested_report(monkeypatch, tmp_path, capsys):
+    from skills.report.structure import EXTRACTOR
+    from tools.finance import report_doc, report_parse
+    from tools.pdf.parse import PARSE_VERSION
+
+    path = tmp_path / "report.pdf"
+    path.touch()
+    base = {"file_path": str(path), "extractor": EXTRACTOR, "parser": report_parse.PARSER,
+            "parse_version": PARSE_VERSION, "parse_at": datetime(2026, 12, 10, 8),
+            "doc_at": datetime(2026, 12, 10, 9), "missing": 0, "file_size": 0, "parse_complete": True}
+    rows = [
+        {**base, "report_id": 8, "title": "current"},
+        {**base, "report_id": 7, "title": "old version", "extractor": "structure-v1.0"},
+        {**base, "report_id": 6, "title": "new parse", "parse_at": datetime(2026, 12, 10, 10)},
+        {**base, "report_id": 5, "title": "no document", "extractor": None},
+        {**base, "report_id": 4, "title": "file replaced", "file_size": 128},
+        {**base, "report_id": 3, "title": "partial parse", "parse_complete": False},
+    ]
+
+    def page(before_id, limit, *, report_id, redo):
+        return [row for row in rows if (report_id is None or row["report_id"] == report_id)
+                and (before_id is None or row["report_id"] < before_id)
+                and (redo or row["extractor"] is None)][:limit]
+
+    monkeypatch.setattr(report_doc, "unstructured", page)
+    queued = []
+    monkeypatch.setattr(reanalyze, "enqueue", lambda kind, **params: queued.append((kind, params)))
+    assert reanalyze.main(["--structure", "--redo", "--report-id", "7"]) == 0
+    assert not queued
+    output = capsys.readouterr().out
+    assert "候选 1 篇" in output and "#7" in output and "#6" not in output
+    assert reanalyze.main(["--structure", "--redo", "--report-id", "7", "--apply"]) == 0
+    assert queued == [("report_structure", {"report_id": 7, "redo": True})]
+    assert reanalyze.unstructured(6, redo=True) == ([(7, "old version"), (6, "new parse"), (5, "no document"),
+                                                     (4, "file replaced"), (3, "partial parse")], None)
+    assert reanalyze.unstructured(5) == ([(5, "no document")], None)
+    with pytest.raises(SystemExit) as error:
+        reanalyze.main(["--redo"])
+    assert error.value.code == 2
 
 
 def test_upgrade_rechecks_version_before_model_call(monkeypatch):

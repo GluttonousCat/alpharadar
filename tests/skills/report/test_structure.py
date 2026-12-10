@@ -101,15 +101,6 @@ def _arrange(monkeypatch, tmp_path, answers, *, doc=None, detector=True, stored=
     return model, saved, facts
 
 
-@pytest.mark.parametrize("label,expected", [
-    ("2026E", ("FY2026E", "estimate")), ("FY26E", ("FY2026E", "estimate")), ("12/26e", ("FY2026E", "estimate")),
-    ("2024A", ("FY2024A", "actual")), ("C4Q26E", ("2026Q4E", "estimate")), ("4/27E", ("FY2027E", "estimate")),
-    ("12/25", ("FY2025", None)), ("CY2023", ("CY2023", None)), ("Oct-25", (None, None)), ("FY22", ("FY2022", None)),
-])
-def test_period_labels_become_comparable_keys(label, expected):
-    assert structure._period(label) == expected
-
-
 def test_cell_text_becomes_a_number():
     assert structure._value("(0.25)") == -0.25
     assert structure._value("1,462") == 1462.0 and structure._value("US$88.00") == 88.0
@@ -145,6 +136,9 @@ def test_a_number_counts_only_where_its_metric_meets_its_period():
     assert structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2026E", "0.26", "old")
     assert structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "new")
     assert not structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "old")
+    quarterly = {"cells": [["Period", "Q127", "2027 / Q2", "1H27E"], ["EPS", "10", "20", "30"]]}
+    assert structure._placed(quarterly, "EPS", "2027 / Q2", "20")
+    assert not structure._placed(quarterly, "EPS", "Q127", "20")
 
 
 def test_a_comparison_table_keeps_only_pairs_the_table_prints(monkeypatch, tmp_path):
@@ -185,7 +179,7 @@ def test_only_what_the_blocks_hold_is_stored(monkeypatch, tmp_path):
         prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS)})
     assert structure.structure_report.__wrapped__(7) is True
     report_id, version, extractor, name, doc, stats, _ = saved[0]       # the document and its facts in one write
-    assert (report_id, version, extractor, name) == (7, "v1.0", "structure-v1.0", "test-model")
+    assert (report_id, version, extractor, name) == (7, "v1.1", "structure-v1.1", "test-model")
     assert doc["report"]["rating"] == {"current": "Overweight", "previous": None,
                                        "anchors": [{"block": "p001b002", "page": 1, "quote": "Stock Rating: Overweight."}]}
     assert doc["report"]["target_price"]["current"] == 88.0 and doc["report"]["target_price"]["currency"] == "HKD"
@@ -250,6 +244,92 @@ def test_a_rating_or_price_without_a_quote_in_its_block_is_left_out(monkeypatch,
     assert (stats["rating_dropped"], stats["price_dropped"]) == (1, 1)
 
 
+def test_table_preview_slashes_must_match_real_row_breaks():
+    # 20981, 20717: the model copied the row separators from the preview verbatim.
+    blocks = {
+        "p001b011": {"id": "p001b011", "page": 1, "kind": "table", "missing": False,
+                     "text": "Rating | Buy\nRemains\nTarget price | USD 8.60\nRemains\n"
+                             "Closing price | USD 2.89\n30 November 2026"},
+        "p001b012": {"id": "p001b012", "page": 1, "kind": "table", "missing": False,
+                     "text": "Price (02 Dec 26 16:10) | HK$26.66\nTarget price | HK$53.00↓\n"
+                             "from HK$96.00\nExpected share price return | 98.8%\nExpected dividend yield | 6.7%\n"
+                             "Expected total return | 105.5%\nMarket Cap | HK$84,018M\nUS$10,718M"},
+    }
+    stats = {}
+    plan = structure._plan({
+        "rating": {"block": "p001b011", "current": "Buy", "quote": "Rating | Buy / Remains"},
+        "target_price": {"block": "p001b011", "current": "8.60", "quote": "Target price | USD 8.60 / Remains"},
+    }, blocks, stats)
+    assert plan["rating"]["anchors"][0]["quote"] == "Rating | Buy\nRemains"
+    assert plan["target_price"]["anchors"][0]["quote"] == "Target price | USD 8.60\nRemains"
+    price = {"block": "p001b012", "current": "53.00", "previous": "96.00", "currency": "HKD",
+             "quote": "Target price | HK$53.00↓ / from HK$96.00"}
+    kept = structure._target_price(price, blocks, stats)
+    assert (kept["current"], kept["previous"], kept["anchors"][0]["quote"]) == (
+        53, 96, "Target price | HK$53.00↓\nfrom HK$96.00")
+    assert structure._rating({"block": "p001b011", "current": "Buy", "quote": "Rating / Buy / Remains"}, blocks, stats) is None
+    assert structure._target_price({**price, "quote": "Target price | HK$53.00↓ / from HK$95.00"}, blocks, stats) is None
+
+
+@pytest.mark.parametrize("block_id,kind,text", [
+    ("p001b015", "title", "BUY"),             # 20979
+    ("p001b015", "title", "Overweight"),      # 20754
+    ("p001b006", "table_caption", "Buy"),     # 19774
+])
+def test_a_standalone_rating_can_quote_the_entire_block(block_id, kind, text):
+    block = {"id": block_id, "page": 1, "kind": kind, "text": text}
+    finding = {"block": block_id, "current": text, "quote": text}
+    assert structure._rating(finding, {block_id: block}, {})["anchors"][0]["quote"] == text
+    if len(text) < 6:
+        assert structure._rating({**finding, "current": text[:2]}, {block_id: block}, {}) is None
+        assert structure._rating(finding, {block_id: {**block, "text": text + " / High Risk"}}, {}) is None
+        assert structure._anchored(finding, {block_id: block}, None) is None
+
+
+def test_cover_keeps_short_table_and_image_captions_when_prose_fills_the_budget():
+    # 19774 and 20717: the parsed captions themselves contain the cover rating.
+    blocks = {f"p001b{i:03d}": {"id": f"p001b{i:03d}", "page": 1, "kind": "text", "missing": False,
+                                "text": "Long cover paragraph. " * 60} for i in (1, 2, 3, 4, 5, 7, 8, 9)}
+    for block_id, page, kind, text in [
+        ("p001b006", 1, "table_caption", "Buy"), ("p001b010", 1, "table_caption", "Buy / High Risk"),
+        ("p001b011", 1, "image_caption", "Rating | Buy"), ("p002b001", 2, "table_caption", "Later caption"),
+    ]:
+        blocks[block_id] = {"id": block_id, "page": page, "kind": kind, "missing": False, "text": text}
+    prompt = structure._plan_input("Title", blocks, {})
+    assert "[p001b006] Buy\n[p001b010] Buy / High Risk\n[p001b011] Rating | Buy" in prompt
+    assert "Later caption" not in prompt
+
+
+def test_table_preview_budget_counts_every_omitted_table_and_keeps_earlier_pages():
+    blocks = {f"t{i:03d}": {"id": f"t{i:03d}", "page": i, "kind": "table", "missing": False,
+                            "cells": [["a" * 24] * 20, ["b" * 24] * 20]} for i in range(126, 0, -1)}
+    stats = {}
+    previews = structure._plan_input("Title", blocks, stats).split("行与行之间用 / 分开):\n")[1]
+    ids = [line.split("]")[0][1:] for line in previews.splitlines()]
+    assert ids == [f"t{i:03d}" for i in range(1, len(ids) + 1)]
+    assert 0 < len(ids) < len(blocks) and len(previews) <= 24_000
+    assert stats["plan_tables_skipped"] == len(blocks) - len(ids)
+    stats = {}
+    small = {name: {**block, "cells": [["FY2027E"], ["3"]]} for name, block in blocks.items()}
+    assert "[t126]" in structure._plan_input("Title", small, stats)
+    assert stats["plan_tables_skipped"] == 0
+
+
+def test_sources_in_period_headings_are_saved_with_the_numbers():
+    labels = ["FY28E (JPMe)", "FY28E (cons.)", "2028/3 FY CoE", "2028/3 FY JPMo"]
+    values = ["1.1", "1.2", "1.3", "1.4"]
+    table = {**TABLE, "page": 1, "cells": [["Metric", *labels], ["EPS", *values]]}
+    reading = {"items": [{"metric_raw": "EPS", "metric": "eps", "series": [
+        {"period": period, "value": value} for period, value in zip(labels, values)]}]}
+    doc = {"report": {"title": "Title", "subjects": [], "target_price": None}, "revisions": [],
+           "financials": [structure._financial_table(reading, table, {}, "forecast", "2026")]}
+    facts = structure._facts(7, doc)
+    assert [(fact["period"], fact["kind"], fact["dims"]["period_source"]) for fact in facts] == [
+        ("FY2028E", "estimate", "broker_estimate"), ("FY2028E", "consensus", "consensus"),
+        ("FY2028", "estimate", "company_guidance"), ("FY2028", "previous", "broker_previous"),
+    ]
+
+
 def test_an_answer_that_is_not_json_is_asked_for_once_more(monkeypatch, tmp_path):
     model, saved, _facts = _arrange(monkeypatch, tmp_path, {
         prompts.REPORT_PLAN_PROMPT: ["好的，这是我的分析：", json.dumps(PLAN)],
@@ -275,12 +355,81 @@ def test_a_document_read_from_the_current_parse_is_left_alone(monkeypatch, tmp_p
     from datetime import datetime
 
     model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={
-        "extractor": "structure-v1.0", "created_at": datetime(2026, 11, 30, 10)})
-    assert structure.structure_report.__wrapped__(7) is True and not model.prompts and not saved
-    model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={
-        "extractor": "structure-v1.0", "created_at": datetime(2026, 11, 30, 8)})       # older than the parse
-    with pytest.raises(AssertionError):                                                # so the report is read again
-        structure.structure_report.__wrapped__(7)
+        "extractor": "structure-v1.1", "created_at": datetime(2026, 11, 30, 10)})
+    assert structure.structure_report.__wrapped__(7, redo=True) is True and not model.prompts and not saved
+    assert structure.report_parse.load_parse.called
+
+
+@pytest.mark.parametrize("extractor", ["structure-v1.0", structure.EXTRACTOR, "other-version"])
+def test_any_saved_document_is_preserved_when_queued_automatically(monkeypatch, tmp_path, extractor):
+    model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={"extractor": extractor})
+    assert structure.structure_report.__wrapped__(7) is True
+    assert not model.prompts and not saved and not structure.report_parse.load_parse.called
+
+
+@pytest.mark.parametrize("extractor,hour", [("structure-v1.0", 10), (structure.EXTRACTOR, 8)])
+def test_explicit_redo_replaces_older_versions_or_a_document_older_than_the_parse(monkeypatch, tmp_path, extractor, hour):
+    from datetime import datetime
+
+    model, saved, _facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: "{}", prompts.REPORT_THESIS_PROMPT: "{}",
+    }, doc={"extractor": extractor, "created_at": datetime(2026, 11, 30, hour)})
+    assert structure.structure_report.__wrapped__(7, redo=True) is True
+    assert model.prompts and saved[0][1:3] == (structure.SCHEMA_VERSION, structure.EXTRACTOR)
+
+
+def test_table_budget_counts_retries_and_prioritizes_forecasts(monkeypatch, tmp_path):
+    kinds = ["valuation", "revisions", "history"] + ["forecast"] * 6
+    blocks = [{**TABLE, "id": f"p002b{index:03d}", "cells": [[kind, "2026E"], ["EPS", str(index)]]}
+              for index, kind in enumerate(kinds, 1)]
+    tables = [{"block": block["id"], "type": kind} for block, kind in zip(blocks, kinds)]
+    answers = {prompts.REPORT_PLAN_PROMPT: json.dumps({**PLAN, "tables": tables + [tables[-1]]}),
+               prompts.REPORT_FINANCIAL_TABLE_PROMPT: ["invalid"] + ["{}"] * 5,
+               prompts.REPORT_THESIS_PROMPT: "{}", prompts.REPORT_CATALYSTS_PROMPT: "{}"}
+    config = Mock()
+    config.get.return_value = 6
+    monkeypatch.setattr(structure, "get_config", lambda: config)
+    model, saved, _facts = _arrange(monkeypatch, tmp_path, answers, pages=PAGES + [{"page": 2, "blocks": blocks}])
+    assert structure.structure_report.__wrapped__(7)
+    config.get.assert_called_once_with("report_structure.max_table_calls", 12)
+    table_prompts = model.prompts[1:7]
+    assert len(table_prompts) == 6 and all(prompt.startswith(prompts.REPORT_FINANCIAL_TABLE_PROMPT) for prompt in table_prompts)
+    assert all(f'["EPS", "{index}"]' in prompt for index, prompt in zip((4, 4, 5, 6, 7, 8), table_prompts))
+    stats = saved[0][5]
+    assert (stats["table_calls"], stats["tables_skipped"], stats["calls"]) == (6, 4, 9)
+
+
+def test_valuation_multiples_and_target_price_derivation_need_evidence(monkeypatch, tmp_path):
+    quote = "Our price target is based on 25x FY27E EPS."
+    cells = [["Valuation", "FY2026E", "", "FY2027E"],
+             ["P/E", "24x", "29x", "25×"], ["EV/EBITDA", "10x", "", "9x"]]
+    valuation_block = {**TABLE, "id": "p002b002", "cells": cells, "text": "\n".join(" | ".join(row) for row in cells)}
+    block = {"id": "p002b001", "kind": "text", "text": quote, "missing": False}
+    pages = PAGES + [{"page": 2, "blocks": [block, valuation_block]}]
+    plan = {**PLAN, "valuation_blocks": [block["id"]], "tables": [{"block": valuation_block["id"], "type": "valuation"}]}
+    table_answer = {"items": [
+        {"metric_raw": "P/E", "metric": "pe", "series": [
+            {"period": "FY2027E", "value": "25×"}, {"period": "FY2026E", "value": "25×"},
+            {"period": "FY2026E", "value": "29x"}, {"period": "FY2027E", "value": "9x"}]},
+        {"metric_raw": "EV/EBITDA", "metric": "ev_ebitda", "series": [
+            {"period": "FY2027E", "value": "9x"}, {"period": "FY2026E", "value": "99x"}]},
+    ]}
+    thesis = {"valuation_findings": [
+        {"text": "目标价基于25倍FY27E EPS", "anchors": [{"block": block["id"], "quote": quote}]},
+        {"text": "目标价基于30倍FY27E EPS", "anchors": [{"block": block["id"], "quote": quote}]},
+        {"text": "目标价基于25倍FY27E EPS", "anchors": [{"block": block["id"], "quote": "based on 25x FY27E EBITDA"}]},
+    ]}
+    model, saved, facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), prompts.REPORT_VALUATION_TABLE_PROMPT: json.dumps(table_answer),
+        prompts.REPORT_THESIS_PROMPT: json.dumps(thesis), prompts.REPORT_CATALYSTS_PROMPT: "{}"}, pages=pages)
+    assert structure.structure_report.__wrapped__(7)
+    doc, stats = saved[0][4:6]
+    assert len(doc["valuation"]["tables"]) == len(doc["valuation"]["findings"]) == 1
+    assert doc["valuation"]["findings"][0]["anchors"] == [{"block": block["id"], "page": 2, "quote": quote}]
+    assert [(f["metric"], f["period"], f["value"], f["unit"], f["anchor"]) for f in facts if f["fact_type"] == "valuation"] == [
+        ("pe", "FY2027E", 25, "x", valuation_block["id"]), ("ev_ebitda", "FY2027E", 9, "x", valuation_block["id"])]
+    assert (stats["table_calls"], stats["numbers_kept"], stats["numbers_dropped"], stats["findings_dropped"]) == (1, 2, 4, 2)
+    assert quote in next(prompt for prompt in model.prompts if prompt.startswith(prompts.REPORT_THESIS_PROMPT))
 
 
 def test_analyzed_reports_are_queued_for_structure(monkeypatch):

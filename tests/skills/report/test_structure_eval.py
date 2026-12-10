@@ -44,7 +44,47 @@ def test_anchors_are_checked_ignoring_cell_separators():
 
 def test_the_golden_set_is_well_formed():
     golden = json.loads(evaluation.GOLDEN.read_text(encoding="utf-8"))
-    assert len(golden) == 8 and len({entry["report_id"] for entry in golden}) == 8
+    assert len(golden) == 24 and len({entry["report_id"] for entry in golden}) == 24
     for entry in golden:
         assert entry["facts"] and all(f["kind"] in ("estimate", "actual") and f["value"] is not None for f in entry["facts"])
         assert all(evaluation._year(f["period"]) is not None for f in entry["facts"])
+
+
+def test_quarters_halves_and_annual_values_match_their_own_periods():
+    report = {**GOLDEN, "facts": [
+        {"metric": "eps", "period": "FY2026E", "value": 1},
+        {"metric": "eps", "period": "FY2026Q1", "value": 1},
+        {"metric": "eps", "period": "FY2026Q2E", "value": 2},
+        {"metric": "eps", "period": "FY2026H2E", "value": 3},
+        {"metric": "eps", "period": "FY2026Q2E", "value": 4, "excluded": True},
+    ]}
+    result = evaluation.score(report, None, [
+        _fact("eps", "FY2026Q1A", 1), _fact("eps", "FY2026Q3E", 2), _fact("eps", "FY2026Q2A", 2),
+        _fact("eps", "FY2026H2E", 3), _fact("eps", "FY2026Q2E", 4),
+    ], [{"forecast_type": "eps", "forecast_period": "CY2026A", "forecast_value": 1},
+        {"forecast_type": "eps", "forecast_period": "2026Q2E", "forecast_value": 2}])
+    assert result["structure"]["found"] == result["v4"]["found"] == 2
+    assert result["structure"]["extra"] == 2
+    assert result["by_period"]["structure"] == {
+        "annual": {"golden_facts": 1, "found": 0, "recall": 0},
+        "quarterly_half_year": {"golden_facts": 3, "found": 2, "recall": 0.667}}
+    assert result["by_period"]["v4"]["quarterly_half_year"]["found"] == 1
+
+
+def test_multiple_gold_targets_and_excluded_rows_and_report_recall():
+    report = {**GOLDEN, "facts": [
+        {"metric": "eps", "period": "FY2026Q1E", "value": 1, "note": "Reported", "label": "Q1", "unit": "$", "page": 2},
+        {"metric": "eps", "period": "FY2026Q1E", "value": 2, "note": "Adjusted"},
+        {"metric": "eps", "period": "FY2026Q1E", "value": 2, "note": "Diluted"},
+    ], "excluded": [{"metric": "eps", "period": "FY2026Q1E", "value": 5}],
+        "valuation": [{"method": "P/E", "period": "FY2026E", "multiple": 20}]}
+    found = evaluation.score(report, None, [
+        _fact("eps", "FY2026Q1E", 1), _fact("eps", "FY2026Q1E", 2), _fact("eps", "FY2026Q1E", 5),
+        _fact("pe", "FY2026E", 20, fact_type="valuation"),
+    ], [])
+    missed = evaluation.score({**GOLDEN, "report_id": 8}, None, [], [])
+    assert found["golden_facts"] == 3 and found["structure"]["found"] == 2 and found["structure"]["extra"] == 0
+    totals = evaluation._summarize([found, missed], (0, 0))["structure"]
+    assert (totals["fact_recall"], totals["report_recall"], totals["reports_hit"], totals["golden_reports"]) == (0.4, 0.5, 1, 2)
+    assert totals["by_period"]["quarterly_half_year"]["report_recall"] == 1
+    assert totals["by_period"]["annual"]["report_recall"] == 0
