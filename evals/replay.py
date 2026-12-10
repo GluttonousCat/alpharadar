@@ -50,16 +50,30 @@ def _history(spans: List[Dict[str, Any]], question: str) -> List[Dict[str, Any]]
     return []
 
 
+def _inside_tool(span: Dict[str, Any], by_id: Dict[str, Dict[str, Any]]) -> bool:
+    """Whether a span ran inside a tool call (a tool that asks a model itself)."""
+    parent = by_id.get(span.get("parent_id"))
+    while parent is not None:
+        if parent["kind"] == "tool_call":
+            return True
+        parent = by_id.get(parent.get("parent_id"))
+    return False
+
+
 def case_from_run(run: Dict[str, Any], case_id: str, case_type: str = "auto",
                   expect: Optional[Dict[str, Any]] = None, source: str = "manual") -> Dict[str, Any]:
-    """A golden case from tools.agent_runs.run_payload(run_id)."""
+    """A golden case from tools.agent_runs.run_payload(run_id).
+
+    Only the Agent's own model calls are kept: a tool that asks a model inside itself is
+    replayed from its recorded result, so its calls never happen in a replay."""
     spans = run["spans"]
+    by_id = {span.get("span_id"): span for span in spans if span.get("span_id")}
     tools = [{"name": span["name"], "args": span.get("input") or {}, "result": span.get("output")}
-             for span in spans if span["kind"] == "tool_call"]
+             for span in spans if span["kind"] == "tool_call" and not _inside_tool(span, by_id)]
     llm = [{"purpose": span["name"], "output": span.get("output"),
             "usage": {k: (span.get("attrs") or {}).get(k)
                       for k in ("prompt_tokens", "completion_tokens", "cached_tokens")}}
-           for span in spans if span["kind"] == "llm_call"]
+           for span in spans if span["kind"] == "llm_call" and not _inside_tool(span, by_id)]
     return {
         "golden_version": GOLDEN_VERSION,
         "id": case_id, "type": case_type, "source": source,
@@ -75,11 +89,24 @@ def case_from_run(run: Dict[str, Any], case_id: str, case_type: str = "auto",
 
 # ---------- recorded tools ----------
 
+def _norm(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        return {k: _norm(v) for k, v in value.items() if v not in (None, "", [], {})}
+    if isinstance(value, (list, tuple)):
+        items = [_norm(v) for v in value]
+        # a list of plain values is a set to the tools (stocks, metrics): order does not matter
+        if all(isinstance(v, (str, int, float, bool)) for v in items):
+            return sorted(items, key=lambda v: (type(v).__name__, str(v)))
+        return items
+    return value
+
+
 def args_key(name: str, args: Any) -> str:
-    """(tool, args) with empty values dropped and keys sorted: equal calls, one key."""
-    if isinstance(args, dict):
-        args = {k: v for k, v in args.items() if v not in (None, "", [], {})}
-    return name + json.dumps(args, ensure_ascii=False, sort_keys=True, default=str)
+    """(tool, args) with empty values dropped, keys and plain lists sorted, strings trimmed."""
+    return name + json.dumps(_norm(args if args is not None else {}), ensure_ascii=False,
+                             sort_keys=True, default=str)
 
 
 class RecordedTools:
@@ -242,8 +269,12 @@ def run_case(case: Dict[str, Any], mode: str = "tools", strict: bool = False,
             failures += not data.get("ok", True)
         elif kind == "error" and not error:
             error = data.get("message")
+    # The answer is the final round's text (what the run stores and a follow-up sees); the
+    # streamed frames also carry narration a client is told to replace.
+    final_text = getattr(trace, "final_text", None)
     return {
-        "id": case["id"], "run_id": trace.run_id, "mode": mode, "answer": answer,
+        "id": case["id"], "run_id": trace.run_id, "mode": mode,
+        "answer": final_text if final_text is not None else answer, "streamed": answer,
         "tools_called": tools_called, "tool_outputs": tool_outputs, "error": error,
         "drift": bool(error and "录制里只有" in error),
         "unrecorded": recorded_tools.unrecorded,

@@ -21,4 +21,4 @@ def offline(monkeypatch):
 def test_golden_case_replays_to_its_recorded_answer(case):
     result = run_case(case, mode="full", strict=True)
     assert not result["drift"], result["error"]
-    assert result["answer"].strip() == (case["recording"].get("final_text") or "").strip()
+    assert (result["answer"] or "").strip() == (case["recording"].get("final_text") or "").strip()
