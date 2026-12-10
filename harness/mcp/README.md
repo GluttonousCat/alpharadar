@@ -1,4 +1,4 @@
-# harness/mcp/ — MCP 工具层 (30 只读 + 3 写类 = 33 个投研能力)
+# harness/mcp/ — MCP 工具层 (32 只读 + 3 写类 = 35 个投研能力)
 
 2026-11-17后端收敛：本目录只保留协议、参数、错误与结果适配，20个直接数据库会话已全部移除。
 SQL由仓储持有，经`tools/finance/data.py`等具体数据能力访问；Alpha四象限计算归独立纯领域模块。
@@ -22,11 +22,12 @@ SQL由仓储持有，经`tools/finance/data.py`等具体数据能力访问；Alp
 harness/mcp/
   spec.py       ToolSpec 规范 (一个工具长什么样, 见下节)
   registry.py   注册表: @REGISTRY.tool 装饰器 / call 统一入口 / 双协议导出
-  tools/        33 个工具实现 (30 只读 + forge_chain/fetch_annual_report/write_article 3 写类), 按 5 域分组
+  tools/        35 个工具实现 (32 只读 + forge_chain/fetch_annual_report/write_article 3 写类), 按 5 域分组
     _common.py        公共助手 (股票解析/DataFrame 序列化/日K加载)
     entity.py         8 个: 实体与知识
-    financial.py      8 个: 财务与行情
+    financial.py      9 个: 财务与行情
     reports.py        7 个: 研报
+    annual.py         2 个: 已入库年报与半年报 (挂 report 域)
     chain_alpha.py    5 个: 产业链与预期差
     risk.py           2 个: 风控
     content.py        2 个: 内容资产 (挂 report 域)
@@ -35,7 +36,7 @@ harness/mcp/
 ../../workflows/diagnostics/smoke_mcp_tools.py      全量冒烟 (fast/heavy 两档)
 ```
 
-## 二、工具清单 (30 只读 + 3 写类 = 33)
+## 二、工具清单 (32 只读 + 3 写类 = 35)
 
 | # | 域 | 工具 | 能力 | 底座 (既有代码) | 只读 |
 |---|----|------|------|----------------|------|
@@ -51,6 +52,8 @@ harness/mcp/
 | 10 | report | `extract_document` | 本地文档→文本 (扫描件自动视觉 OCR) | `report_extractor` + `tools/pdf` | ✓ |
 | 10e | report | `extract_pdf_tables` | PDF 线框表格→结构化行列 (pdfplumber, 不调模型, 数字精确) | `tools/pdf/tables` | ✓ |
 | 10b | report | `fetch_annual_report` | 巨潮定期报告拉取 (元数据入库+PDF下载) | `tools/cninfo` 爬虫 | ✗ |
+| 10f | report | `get_annual_document` | 已入库年报/半年报目录、分页正文及原表 | `fin.annual_doc/parse/section` | ✓ |
+| 10g | report | `search_annual_sections` | 按关键词查已入库年报/半年报当前小节 | `fin.annual_section` | ✓ |
 | 10c | report | `build_company_profile` | 上市公司画像 (八大板块数据组装) | `content/profile` | ✓ |
 | 10d | report | `write_article` | 公众号文章生成 (画像/研报综述) | `content/article` | ✗ |
 | 11 | chain | `list_chains` | 种子链清单 | `beta_alpha/analysis/chain_analysis` | ✓ |
@@ -60,7 +63,9 @@ harness/mcp/
 | 15 | risk | `detect_financial_risk` | 8 规则财务排雷 (毛利率连降/背离/商誉/杠杆…) | **全新** (fina_indicator+三表) | ✓ |
 | 16 | risk | `verify_forecasts` | 券商预测兑现校验 (历史预测 vs 实际, 命中率/偏向) | **全新** (report_forecast+income) | ✓ |
 
-> 注: 上表仅列代表性工具 (非全部 33 个), 完整清单见 `tools/` 各域实现与 REGISTRY 注册表。
+> 注: 上表仅列代表性工具 (非全部 35 个), 完整清单见 `tools/` 各域实现与 REGISTRY 注册表。
+
+年报工具支持 `ndbg`、`bndbg`。先用 `get_annual_document` 取目录，或用 `search_annual_sections` 找到小节锚点，再按锚点分页读取正文和表格。表格的 `table_no`、`col_no` 从 1 起，`row_no=0` 指表头，数据行从 1 起。公告版本与导入方式见[年报与半年报存储](../../docs/agents/annual_storage.md)。
 
 ## 三、ToolSpec 设计格式 (审核重点)
 
@@ -117,7 +122,7 @@ def valuation_percentile(stock: str, years: int = 3) -> dict: ...
 from harness.mcp.bridge import openai_tools, run_tool_call, system_prompt_hint
 from core.llm import get_agent_llm
 
-tools = openai_tools()          # 只读 30 个; openai_tools(include_write=True) 全量 33
+tools = openai_tools()          # 只读 32 个; openai_tools(include_write=True) 全量 35
 # … LLMClient 发起 tool_choice="auto" 的对话 (需在 client 层补 tools 参数透传) …
 env = run_tool_call(tc.name, tc.arguments_json)   # -> 统一信封
 ```

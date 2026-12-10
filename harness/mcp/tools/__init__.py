@@ -6,6 +6,7 @@ from harness.mcp.tools import (
     entity as entity,
     financial as financial,
     reports as reports,
+    annual as annual,
     chain_alpha as chain_alpha,
     risk as risk,
     content as content,
