@@ -254,3 +254,44 @@ SSE 的 `id:` 就是 seq，data 里加 `run_id`、`seq`、`ts`，其余字段不
 
 **验证**：`tests/harness/test_session_store.py`（从存储重建历史且只读一次、重启后追问保留前文、缓存过期后重读、
 存储故障时按无历史处理、槽位带所有者写入并读回、历史工具按账号查询、运行保存工具摘要、写入线程合并同一会话的槽位）。
+
+## 九、回放评测与门禁（2026-12-09，第一阶段第四步）
+
+有了 span 和 blob，生产上的一次真实问答可以冻结成金标用例，原样重放。
+
+**金标用例**（`evals/golden/*.json`，随仓库管理）：问题、当时注入的会话历史、断言（`tools_any` / `contains_any` /
+`must_cite` …）、录制的工具结果（工具名 + 参数 + 原始返回）和录制的模型输出（按调用顺序，含 token）。
+- `python -m evals.golden export --run <run_id> [--id 名字 --type 类型 --expect '{...}']`：冻结一次已结束的运行
+- `python -m evals.golden record --cases`：真实跑一遍 `evals/agent_cases.py`（22 轮，多轮按顺序在同一会话），逐轮冻结，断言沿用
+- `python -m evals.golden record --trajectories [--limit 36]`：把 `logs/trajectories/` 里的真实问题按会话重问一遍并冻结（断言需人工补）
+
+**三种模式**（`evals/replay.py`）：
+
+| 模式 | 模型 | 工具 | 用途 |
+|---|---|---|---|
+| full | 按录制依次返回 | 按录制返回 | 零 token；`tests/evals/test_golden_full_replay.py` 让每条用例回放出录制时的回答 |
+| tools | 真实调用 | 按（工具, 规范化参数）查录制 | 比较提示词、路由、模型、思考开关的改动；主力 |
+| live | 真实调用 | 真实调用 | 发版前确认 |
+
+tools 模式下录制里没有的调用默认实时执行，用例标「部分实时」；`--strict` 改为返回「无录制」错误。full 模式下
+当前代码要的模型调用比录制多时，用例标「录制不足」（ReplayDrift）。回放不写轨迹文件，运行记进 `agent.run`，
+带 `eval_batch_id` 和 `replay_of`（源运行）。
+
+**评分**：
+- 硬断言：沿用 `run_agent_eval.check_turn`，加 `must_cite`
+- 数字溯源率（`evals/scoring.py`）：回答里的数字（年份、≤12 的整数、日期和计数除外）能否在本次工具输出里找到，
+  允许单位换算（元↔万/亿、比例↔%）和回答展示的四舍五入。模型自己算出的增速算不可溯源，所以这个指标用来比较两批，不单看绝对值
+- LLM 评审（`evals/judge.py`，`--judge` 才调用）：qwen4-max，忠实度、完整性、引用规范、表达各 1–5 分，细则版本 judge-v1。
+  按（细则版本, 用例, 问题, 回答）缓存；每次调用按实际 token 记账到 `evals/results/judge_ledger.json`
+  （输入 10、输出 30、缓存 0.5 元/百万 token），本月花费到 `evals.judge.monthly_budget_yuan`（默认 200）后自动停用。
+  `python -m evals.judge budget` 看本月花费；`python -m evals.judge calibrate` 与 `evals/golden/judge_labels.json`
+  里的人工标注比对，每项相差不超过 1 分算一致，一致率 ≥ 80% 再用
+- 效率：轮数、工具调用数、工具失败率、token、时延 p50/p95
+
+**跑与比**：`python -m evals.run_replay run [--mode tools|full|live] [--judge] [--strict] [--only 类型,id]`
+写 `evals/results/replay_<批次>.json`；`python -m evals.run_replay compare <基线.json> <候选.json>` 列出变好、变差、
+不变的用例，出现以下任一情况退出码为 1（门禁不通过）：硬断言通过率下降；数字溯源率下降超过 2 个百分点；
+每条用例 token 中位数上涨超过 15%。改了 harness/、prompts 或 config 的 agent 段，就跑一次 tools 回放再比。
+
+**验证**：`tests/evals/test_replay_eval.py`（全回放经真实循环复现录制且零 token、录制不足、工具回放的无录制与部分实时、
+运行冻结成用例、数字溯源、must_cite、评审缓存与预算、评审输出无法解析、门禁三条规则）。
