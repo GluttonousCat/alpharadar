@@ -29,7 +29,11 @@ export default function MarketBreadth({ value }) {
         {value.sectors && <BreadthShare share={value.sectors[key]} digits={0} />}
       </tr>)}</tbody>
     </table>
-    <div className="trend-breadth-scope">有效 {value.observed_returns.toLocaleString()} 只{value.sectors && ` · ${value.sectors.count} 个二级行业，按行业内涨跌幅中位数`}</div>
+    <div className="trend-breadth-scope">
+      有效 {value.observed_returns.toLocaleString()} 只{value.sectors && <>
+        {' · '}{value.sectors.count} 个二级行业，<span>按行业内涨跌幅中位数</span>
+      </>}
+    </div>
     {value.stress && <strong className="trend-risk">暂停新仓 · {value.stress_reason || '普跌保护'}</strong>}
     {divergence.map(([key, stats]) => <div key={key} className="trend-risk">{boards[key] || key} {stats.index_pct.toFixed(2)}% · 对应市场仅 {(100 * stats.day.advance).toFixed(0)}% 个股上涨，中位数 {stats.day.median_pct.toFixed(2)}%</div>)}
   </section>

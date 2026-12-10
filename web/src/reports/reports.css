@@ -107,8 +107,10 @@
 .pager-jump .btn { padding: 5px 14px; }
 
 /* Reports table: one aligned grid with row dividers instead of a card per row. */
-table.grid.report-table { table-layout: fixed; border: 0; }
-table.grid.report-table thead th { background: var(--bg-4); border-bottom: 0; }
+table.grid.report-table { table-layout: fixed; border-color: var(--border-strong); }
+table.grid.report-table thead th { color: var(--text-2); border-bottom-color: var(--border-strong); }
+table.grid.report-table tbody td { border-bottom-color: var(--border); }
+table.grid.report-table tbody tr:focus-within { background: var(--accent-wash); }
 table.grid.report-table tr > :first-child { padding-left: 16px; }
 table.grid.report-table tr > :last-child { padding-right: 16px; }
 table.grid.report-table tbody tr { cursor: pointer; }
