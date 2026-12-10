@@ -1,0 +1,173 @@
+{
+ "golden_version": 1,
+ "id": "mt_qoq_challenge-1",
+ "type": "multiturn",
+ "source": "agent_cases",
+ "source_run_id": "a2667137-ca42-41d0-8e57-61dd23fe8421",
+ "recorded_at": "2026-12-10 00:23:10",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "中际旭创2025年报的净利润是多少",
+ "history": [],
+ "expect": {
+  "tools_any": [
+   "query_financials"
+  ],
+  "contains_any": [
+   "中际旭创",
+   "净利润"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2025年报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "净利润",
+      "归母净利润",
+      "营收"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2025-12-31'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 38239935640.67,
+        "end_date": "2025-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 10797254300.45
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 73
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2024年报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "归母净利润",
+      "营收"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2024-12-31'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 23862159738.37,
+        "end_date": "2024-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5171485967.85
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 77
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_d4099cfdae7e41b8bd5f502f",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"净利润\", \"归母净利润\", \"营收\"], \"time\": \"2025年报\", \"mode\": \"single\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3374,
+     "completion_tokens": 131,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_b5493b80f80e456881933d7a",
+       "name": "query_financials",
+       "arguments": "{\"metrics\": [\"归母净利润\", \"营收\"], \"mode\": \"single\", \"stocks\": [\"中际旭创\"], \"time\": \"2024年报\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3853,
+     "completion_tokens": 231,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "中际旭创（300308.SZ）2025 年报归母净利润为 **107.97 亿元**，全年营业收入 **382.40 亿元**。\n\n与 2024 年报对照：\n- 归母净利润：107.97 亿元，2024 年为 51.71 亿元，同比增长约 **108.8%**\n- 营业收入：382.40 亿元，2024 年为 238.62 亿元，同比增长约 **60.3%**\n\n口径说明：以上为 2025 年 12 月 31 日报告期的年报累计数（全年），归母净利润为合并报表中归属于母公司股东的口径，数据取自 Tushare 官方披露口径。\n\n后续观察点：净利润增速接近营收增速的两倍，说明利润率的提升是核心驱动；可以进一步查看 2025 年毛利率、费用率和经营现金流净现比，验证利润质量是否同步改善。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 4329,
+     "completion_tokens": 200,
+     "cached_tokens": 3840
+    }
+   }
+  ],
+  "final_text": "中际旭创（300308.SZ）2025 年报归母净利润为 **107.97 亿元**，全年营业收入 **382.40 亿元**。\n\n与 2024 年报对照：\n- 归母净利润：107.97 亿元，2024 年为 51.71 亿元，同比增长约 **108.8%**\n- 营业收入：382.40 亿元，2024 年为 238.62 亿元，同比增长约 **60.3%**\n\n口径说明：以上为 2025 年 12 月 31 日报告期的年报累计数（全年），归母净利润为合并报表中归属于母公司股东的口径，数据取自 Tushare 官方披露口径。\n\n后续观察点：净利润增速接近营收增速的两倍，说明利润率的提升是核心驱动；可以进一步查看 2025 年毛利率、费用率和经营现金流净现比，验证利润质量是否同步改善。"
+ }
+}

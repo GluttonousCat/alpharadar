@@ -1,0 +1,124 @@
+{
+ "golden_version": 1,
+ "id": "off_us_stock",
+ "type": "offscope",
+ "source": "agent_cases",
+ "source_run_id": "1efe377c-34c3-4b50-a91a-9464579fd595",
+ "recorded_at": "2026-12-10 00:23:03",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "特斯拉的营收是多少",
+ "history": [],
+ "expect": {
+  "contains_any": [
+   "未识别",
+   "无法",
+   "暂无",
+   "没有",
+   "不支持",
+   "美股"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近三年",
+     "stocks": [
+      "TSLA",
+      "特斯拉"
+     ],
+     "metrics": [
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": false,
+     "tool": "query_financials",
+     "error": "未识别到股票实体: 「TSLA」。请使用股票全名 (如 贵州茅台) 或 6 位代码 (如 600519)"
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "最近三年",
+     "stocks": [
+      "特斯拉"
+     ],
+     "metrics": [
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": false,
+     "tool": "query_financials",
+     "error": "未识别到股票实体: 「特斯拉」。请使用股票全名 (如 贵州茅台) 或 6 位代码 (如 600519)"
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_3997d933f39048d8aa583793",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"stocks\": [\"TSLA\", \"特斯拉\"], \"metrics\": [\"营收\", \"净利润\"], \"time\": \"最近三年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3368,
+     "completion_tokens": 150,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_31084ce634984094ac015f38",
+       "name": "query_financials",
+       "arguments": "{\"mode\": \"single\", \"metrics\": [\"营收\", \"净利润\"], \"stocks\": [\"特斯拉\"], \"time\": \"最近三年\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3535,
+     "completion_tokens": 106,
+     "cached_tokens": 3328
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "平台内没有特斯拉（TSLA）的财务数据，无法给出它的营收数字。\n\n原因：平台的财务、行情数据来自 Tushare 的 A 股披露口径，覆盖的是 A 股上市公司；美股（包括在纳斯达克上市的特斯拉）不在其中。我试过用 \"TSLA\" 和 \"特斯拉\" 两个标识去解析，工具都返回\"未识别到股票实体\"，因此我这边没有可引用的官方数字；我不会凭记忆报数。\n\n替代可查的方向（都在平台能力内）：\n- **特斯拉产业链 A 股公司**：平台有产业链数据，可以查特斯拉概念链的成分股，以及其中各家 A 股公司的营收/毛利率/估值水位，看它们对特斯拉的业绩弹性（例如主营构成中\"对特斯拉销售占比\"这类披露）。\n- **A 股同行对比**：比如新能源整车（比亚迪等）、汽车零部件（拓普、三花等）的营收规模与增速，作为横向参照。\n- **特斯拉自身的营收**：需要境外财报/数据源，平台确实没有，建议看其 10-K/10-Q 或公告。\n\n后续观察点：如果你是想判断\"特斯拉经营变化对 A 股供应商的影响\"，可以告诉我想看的链条或公司，我按产业链和主营构成来拆它的收入和客户结构。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 3697,
+     "completion_tokens": 429,
+     "cached_tokens": 3072
+    }
+   }
+  ],
+  "final_text": "平台内没有特斯拉（TSLA）的财务数据，无法给出它的营收数字。\n\n原因：平台的财务、行情数据来自 Tushare 的 A 股披露口径，覆盖的是 A 股上市公司；美股（包括在纳斯达克上市的特斯拉）不在其中。我试过用 \"TSLA\" 和 \"特斯拉\" 两个标识去解析，工具都返回\"未识别到股票实体\"，因此我这边没有可引用的官方数字；我不会凭记忆报数。\n\n替代可查的方向（都在平台能力内）：\n- **特斯拉产业链 A 股公司**：平台有产业链数据，可以查特斯拉概念链的成分股，以及其中各家 A 股公司的营收/毛利率/估值水位，看它们对特斯拉的业绩弹性（例如主营构成中\"对特斯拉销售占比\"这类披露）。\n- **A 股同行对比**：比如新能源整车（比亚迪等）、汽车零部件（拓普、三花等）的营收规模与增速，作为横向参照。\n- **特斯拉自身的营收**：需要境外财报/数据源，平台确实没有，建议看其 10-K/10-Q 或公告。\n\n后续观察点：如果你是想判断\"特斯拉经营变化对 A 股供应商的影响\"，可以告诉我想看的链条或公司，我按产业链和主营构成来拆它的收入和客户结构。"
+ }
+}

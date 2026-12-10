@@ -1,0 +1,519 @@
+{
+ "golden_version": 1,
+ "id": "nd_future_period",
+ "type": "no_data",
+ "source": "agent_cases",
+ "source_run_id": "fa39a9a5-3e12-4ee8-8120-84e11165a3b0",
+ "recorded_at": "2026-12-10 00:22:55",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "贵州茅台2026年年报的净利润是多少",
+ "history": [],
+ "expect": {
+  "contains_any": [
+   "无结果",
+   "尚未",
+   "未披露",
+   "暂无",
+   "最新"
+  ],
+  "not_contains": [
+   "2026年年报净利润为"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "time": "2026年报",
+     "stocks": [
+      "贵州茅台"
+     ],
+     "metrics": [
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.revenue, i.n_income_attr_p\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '600519.SH' AND i.report_type = '1' AND i.end_date = '2026-12-31'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [],
+      "rows": 0,
+      "stock": {
+       "name": "贵州茅台",
+       "matched": "贵州茅台",
+       "ts_code": "600519.SH"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "revenue",
+       "n_income_attr_p"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 115
+    }
+   },
+   {
+    "name": "disclosure_calendar",
+    "args": {
+     "stock": "贵州茅台",
+     "periods": 6
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "data": [
+       {
+        "end_date": "2026-09-30",
+        "pre_date": "2026-10-31",
+        "delay_days": 0,
+        "actual_date": "2026-10-31",
+        "modify_date": null
+       },
+       {
+        "end_date": "2026-06-30",
+        "pre_date": "2026-08-15",
+        "delay_days": 0,
+        "actual_date": "2026-08-15",
+        "modify_date": null
+       },
+       {
+        "end_date": "2026-03-31",
+        "pre_date": "2026-04-25",
+        "delay_days": 0,
+        "actual_date": "2026-04-25",
+        "modify_date": null
+       },
+       {
+        "end_date": "2025-12-31",
+        "pre_date": "2026-04-17",
+        "delay_days": 0,
+        "actual_date": "2026-04-17",
+        "modify_date": null
+       },
+       {
+        "end_date": "2025-09-30",
+        "pre_date": "2025-10-30",
+        "delay_days": 0,
+        "actual_date": "2025-10-30",
+        "modify_date": null
+       },
+       {
+        "end_date": "2025-06-30",
+        "pre_date": "2025-08-13",
+        "delay_days": 0,
+        "actual_date": "2025-08-13",
+        "modify_date": null
+       }
+      ],
+      "stock": {
+       "name": "贵州茅台",
+       "matched": "贵州茅台",
+       "ts_code": "600519.SH"
+      },
+      "next_scheduled": null,
+      "delayed_periods": 0
+     },
+     "tool": "disclosure_calendar",
+     "warnings": [],
+     "elapsed_ms": 574
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "time": "最近三期",
+     "stocks": [
+      "贵州茅台"
+     ],
+     "metrics": [
+      "营收",
+      "净利润"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.revenue, i.n_income_attr_p\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '600519.SH' AND i.report_type = '1'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 130970743649.04,
+        "end_date": "2026-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 64467425981.95
+       },
+       {
+        "revenue": 90703260964.48,
+        "end_date": "2026-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 44516880421.86
+       },
+       {
+        "revenue": 53909252220.51,
+        "end_date": "2026-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 27242512886.45
+       },
+       {
+        "revenue": 168838102514.79,
+        "end_date": "2025-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 82320067101.68
+       },
+       {
+        "revenue": 128453707655.86,
+        "end_date": "2025-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 64626746712.18
+       },
+       {
+        "revenue": 89389354416.84,
+        "end_date": "2025-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 45402962298.1
+       },
+       {
+        "revenue": 50600957885.78,
+        "end_date": "2025-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 26847474238.76
+       },
+       {
+        "revenue": 170899152276.34,
+        "end_date": "2024-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 86228146421.62
+       },
+       {
+        "revenue": 120776131874.69,
+        "end_date": "2024-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 60827552118.51
+       },
+       {
+        "revenue": 81930977667.75,
+        "end_date": "2024-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 41695610983.37
+       },
+       {
+        "revenue": 45775517043.29,
+        "end_date": "2024-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24065262374.15
+       },
+       {
+        "revenue": 147693604994.14,
+        "end_date": "2023-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 74734071550.75
+       },
+       {
+        "revenue": 103268354688.44,
+        "end_date": "2023-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 52876217064.12
+       },
+       {
+        "revenue": 69576019445.77,
+        "end_date": "2023-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 35980415090.77
+       },
+       {
+        "revenue": 38755812096.89,
+        "end_date": "2023-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 20794882754.55
+       },
+       {
+        "revenue": 124099843771.99,
+        "end_date": "2022-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 62716443738.27
+       },
+       {
+        "revenue": 87160232759.05,
+        "end_date": "2022-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 44399815583.54
+       },
+       {
+        "revenue": 57616866647.29,
+        "end_date": "2022-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 29793908077.83
+       },
+       {
+        "revenue": 32295763804.41,
+        "end_date": "2022-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 17244968587.32
+       },
+       {
+        "revenue": 106190154843.76,
+        "end_date": "2021-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 52460144378.16
+       },
+       {
+        "revenue": 74642203802.55,
+        "end_date": "2021-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 37266174159.97
+       },
+       {
+        "revenue": 49087277796.01,
+        "end_date": "2021-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24653985551.58
+       },
+       {
+        "revenue": 27270884813.14,
+        "end_date": "2021-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 13954462085.61
+       },
+       {
+        "revenue": 94915380916.72,
+        "end_date": "2020-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 46697285429.81
+       },
+       {
+        "revenue": 67214944638.48,
+        "end_date": "2020-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 33827103961.22
+       },
+       {
+        "revenue": 43952804663.5,
+        "end_date": "2020-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 22601655085.51
+       },
+       {
+        "revenue": 24405394535.33,
+        "end_date": "2020-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 13093770211.16
+       },
+       {
+        "revenue": 85429573467.25,
+        "end_date": "2019-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 41206471014.43
+       },
+       {
+        "revenue": 60934658070.86,
+        "end_date": "2019-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 30454855385.44
+       },
+       {
+        "revenue": 39487788339.74,
+        "end_date": "2019-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 19951025609.22
+       },
+       {
+        "revenue": 21644002712.86,
+        "end_date": "2019-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11221431345.08
+       },
+       {
+        "revenue": 73638872388.03,
+        "end_date": "2018-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 35203625263.22
+       },
+       {
+        "revenue": 52241669986.01,
+        "end_date": "2018-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 24733552720.33
+       },
+       {
+        "revenue": 33396709893.11,
+        "end_date": "2018-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15764185782.66
+       },
+       {
+        "revenue": 17466166384.96,
+        "end_date": "2018-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 8506906678.2
+       },
+       {
+        "revenue": 58217861314.17,
+        "end_date": "2017-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 27079360255.74
+       },
+       {
+        "revenue": 42450467500.01,
+        "end_date": "2017-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 19983846984.1
+       },
+       {
+        "revenue": 24190030218.96,
+        "end_date": "2017-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11250860929.71
+       },
+       {
+        "revenue": 13308639084.87,
+        "end_date": "2017-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 6123119324.13
+       },
+       {
+        "revenue": 38862189993.84,
+        "end_date": "2016-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 16718362734.16
+       },
+       {
+        "revenue": 26631884032.43,
+        "end_date": "2016-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 12465577764.14
+       },
+       {
+        "revenue": 18173234673.44,
+        "end_date": "2016-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 8802637138.02
+       },
+       {
+        "revenue": 9988753730.97,
+        "end_date": "2016-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 4889271595.32
+       },
+       {
+        "revenue": 32659583725.28,
+        "end_date": "2015-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15503090276.38
+       },
+       {
+        "revenue": 23148688960.89,
+        "end_date": "2015-09-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 11424637743.71
+       },
+       {
+        "revenue": 15778647465.95,
+        "end_date": "2015-06-30",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 7888232276.17
+       },
+       {
+        "revenue": 8544273436.0,
+        "end_date": "2015-03-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 4364901720.89
+       },
+       {
+        "revenue": 31573928530.94,
+        "end_date": "2014-12-31",
+        "stock_name": "贵州茅台",
+        "n_income_attr_p": 15349804322.27
+       }
+      ],
+      "rows": 48,
+      "stock": {
+       "name": "贵州茅台",
+       "matched": "贵州茅台",
+       "ts_code": "600519.SH"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "revenue",
+       "n_income_attr_p"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 92
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_f97394840fac42c0a92c5862",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"贵州茅台\"], \"metrics\": [\"营收\", \"净利润\"], \"time\": \"2026年报\"}"
+      },
+      {
+       "id": "call_d69695bed82d4af8bb70e519",
+       "name": "disclosure_calendar",
+       "arguments": "{\"stock\": \"贵州茅台\", \"periods\": 6}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 3373,
+     "completion_tokens": 186,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_0fa5fcbd5cce4fbb9e7887a8",
+       "name": "query_financials",
+       "arguments": "{\"metrics\": [\"营收\", \"净利润\"], \"stocks\": [\"贵州茅台\"], \"time\": \"最近三期\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 4216,
+     "completion_tokens": 128,
+     "cached_tokens": 3072
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "**2026 年年报还没有数据。** 目前（2026-12-10）贵州茅台 2026 年的全年报告尚未披露；平台财务库中 `2026-12-31` 报告期没有记录，查不到全年净利润。按年报的披露节奏，2026 年报预计要到 2027 年 4 月才会发布。\n\n平台里最新可用的数据是 **2026 年三季报**（累计口径，已披露于 2026-10-31，未延期）：\n\n| 报告期 | 营业总收入 | 归母净利润 |\n|---|---|---|\n| 2026 一季报(Q1累计) | 539.09 亿 | 272.43 亿 |\n| 2026 中报(H1累计) | 907.03 亿 | 445.17 亿 |\n| 2026 三季报(前三季累计) | 1309.71 亿 | 644.67 亿 |\n| 2025 年报(全年) | 1688.38 亿 | 823.20 亿 |\n\n几点口径提示：\n- 上面各期均为**累计值**，不可直接视为单季：按前三季累计减去中报累计折算，Q3 单季营收约 402.67 亿、归母净利约 199.51 亿。\n- 若要做全年预估，参照历史 Q4 占全年的比例（2025 年 Q4 归母净利约 176.93 亿，约为全年的 21.5%），前三季 644.67 亿对应的全年大致在 800 亿出头的量级。不过这只是按历史比例做的粗算，**不是平台预测数据**；券商的正式盈利预测需要使用预测类工具另行查询。\n\n需要的话，我可以再拉取同比增速，或者查询券商对 2026 年全年的预测区间。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 6018,
+     "completion_tokens": 471,
+     "cached_tokens": 4096
+    }
+   }
+  ],
+  "final_text": "**2026 年年报还没有数据。** 目前（2026-12-10）贵州茅台 2026 年的全年报告尚未披露；平台财务库中 `2026-12-31` 报告期没有记录，查不到全年净利润。按年报的披露节奏，2026 年报预计要到 2027 年 4 月才会发布。\n\n平台里最新可用的数据是 **2026 年三季报**（累计口径，已披露于 2026-10-31，未延期）：\n\n| 报告期 | 营业总收入 | 归母净利润 |\n|---|---|---|\n| 2026 一季报(Q1累计) | 539.09 亿 | 272.43 亿 |\n| 2026 中报(H1累计) | 907.03 亿 | 445.17 亿 |\n| 2026 三季报(前三季累计) | 1309.71 亿 | 644.67 亿 |\n| 2025 年报(全年) | 1688.38 亿 | 823.20 亿 |\n\n几点口径提示：\n- 上面各期均为**累计值**，不可直接视为单季：按前三季累计减去中报累计折算，Q3 单季营收约 402.67 亿、归母净利约 199.51 亿。\n- 若要做全年预估，参照历史 Q4 占全年的比例（2025 年 Q4 归母净利约 176.93 亿，约为全年的 21.5%），前三季 644.67 亿对应的全年大致在 800 亿出头的量级。不过这只是按历史比例做的粗算，**不是平台预测数据**；券商的正式盈利预测需要使用预测类工具另行查询。\n\n需要的话，我可以再拉取同比增速，或者查询券商对 2026 年全年的预测区间。"
+ }
+}

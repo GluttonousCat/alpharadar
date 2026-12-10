@@ -1,0 +1,176 @@
+{
+ "golden_version": 1,
+ "id": "ent_industry_profile",
+ "type": "identity",
+ "source": "agent_cases",
+ "source_run_id": "324aaf73-a12e-4550-b454-308a12ee9362",
+ "recorded_at": "2026-12-10 00:21:32",
+ "versions": {
+  "commit": "5ce98d9a5eeeac34fff883fa746e7eb018c433fc",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "宁德时代属于哪个行业板块",
+ "history": [],
+ "expect": {
+  "tools_any": [
+   "resolve_stock"
+  ],
+  "contains_any": [
+   "电池",
+   "电力",
+   "行业",
+   "宁德"
+  ]
+ },
+ "recording": {
+  "path": "subagent",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "resolve_stock",
+    "args": {
+     "text": "宁德时代"
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "count": 1,
+      "stocks": [
+       {
+        "name": "宁德时代",
+        "market": "创业板",
+        "matched": "宁德时代",
+        "ts_code": "300750.SZ",
+        "industry": "电气设备",
+        "industry_l1": "电力设备",
+        "industry_l2": "电池"
+       }
+      ]
+     },
+     "tool": "resolve_stock",
+     "warnings": [],
+     "elapsed_ms": 108
+    }
+   },
+   {
+    "name": "query_industry",
+    "args": {
+     "stock": "宁德时代",
+     "peers_limit": 10
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "stock": {
+       "name": "宁德时代",
+       "matched": "宁德时代",
+       "ts_code": "300750.SZ"
+      },
+      "sw_l1": "电力设备",
+      "sw_l2": "电池",
+      "peers_top": [
+       {
+        "name": "宁德时代",
+        "ts_code": "300750.SZ",
+        "total_mv_yi": 9235.1
+       },
+       {
+        "name": "亿纬锂能",
+        "ts_code": "300014.SZ",
+        "total_mv_yi": 890.2
+       },
+       {
+        "name": "铜冠铜箔",
+        "ts_code": "301217.SZ",
+        "total_mv_yi": 523.4
+       },
+       {
+        "name": "天赐材料",
+        "ts_code": "002709.SZ",
+        "total_mv_yi": 483.5
+       },
+       {
+        "name": "先导智能",
+        "ts_code": "300450.SZ",
+        "total_mv_yi": 457.6
+       },
+       {
+        "name": "科达利",
+        "ts_code": "002850.SZ",
+        "total_mv_yi": 422.4
+       },
+       {
+        "name": "恩捷股份",
+        "ts_code": "002812.SZ",
+        "total_mv_yi": 395.1
+       },
+       {
+        "name": "国轩高科",
+        "ts_code": "002074.SZ",
+        "total_mv_yi": 384.9
+       },
+       {
+        "name": "璞泰来",
+        "ts_code": "603659.SH",
+        "total_mv_yi": 371.2
+       },
+       {
+        "name": "湖南裕能",
+        "ts_code": "301358.SZ",
+        "total_mv_yi": 340.6
+       }
+      ],
+      "peers_count": 92,
+      "total_mv_unit": "亿元",
+      "industry_tushare": "电气设备"
+     },
+     "tool": "query_industry",
+     "warnings": [],
+     "elapsed_ms": 1874
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_7c4620745dbe406f83149c3b",
+       "name": "resolve_stock",
+       "arguments": "{\"text\": \"宁德时代\"}"
+      },
+      {
+       "id": "call_7999a258d10047a3ab94952c",
+       "name": "query_industry",
+       "arguments": "{\"stock\": \"宁德时代\", \"peers_limit\": 10}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 2732,
+     "completion_tokens": 108,
+     "cached_tokens": 2432
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "宁德时代（300750.SZ，创业板）的行业归属如下：\n\n- **申万一级行业：电力设备**\n- **申万二级行业：电池**\n- Tushare 行业分类：电气设备\n\n在申万二级“电池”行业中，共有 92 只成分股；宁德时代的最新总市值约 **9,235.1 亿元**，是该行业市值第一。同行业中的主要公司还包括亿纬锂能（890.2 亿元）、铜冠铜箔（523.4 亿元）、天赐材料（483.5 亿元）、先导智能（457.6 亿元）等。\n\n从产业链定位来看，宁德时代属于动力电池、储能电池环节，处于上游材料（正极、负极、隔膜、电解液）和下游整车厂之间。\n\n后续可以观察：电力设备板块的估值处于什么水平，以及电池环节与其他子板块之间的相对强弱；如果需要进一步分析，可以继续查看。",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 3346,
+     "completion_tokens": 202,
+     "cached_tokens": 2688
+    }
+   }
+  ],
+  "final_text": "宁德时代（300750.SZ，创业板）的行业归属如下：\n\n- **申万一级行业：电力设备**\n- **申万二级行业：电池**\n- Tushare 行业分类：电气设备\n\n在申万二级“电池”行业中，共有 92 只成分股；宁德时代的最新总市值约 **9,235.1 亿元**，是该行业市值第一。同行业中的主要公司还包括亿纬锂能（890.2 亿元）、铜冠铜箔（523.4 亿元）、天赐材料（483.5 亿元）、先导智能（457.6 亿元）等。\n\n从产业链定位来看，宁德时代属于动力电池、储能电池环节，处于上游材料（正极、负极、隔膜、电解液）和下游整车厂之间。\n\n后续可以观察：电力设备板块的估值处于什么水平，以及电池环节与其他子板块之间的相对强弱；如果需要进一步分析，可以继续查看。"
+ }
+}
