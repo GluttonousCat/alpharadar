@@ -11,10 +11,10 @@
 .btn:hover:not(:disabled) { background: var(--accent-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.btn.ghost { background: var(--bg-3); border-color: var(--border); color: var(--text); font-weight: 500; }
-.btn.ghost:hover:not(:disabled) { background: var(--bg-4); border-color: var(--border-strong); }
+.btn.ghost { background: var(--bg-2); border-color: var(--border); color: var(--text); font-weight: 500; }
+.btn.ghost:hover:not(:disabled) { background: var(--bg-3); border-color: var(--border-strong); }
 .btn.sm { min-height: 28px; padding: 4px 10px; font-size: 12px; }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled { background: var(--bg-3); border-color: var(--border); color: var(--text-faint); cursor: default; }
 
 .seg { display: flex; gap: 2px; padding: 3px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .seg button {
@@ -57,8 +57,8 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
   --badge: var(--text-dim);
   display: inline-block; padding: 2px 9px; border-radius: var(--r-pill);
   font-size: 12px; font-weight: 600; line-height: 1.5;
-  color: var(--badge); background: color-mix(in srgb, var(--badge) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--badge) 24%, transparent);
+  color: var(--badge); background: color-mix(in srgb, var(--badge) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge) 17%, transparent);
 }
 .badge.accent { --badge: var(--accent-soft); }
 .badge.violet { --badge: var(--violet); }
@@ -67,7 +67,7 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 .badge.success { --badge: var(--success); }
 
 /* Shared opportunity labels for stock charts, screeners and backtest trades. */
-.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 35%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 9%, transparent); color: var(--opportunity-color); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 20%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 6%, transparent); color: var(--opportunity-color); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .opportunity-badge > span { font-size: 11px; }
 
 /* ---------- Dialogs ---------- */
@@ -77,7 +77,7 @@ dialog.modal {
   color: var(--text); background: var(--bg-2); border: 0;
   border-radius: var(--r-xl); box-shadow: var(--shadow); padding: clamp(14px, 3vw, 26px);
 }
-dialog.modal::backdrop { background: rgba(0, 0, 0, .62); }
+dialog.modal::backdrop { background: var(--scrim); }
 .modal:focus { outline: none; }
 .modal-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 4px; }
 .modal-head h2 { margin: 0; font-size: 20px; }

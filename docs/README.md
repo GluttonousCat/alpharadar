@@ -15,7 +15,7 @@ docs/
 |   +-- login.md             登录注册（JWT/邀请码/校验规则/密码可见性）
 |   +-- chat.md              Agent 问答（SSE 事件协议/意图路由）
 |   +-- reports.md           研报中心（流水线/表结构/去重/LLM Analysis/AI分析流式弹窗）
-|   +-- framework_theme.md   框架与主题（技术栈/品牌 Alpha Finance Radar/深色科技蓝）
+|   +-- framework_theme.md   框架与主题（技术栈/品牌 Alpha Finance Radar/日间主题）
 +-- agents/             Agent 与模型体系
 |   +-- llm_models.md            模型路由（deepseek 文本/qwen 视觉/用途体系/关思考坑）
 |   +-- chain_beta_skill.md      产业链Beta/个股Alpha Skill（种子链/三源映射/环节指数/预期差四象限）

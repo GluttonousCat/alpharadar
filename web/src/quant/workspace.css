@@ -55,7 +55,7 @@
 .quant-page .quant-workspace :is(input, select, textarea):not([type=checkbox]) {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  background: var(--bg);
+  background: var(--bg-2);
   border-radius: var(--r-sm);
   caret-color: var(--accent-strong);
 }

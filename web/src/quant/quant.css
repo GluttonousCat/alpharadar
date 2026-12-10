@@ -4,7 +4,7 @@
 .quant-strategies article > span, .quant-strategies small { color: var(--text-dim); font-size: 10px; }
 .quant-strategies h2 { margin: 8px 0; font-size: 15px; font-weight: 600; }
 .quant-strategies p { color: var(--text-dim); font-size: 12px; line-height: 1.9; }
-.quant-notice { border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-tint); color: var(--text-2); padding: 9px 14px; line-height: 1.8; font-size: 12px; margin-bottom: var(--gap); }
+.quant-notice { border: 1px solid var(--border); border-radius: 8px; background: var(--accent-wash); color: var(--text-2); padding: 9px 14px; line-height: 1.8; font-size: 12px; margin-bottom: var(--gap); }
 .quant-notice.error { color: var(--danger); padding: 13px; }
 .quant-section-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin: 22px 0 14px; }
 .quant-section-title h2, .quant-panel > h2 { font-size: 15px; font-weight: 600; margin: 0; }
