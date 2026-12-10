@@ -1,60 +1,47 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { accountPair, accountPreference, preferredRun, rememberAccount } from './researchPolicy.js'
+import { isPoolRun, preferredRun, reportLabel, tradeTrigger, entryLane, tradingPolicies } from './researchPolicy.js'
 
-const study = { strategy_id: 'dual_volume_elastic', strategy_version: 'v2.0', execution_version: 'elastic-2-0', universe_mode: 'combined' }
-const main = { ...study, suite_id: 'current', run_id: 'm', diagnostics: { access_mode: 'main', target_met: false } }
-const all = { ...study, suite_id: 'current', run_id: 'a', diagnostics: { access_mode: 'all', target_met: true } }
+const pool = {
+  strategy_id: 'dual_volume_elastic', strategy_version: 'v2.0', execution_version: 'elastic-2-0-pool',
+  universe_mode: 'combined', diagnostics: { access_mode: 'pool', group_label: '非 ST 全池 · 研究' },
+}
 
-test('v2.0 defaults to the main board regardless of publication order or account performance', () => {
+test('only the new non-ST pool can default to v2.0, even with earlier account reports present', () => {
   const official = { strategy_id: 'dual_volume_release', strategy_version: 'v1.6', universe_mode: 'combined' }
-  const old = { ...official, strategy_version: 'v1.5' }
-  assert.equal(preferredRun([old, official, all, main], 'v1.6'), main)
-  assert.equal(preferredRun([main, all, old, official], 'v1.6', 'all'), all)
-  assert.equal(preferredRun([all, official], 'v1.6'), official)
-  assert.equal(preferredRun([all], 'v1.6'), undefined)
-  assert.equal(preferredRun([study, official], 'v1.6'), official)
-  assert.equal(preferredRun([old, official], 'v1.6'), official)
-  assert.equal(preferredRun([{ ...main, universe_mode: 'shanghai' }, official], 'v1.6'), official)
-  for (const diagnostics of [{ superseded: true }, { research_status: 'rejected' }, { eligible_for_default: false }]) {
-    const disabled = { ...main, diagnostics: { ...main.diagnostics, ...diagnostics } }
-    assert.equal(preferredRun([disabled, old, official], 'v1.6'), official)
+  const old = ['main', 'all'].map((access_mode) => ({ ...pool, execution_version: 'elastic-2-0', diagnostics: { access_mode } }))
+  assert.equal(preferredRun([...old, official, pool], 'v1.6'), pool)
+  assert.equal(preferredRun([...old, official], 'v1.6'), official)
+  assert.equal(preferredRun(old, 'v1.6'), undefined)
+  assert.equal(reportLabel(pool), '非 ST 全池 · 研究')
+  for (const run of old) assert.match(reportLabel(run), /^历史/)
+  for (const change of [{ execution_version: 'elastic-2-0' }, { diagnostics: { access_mode: 'all' } },
+    { universe_mode: 'shanghai' }, { strategy_version: 'v1.6' }, { diagnostics: {} }]) {
+    assert.equal(isPoolRun({ ...pool, ...change }), false)
+  }
+  for (const flags of [{ superseded: true }, { research_status: 'rejected' }, { eligible_for_default: false }]) {
+    const disabled = { ...pool, diagnostics: { ...pool.diagnostics, ...flags } }
+    assert.equal(preferredRun([disabled, ...old, official], 'v1.6'), official)
     assert.equal(preferredRun([disabled], 'v1.6'), undefined)
   }
 })
 
-test('the two accounts must belong to the same suite and execution version', () => {
-  const other = { ...all, run_id: 'old', suite_id: 'older' }
-  const invalid = [other, { ...all, execution_version: 'older' }, { ...all, diagnostics: { ...all.diagnostics, superseded: true } }]
-  assert.deepEqual(accountPair([...invalid, main, all], all), { main, all })
-  assert.deepEqual(accountPair([...invalid, main, all], main), { main, all })
-  assert.equal(accountPair(invalid, main).all, undefined)
-  assert.equal(accountPair([{ ...all, suite_id: undefined }], { ...main, suite_id: undefined }).all, undefined)
-  assert.equal(accountPair([main, all], study), null)
-  assert.equal(preferredRun([main, other], 'v1.6', 'all'), main)
+test('trades identify entry, add, reduction and final exit reasons', () => {
+  assert.match(entryLane('sector'), /行业领先/)
+  assert.match(entryLane('gap'), /守住缺口/)
+  assert.match(tradeTrigger('market_exposure_trim'), /仓位上限/)
+  assert.match(tradeTrigger('protected_stop'), /保护线/)
+  for (const code of ['probe', 'confirmed_add', 'stop_loss', 'tranche_profit_1', 'tranche_profit_2', 'structure_failed']) {
+    assert.doesNotMatch(tradeTrigger(code), /未标注|_/)
+  }
 })
 
-test('account preferences are local to the signed-in user and tolerate unavailable storage', (t) => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  t.after(() => {
-    if (original) Object.defineProperty(globalThis, 'localStorage', original)
-    else delete globalThis.localStorage
-  })
-  const values = new Map()
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value),
-  } })
-  const user = { username: 'first' }
-  assert.equal(accountPreference(user), 'main')
-  rememberAccount(user, all)
-  rememberAccount(user, { strategy_id: 'dual_volume_release' })
-  assert.equal(accountPreference(user), 'all')
-  assert.equal(accountPreference({ username: 'second' }), 'main')
-  rememberAccount(user, main)
-  assert.equal(accountPreference(user), 'main')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('denied') } })
-  assert.doesNotThrow(() => rememberAccount(user, all))
-  assert.equal(accountPreference(user), 'main')
+test('policy rows preserve zero risk periods separately and ignore observation dates', () => {
+  const active = { state: 'full', risk_multiplier: 1, allow_add: true, entry_weights: [0.7, 0.2, 0.1] }
+  const paused = { ...active, risk_multiplier: 0, allow_add: false }
+  const decisions = [active, { ...active, observed_date: '2026-11-27' }, paused]
+  assert.deepEqual(tradingPolicies(decisions.map((decision_policy) => ({ decision_policy }))), [active, paused])
+  assert.deepEqual(tradingPolicies([{}]), [])
 })
 
 test('an explicitly rejected experiment cannot displace the existing default', () => {

@@ -17,6 +17,7 @@ from lab.studies.resonance_swing_exit import guarded_context
 from skills.quant.exit_windows import exit_terms
 from lab.studies.v4_portfolio_audit import run as ledger_audit
 from skills.quant.tranches import PLAN_532
+from tools.market.universe import strategy_member
 
 
 def verified_bank(folder, checksum):
@@ -35,7 +36,7 @@ def read_shard(bank, key):
     return pd.read_pickle(path)
 
 
-def prepare(panel, ref, receipt, output=None, *, sentiment_context=False):
+def prepare(panel, ref, receipt, output=None, *, sentiment_context=False, member_filter=strategy_member):
     spec = read_json(panel / "manifest.json", strict=True)
     for path, checksum in [(panel / "manifest.json", receipt["inputs"]["panel"]),
                            (panel / "limits/manifest.json", receipt["limits_sha256"]),
@@ -56,7 +57,8 @@ def prepare(panel, ref, receipt, output=None, *, sentiment_context=False):
     stocks = apply_execution_limits(stocks, panel)
     ctx = load_v4_context(panel, sentiment_context=sentiment_context)
     stocks, ctx, eligible, _ = select(panel, ref, stocks, ctx, spec, leadership=True, hourly_rotation=True,
-                                      max_entry_risk_pct=8., sentiment_context=sentiment_context)
+                                      max_entry_risk_pct=8., sentiment_context=sentiment_context,
+                                      member_filter=member_filter)
     stocks = attach_bars(panel, stocks)
     data = stocks, ctx, eligible
     if output is not None:

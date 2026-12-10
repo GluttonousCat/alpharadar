@@ -5,6 +5,8 @@ from lab.studies import growth_v2, growth_watch
 from skills.quant.adaptive_policy import fixed_policy
 from skills.quant.growth import GrowthScreen, eligible
 from skills.quant.prepare import MarketSeries
+from skills.trend.resonance import benchmark_for
+from tools.market.universe import board_of, strategy_member
 
 
 def _row(end="2025-12-31", announced="2026-03-20", code="300001.SZ", sales=8., profit=10., yoy=-5.):
@@ -41,12 +43,35 @@ def test_growth_does_not_require_a_positive_prior_profit_but_rejects_stale_data(
 @pytest.mark.parametrize("sector", ["银行", "股份制银行Ⅱ", "国有大型银行Ⅱ", "城商行Ⅱ", "农商行Ⅱ"])
 def test_bank_preference_is_separate_from_exchange_access(sector):
     proof = {"resonance": {"sector": sector}}
+    assert eligible("600000.SH", proof, "pool")
     assert not eligible("600000.SH", proof, "all")
     assert eligible("600000.SH", proof, "main", skip_banks=False)
     assert not eligible("688001.SH", proof, "main", skip_banks=False)
     assert not eligible("920001.BJ", proof, "all", skip_banks=False)
     with pytest.raises(ValueError):
         eligible("600000.SH", proof, "unknown")
+
+
+def test_pool_accepts_new_chinext_prefix_and_does_not_require_a_sector_for_access():
+    code = "302132.SZ"
+    assert board_of(code) == "创业板"
+    assert benchmark_for(code) == "399006.SZ"
+    assert strategy_member(dict(ts_code=code, name="测试股份"))
+    assert eligible(code, {}, "pool")
+    assert eligible("920001.BJ", {}, "pool")
+    assert not eligible("999999.XX", {}, "pool")
+
+
+def test_pool_checks_dated_names_before_ranking_and_detects_stale_membership():
+    members = [dict(ts_code=c, name="普通股份") for c in ("920001.BJ", "302132.SZ", "600000.SH")]
+    names = pd.DataFrame([dict(m, start_date="20260101", end_date=None) for m in members])
+    names.loc[2, "name"] = "*ST示例"
+    clock = pd.DatetimeIndex(["2026-01-05 15:00"])
+    observed = {clock[0].normalize(): {"302132.SZ", "920001.BJ"}}
+    growth_v2.verify_membership(members, names, observed, clock)
+    observed[clock[0].normalize()].remove("302132.SZ")
+    with pytest.raises(ValueError, match="rebuild"):
+        growth_v2.verify_membership(members, names, observed, clock)
 
 
 def test_permissions_precede_ranking_and_growth_is_a_preference_not_a_hard_filter():
@@ -69,6 +94,11 @@ def test_permissions_precede_ranking_and_growth_is_a_preference_not_a_hard_filte
     assert "growth" not in stocks[0].signals[0]["evidence"]
     assert stocks[0].signals[0]["score"] == -5
     assert group[1].signals[0]["evidence"]["growth"] is None
+    full = growth_v2.select(stocks, screen, "pool")
+    assert {s.code for s in full} == {s.code for s in stocks}
+    assert full[0].signals[0]["score"] == 0
+    neutral = growth_v2.select(stocks, screen, "pool_neutral")
+    assert neutral[0].signals[0]["score"] < 0
 
 
 def test_exposure_aggregates_daily_values_before_dividing_and_reconciles_cash():
@@ -103,6 +133,7 @@ def test_preview_uses_the_same_access_growth_and_ordering_without_changing_the_c
                     evidence={"resonance": {"sector": sector}})
 
     orders = [row("600000.SH", "股份制银行Ⅱ", 1), row("600900.SH", "电力", 2), row("300001.SZ", "设备", 3)]
+    orders += [dict(row("600111.SH", "化工", 4), name="*ST示例"), dict(row("600222.SH", "电力", 5), name="示例退")]
     def close(day, following):
         assert day == "2026-04-21" and following == "2026-04-22"
         return fixed_policy(), orders, set(), {"eligible": 3}
@@ -110,7 +141,7 @@ def test_preview_uses_the_same_access_growth_and_ordering_without_changing_the_c
     monkeypatch.setattr(growth_watch, "_published", close)
     monkeypatch.setattr(growth_watch, "growth_disclosures", lambda *_: pd.DataFrame([_row()]))
     result = growth_watch.preview("2026-04-21")
-    assert [r["ts_code"] for r in result["queues"]["main"]] == ["600900.SH"]
-    assert [r["ts_code"] for r in result["queues"]["all"]] == ["300001.SZ", "600900.SH"]
-    assert result["queues"]["all"][0]["growth"]["ann_date"] == "2026-03-20"
+    assert "queues" not in result
+    assert [r["ts_code"] for r in result["queue"]] == ["300001.SZ", "600000.SH", "600900.SH"]
+    assert result["queue"][0]["growth"]["ann_date"] == "2026-03-20"
     assert "growth" not in orders[2]["evidence"]

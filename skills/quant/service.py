@@ -54,7 +54,7 @@ def result(run_id, offset=0, limit=100):
     if not report or report["strategy_id"] not in REPORT_STRATEGIES:
         return None
     execution = report.get("execution_version")
-    if execution in {"support-priority-20-1", "elastic-2-0"}:
+    if execution in {"support-priority-20-1", "elastic-2-0", "elastic-2-0-pool"}:
         metrics, diagnostics = report["metrics"], report["diagnostics"]
         met = meets_current_target(
             metrics["total_return_pct"], diagnostics.get("benchmark_pct"),

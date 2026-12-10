@@ -61,7 +61,7 @@ def dated(frame, first, last, day):
 
 def select(panel, ref, stocks, ctx, spec, *, leadership=False, compare_allocation=None, hourly_rotation=False,
            flat_probe=False, entry_min_score=RESONANCE_MIN_SCORE, inspect_screen=None, weak_index_probe=False,
-           max_entry_risk_pct=4.0, inspect_portfolio=None, sentiment_context=False):
+           max_entry_risk_pct=4.0, inspect_portfolio=None, sentiment_context=False, member_filter=strategy_member):
     dates = ctx.clock.normalize()
     market_returns = returns_panel(panel, spec, dates, leadership=leadership)
     names = pd.read_csv(ref / "names.csv.gz", dtype=str)
@@ -78,7 +78,7 @@ def select(panel, ref, stocks, ctx, spec, *, leadership=False, compare_allocatio
     for stock in stocks:
         for sig in stock.signals:
             events[stock.times[sig["i"]]].append((stock.code, sig))
-    by_code = {m["ts_code"]: m for m in spec["members"] if strategy_member(m)}
+    by_code = {m["ts_code"]: m for m in spec["members"] if member_filter(m)}
     selected, eligibility, counts = defaultdict(list), {}, []
     policies = ctx.policies.copy()
     stock_index = {s.code: s for s in stocks}
