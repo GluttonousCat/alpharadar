@@ -29,6 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from skills.report.anchors import flat_quote, matching_quote
+
 GOLDEN = ROOT / "evals" / "datasets" / "report_structure_golden.json"
 _YEAR = re.compile(r"FY\s?(\d{4}|\d{2})|(?:19|20)\d{2}")
 _SUBANNUAL = re.compile(r"(?:FY|CY)?((?:19|20)\d{2})\s*[-/]?\s*(Q[1-4]|H[12])([EA])?")
@@ -70,37 +72,70 @@ def _recall(found, total):
     return round(found / total, 3) if total else None
 
 
-def _flat(text) -> str:
-    """Text as an anchor is checked against a block: whitespace and cell separators dropped."""
-    return "".join(str(text or "").split()).replace("|", "").replace(":", "")
+def anchors_hold(doc, blocks) -> tuple[int, int]:
+    """Return the number of checked and supported anchors."""
+    checked, failed = _audit_anchors(doc, blocks)
+    return checked, checked - len(failed)
 
 
-def anchors_hold(doc, blocks) -> tuple:
-    """(anchors checked, anchors whose quote is in the block it names)."""
-    checked = held = 0
-    for finding in _anchored(doc):
+def _audit_anchors(doc, blocks) -> tuple[int, list]:
+    checked, failed = 0, []
+    for field, finding in _anchored(doc):
         for anchor in finding.get("anchors") or []:
-            block = blocks.get(anchor.get("block"))
+            block_id, quote = anchor.get("block"), anchor.get("quote")
             checked += 1
-            held += bool(block and _flat(anchor.get("quote")) in _flat(block.get("text")))
-    return checked, held
+            rating = finding.get("current") if field == "report.rating" else None
+            if matching_quote(quote, blocks.get(block_id), rating=rating,
+                              table_values=_anchor_values(field, finding, quote)) is None:
+                failed.append({"block": block_id, "quote": quote, "field": field})
+    return checked, failed
 
 
-def _anchored(node):
-    """Every finding of a document that carries anchors."""
+def _anchor_values(field, finding, quote) -> tuple:
+    if field.startswith(("financials[", "valuation.tables[")) and "value_raw" in finding:
+        return (finding["value_raw"],)
+    if field.startswith("revisions[") and "before" in finding and "after" in finding:
+        before, after = finding["before"]["value_raw"], finding["after"]["value_raw"]
+        # Earlier extractors stored both cells as one quote, in before/after order.
+        if quote == f"{before} | {after}":
+            return before, after
+        return (before if quote == before else after,)
+    return ()
+
+
+def _anchored(node, field=""):
+    """Yield findings with their document paths, including list indices."""
     if isinstance(node, dict):
         if "anchors" in node:
-            yield node
-        for value in node.values():
-            yield from _anchored(value)
+            yield field, node
+        for key, value in node.items():
+            if key != "anchors":
+                path = f"{field}.{key}" if field else key
+                yield from _anchored(value, path)
     elif isinstance(node, list):
-        for item in node:
-            yield from _anchored(item)
+        for index, item in enumerate(node):
+            yield from _anchored(item, f"{field}[{index}]")
 
 
 def _same_rating(found, wanted) -> bool:
     wanted = wanted if isinstance(wanted, list) else [wanted]
-    return _flat(found).casefold() in [_flat(name).casefold() for name in wanted]
+    return flat_quote(found).casefold() in [flat_quote(name).casefold() for name in wanted]
+
+
+def _missing_facts(gold, matched) -> list:
+    # Equal keys consume matches in golden order, just as the aggregate counts each key.
+    remaining = matched.copy()
+    missing = []
+    for fact in gold:
+        if not fact.get("period") or fact.get("value") is None:
+            continue
+        key = _key(fact["metric"], fact["period"], fact["value"])
+        if remaining[key]:
+            remaining[key] -= 1
+        else:
+            missing.append({**{field: fact.get(field) for field in ("metric", "period", "value", "page", "table")},
+                            **{field: fact[field] for field in ("label", "note") if field in fact}})
+    return missing
 
 
 def score(golden: dict, stored: dict | None, facts: list, earlier: list) -> dict:
@@ -119,6 +154,8 @@ def score(golden: dict, stored: dict | None, facts: list, earlier: list) -> dict
                                               ("v4", old, "forecast_type", "forecast_period", "forecast_value")):
         keys = Counter(_key(row[metric], row[period], row[value]) for row in rows)
         matched = keys & want
+        if name == "structure":
+            result["missing_facts"] = _missing_facts(gold, matched)
         found, extra = matched.total(), len(keys.keys() - allowed)
         result[name] = {"found": found, "extra": extra, "recall": _recall(found, want.total()),
                         "precision": _recall(found, found + extra) if keys.keys() & allowed else None}
@@ -137,7 +174,9 @@ def score(golden: dict, stored: dict | None, facts: list, earlier: list) -> dict
     result["catalysts"] = len(doc.get("catalysts") or [])
     result["risks"] = len(doc.get("risks") or [])
     result["calls"] = ((stored or {}).get("stats") or {}).get("calls")
-    result["seconds"] = ((stored or {}).get("stats") or {}).get("seconds")
+    stats = (stored or {}).get("stats") or {}
+    result["seconds"] = stats.get("seconds")
+    result["table_reads"] = stats.get("table_reads") or []
     return result
 
 
@@ -191,10 +230,13 @@ def main(argv=None):
         facts = report_doc.load_facts(report_id)
         earlier = report_catalog.forecasts_of([report_id])
         parse = report_parse.load_parse(report_id)
-        if stored and parse:
-            checked, held = anchors_hold(stored["doc"], {b["id"]: b for p in parse["parse_json"] for b in p["blocks"]})
-            anchors = [anchors[0] + checked, anchors[1] + held]
-        results.append(score(entry, stored, facts, earlier))
+        result = score(entry, stored, facts, earlier)
+        blocks = {b["id"]: b for p in (parse or {}).get("parse_json") or [] for b in p["blocks"]}
+        checked, failed = _audit_anchors((stored or {}).get("doc"), blocks)
+        result["failed_anchors"] = failed
+        anchors[0] += checked
+        anchors[1] += checked - len(failed)
+        results.append(result)
     total = _summarize(results, anchors)
     print(f"{'report':>8} {'rating':>7} {'price':>6} {'v1 found':>9} {'extra':>6} {'v4 found':>9} {'extra':>6} {'gold':>5} "
           f"{'calls':>5} {'sec':>5}  points/catalysts/risks")
