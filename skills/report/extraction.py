@@ -7,7 +7,7 @@ import re
 from core.json_response import parse_json_response
 from core.logger import get_logger
 from core.offpeak import OffPeakEnded
-from skills.report.document import extraction_batches
+from skills.report.document import cut_disclosures, extraction_batches
 from skills.report.forecast_evidence import bind_forecast
 from skills.report.prompts import REPORT_EXTRACT_PROMPT, REPORT_LOCATE_PROMPT, REPORT_REDUCE_PROMPT
 
@@ -410,6 +410,7 @@ def _parse_object(raw):
 
 def analyze_document(document, title, llm, *, streaming=False):
     """Yield progress and one verified analysis; unchecked model text stays internal."""
+    document, disclosures_from = cut_disclosures(document)
     batches = extraction_batches(document)
     if not batches:
         raise InvalidExtraction("研报没有可分析的正文")
@@ -533,6 +534,7 @@ def analyze_document(document, title, llm, *, streaming=False):
             "analyzed_segments": len(analyzed),
             "page_count": document.page_count,
             "missing_pages": missing,
+            "disclosures_from_page": disclosures_from,
             "partial": bool(missing or document.incomplete_text or len(analyzed) < len(document.segments)),
             "rejected_forecasts": rejected,
             "rejected_evidence": rejected_evidence,

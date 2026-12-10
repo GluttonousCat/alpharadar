@@ -1,7 +1,7 @@
 # LLM 模型体系设计
 
 > Alpha Finance Radar 平台 · 模型路由与用途体系
-> 更新：2026-11-20
+> 更新：2026-12-09
 
 ## 一、系统设计
 
@@ -9,8 +9,8 @@
 
 | 类别 | 模型 | 说明 |
 |------|------|------|
-| **文本模型（统一）** | `deepseek-v4.1-flash-1017` | 思考型模型，**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算） |
-| **多模态模型（统一）** | `qwen3.8-omni-flash` | 视觉输入（图片型 PDF OCR / 图片理解）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
+| **文本模型（统一）** | `deepseek-v4.1-flash-1017` | 思考型模型，**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
+| **多模态模型（统一）** | `qwen3.8-flash` | 视觉输入（图片型 PDF OCR / 图片理解）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
 | embedding（预留） | `text-embedding-v3` | 向量化（未来研报 RAG） |
 
 网关：`https://dashscope.aliyuncs.com/compatible-mode/v1`（阿里云百炼，OpenAI 兼容协议，key 在 `.env OPENAI_API_KEY`）。
@@ -32,6 +32,12 @@
   不再有绕过统一注入的直连调用；
 - **开思考的代价**：单篇深度提取 ~10s → ~90s，元数据分析 ~2s → ~15s。若某用途嫌慢，
   config 该用途加 `enable_thinking: false` 即可，无需改代码。
+- **哪些用途不思考（2026-12-09，按逐用途实测划分）**：思考、上下文、正文各占文本模型用量约 59%、31%、11%，
+  而思考只在需要判断的地方有用。不思考的是 `translate`（正文翻译：译文照着原文写，不是推出来的；实测关思考后
+  正文长度相同、数字无缺失，每次输出 token 从约 1.06 万降到 1,874、77 秒降到 11 秒）、`analysis`（文件名元数据：
+  思考约 1,100 token 只为输出 55 token，30 个文件名对照字段大同小异）、`nl2sql`、`vision`。
+  仍然思考的是 `agent` 和 `extract`（深度分析、结构化、产业链环节抽取）：产业链环节抽取 20 篇对照里，
+  关思考后宏观、商品、消费类研报也被抽出环节，而提示词要求这类返回空列表。
 
 ### 1.3 用途路由（purpose 体系）
 
@@ -45,9 +51,10 @@ llm:
     default:   {model: deepseek-v4.1-flash-1017}
     agent:     {model: deepseek-v4.1-flash-1017}
     extract:   {model: deepseek-v4.1-flash-1017}
-    analysis:  {model: deepseek-v4.1-flash-1017}
+    translate: {model: deepseek-v4.1-flash-1017, enable_thinking: false}
+    analysis:  {model: deepseek-v4.1-flash-1017, enable_thinking: false}
     nl2sql:    {model: deepseek-v4.1-flash-1017, enable_thinking: false, max_tokens: 4096}
-    vision:    {model: qwen3.8-omni-flash, enable_thinking: false}
+    vision:    {model: qwen3.8-flash, enable_thinking: false}
     embedding: {model: text-embedding-v3}
 ```
 
@@ -55,7 +62,8 @@ llm:
 |------|------|---------|
 | `default` | 兜底，未指定用途的一切 | `LLMClient()` 直构 |
 | `agent` | 意图识别 L2、SQL 生成/解读、研报综合解读、扫描件解读 | `get_agent_llm()` |
-| `extract` | 研报长文本结构化 JSON 提取 | `get_extract_llm()` |
+| `extract` | 研报长文本结构化 JSON 提取（深度分析、结构化、产业链环节抽取） | `get_extract_llm()` |
+| `translate` | 研报正文英译中，分片逐片调用 | `get_translate_llm()` |
 | `analysis` | 文件名→机构/标的/行业/地区（LLM Analysis） | `get_analysis_llm()` |
 | `nl2sql` | 自然语言转 SQL 快速路径 | `get_nl2sql_llm()` |
 | `vision` | 图片型 PDF 逐页 OCR、图片理解 | `get_vision_llm()` |
@@ -90,6 +98,7 @@ OpenAI SDK (dashscope compatible-mode)
 | 用途级 `max_tokens` 不生效（config 里 nl2sql 的 4096 是死键，实际按 32768 发） | `_default_kwargs()` 只读全局 `llm.max_tokens` | 先读 `llm.models.<用途>.max_tokens`，再退回全局 | ✅ 已修复 (2026-11-30) |
 | 流式文本调用的 token 用量记成 0（研报抽取是用量大头） | `stream()` 没带 `stream_options.include_usage`，供应商不回 usage | 与 `stream_with_tools` 一致，默认带上 | ✅ 已修复 (2026-11-30) |
 | 文件名元数据分析直连 SDK、自带 `_thinking_kwargs()` | 绕过 LLMClient 的统一注入，用途配置改了它不跟 | 改走 `get_analysis_llm()` | ✅ 已修复 (2026-11-30) |
+| 翻译与文件名元数据一直开着最强思考：文本模型用量里思考占约六成，翻译一片 6,000 字符平均思考 1 万 token、耗时 77 秒 | 2026-09-03 全局开思考后没有按用途区分；翻译与深度提取共用 `extract` 用途，想单独关也关不了 | 新增 `translate` 用途并关思考，`analysis` 用途关思考（config 两行，工厂一处）；翻译对照 22 片：正文长度相同、数字无缺失（只是单位写法不同）；产业链环节抽取对照 20 篇后保持开思考 | 已实现（2026-12-09）；`tests/core/test_llm_client.py` 读真实 config 守住这两个开关 |
 
 ## 三、调用规范（新代码必读）
 
