@@ -180,7 +180,7 @@ def test_tool_manifest_read_only():
     tools = openai_tools(include_write=False)
     names = {t["function"]["name"] for t in tools}
     assert "forge_chain" not in names
-    assert len(names) == 30  # 30 read-only (including build_company_profile)
+    assert len(names) == 32  # 32 read-only (including build_company_profile and the two annual-report readers)
     assert "query_financials" in names and "verify_forecasts" in names
 
 
