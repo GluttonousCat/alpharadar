@@ -22,9 +22,9 @@ def test_position_limit_changes_without_changing_risk_budget_or_signal_pool():
 
 
 def test_release_requires_combined_net_excess_and_both_drawdowns():
-    validate_target(10., 5., 3.0, 3.5)
-    for values in ((9.999, -10, 2, 3), (10, 6, 2, 3), (12, 5, 3.51, 3), (11, 5, 3, 3.51),
-                   (float("nan"), -10, 0, 0)):
+    validate_target(10., -5.00001, 3.5, 3.5)
+    for values in ((9.999, -10, 2, 3), (10, -5, 2, 3), (12, -10, 3.51, 3), (11, -10, 3, 3.51),
+                   (float("nan"), -10, 0, 0), (10, -10, 1, float("nan")), (11, -10, -1, 0)):
         with pytest.raises(ValueError, match="target"):
             validate_target(*values)
 

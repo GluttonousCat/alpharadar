@@ -38,6 +38,7 @@ docs/
 | 数据库命名与兼容迁移 | [ops/schema_naming.md](ops/schema_naming.md) |
 | 工程目录、后台工作流、旧命令兼容、回归与 SQL 性能验证 | [ops/module_boundaries.md](ops/module_boundaries.md) |
 | 分钟行情（股票 60F/30F、指数 15F）、非ST扩池补齐、新闻快照和指数成分股池 | [ops/data_sources.md](ops/data_sources.md) |
+| 60F 双形态正式规则、沪深300超额目标与分批仓位回放 | [agents/quant_release.md](agents/quant_release.md) |
 | 后端每天18:00趋势选股图文邮件（无需Codex） | [ops/market_digest.md](ops/market_digest.md) |
 | 查看后台采集进度、运行日志和Agent监控 | [frontend/monitor.md](frontend/monitor.md) |
 | 交易日17:00更新日K与看板、盘中四轮60F调度及重启补漏 | [ops/daily_sync.md](ops/daily_sync.md) |

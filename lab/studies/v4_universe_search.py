@@ -73,7 +73,7 @@ def _digest(value):
 
 
 def _audit(report):
-    initial = PLAN_532.base.initial_cash
+    initial = report["config"]["base"]["initial_cash"]
     metrics = report["metrics"]
     opened = sum(p["unrealized_pnl"] for p in report["open_positions"])
     if (
