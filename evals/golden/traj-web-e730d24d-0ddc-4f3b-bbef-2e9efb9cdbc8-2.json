@@ -1,0 +1,292 @@
+{
+ "golden_version": 1,
+ "id": "traj-web-e730d24d-0ddc-4f3b-bbef-2e9efb9cdbc8-2",
+ "type": "auto",
+ "source": "trajectory",
+ "source_run_id": "fc5b363e-db9c-4caa-87a3-1a61da17ab58",
+ "recorded_at": "2026-12-10 02:06:27",
+ "versions": {
+  "commit": "ec4300615872162e83aefe8ecaf2149fdb1ac117",
+  "domains": "64ef20c9bd4c",
+  "sandbox": "04b957a982e3",
+  "agent_model": "deepseek-v4.1-flash-1017",
+  "system_prompt": "d7c0bba1d4e2",
+  "agent_thinking": true
+ },
+ "question": "环比如何。",
+ "history": [
+  {
+   "role": "user",
+   "content": "中际旭创2025年报净利润多少？"
+  },
+  {
+   "role": "assistant",
+   "content": "**中际旭创（300308.SZ）2025 年报归母净利润 107.97 亿元**，营业收入 382.40 亿元（数据来自平台 Tushare 披露口径，报告期 2025-12-31，报表类型为合并报表）。\n\n对比 2024 年报：\n- 营收 238.62 亿元 → 382.40 亿元，同比约 **+60.3%**\n- 归母净利润 51.71 亿元 → 107.97 亿元，同比约 **+108.8%**，净利润增速快于营收增速，利润弹性大于收入弹性\n- 2024 年毛利率为 33.81%（2025 年全年毛利率未在上一次取的指标范围内返回，若要对应口径可再查）\n\n后续可观察的点：\n- 净利率大幅提升能否延续，取决于 800G 与 1.6T 高速产品的出货结构与价格年降节奏\n- 收入高度依赖海外云厂商的资本开支，需要跟踪客户订单能见度与关税、供应链方面的风险"
+  },
+  {
+   "role": "system",
+   "content": "【后台工具记录 · 仅供你理解上文追问的所指对象 (股票/指标/链条), 严禁在回答中输出、复述或模仿此记录】\n- 「中际旭创2025年报净利润多少？…」一轮: ✓ query_financials(stocks=['中际旭创'],metrics=['净利润', '营收', '归母净利润'],time=2025年报,mode=single) 1行; ✓ query_financials(mode=single,metrics=['营收', '归母净利润', '毛利率', 'ROE'],stocks=['中际旭创'],time=2024年报) 1行"
+  }
+ ],
+ "expect": {},
+ "recording": {
+  "path": "full",
+  "status": "completed",
+  "tools": [
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2025三季报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "归母净利润",
+      "营收",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2025-09-30'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 25004800851.32,
+        "end_date": "2025-09-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 7131932436.7,
+        "grossprofit_margin": 40.7411
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 279
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2025中报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "归母净利润",
+      "营收",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2025-06-30'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 14789074837.8,
+        "end_date": "2025-06-30",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 3995115384.7,
+        "grossprofit_margin": 39.3271
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 269
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2025一季报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "归母净利润",
+      "营收",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2025-03-31'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 6674176487.23,
+        "end_date": "2025-03-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 1582876128.67,
+        "grossprofit_margin": 36.701
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 292
+    }
+   },
+   {
+    "name": "query_financials",
+    "args": {
+     "mode": "single",
+     "time": "2024年报",
+     "stocks": [
+      "中际旭创"
+     ],
+     "metrics": [
+      "归母净利润",
+      "营收",
+      "毛利率"
+     ]
+    },
+    "result": {
+     "ok": true,
+     "data": {
+      "sql": "SELECT s.name AS stock_name, i.end_date, i.n_income_attr_p, i.revenue, f.grossprofit_margin\nFROM fin.income i\nJOIN stock.stock_basic s ON i.ts_code = s.ts_code\nLEFT JOIN fin.fina_indicator f\n    ON i.ts_code = f.ts_code AND i.end_date = f.end_date AND i.report_type = f.report_type\nLEFT JOIN fin.balancesheet b\n    ON i.ts_code = b.ts_code AND i.end_date = b.end_date AND i.report_type = b.report_type\nLEFT JOIN fin.cashflow c\n    ON i.ts_code = c.ts_code AND i.end_date = c.end_date AND i.report_type = c.report_type\nWHERE i.ts_code = '300308.SZ' AND i.report_type = '1' AND i.end_date = '2024-12-31'\nORDER BY i.end_date DESC\nLIMIT 48",
+      "data": [
+       {
+        "revenue": 23862159738.37,
+        "end_date": "2024-12-31",
+        "stock_name": "中际旭创",
+        "n_income_attr_p": 5171485967.85,
+        "grossprofit_margin": 33.805
+       }
+      ],
+      "rows": 1,
+      "stock": {
+       "name": "中际旭创",
+       "matched": "中际旭创",
+       "ts_code": "300308.SZ"
+      },
+      "columns": [
+       "stock_name",
+       "end_date",
+       "n_income_attr_p",
+       "revenue",
+       "grossprofit_margin"
+      ],
+      "truncated": false
+     },
+     "tool": "query_financials",
+     "warnings": [],
+     "elapsed_ms": 387
+    }
+   }
+  ],
+  "llm": [
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_481f2c5767484b87be19d3bf",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"归母净利润\", \"营收\", \"毛利率\"], \"time\": \"2025三季报\", \"mode\": \"single\"}"
+      },
+      {
+       "id": "call_719757b2b5d948c69bd2b187",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"归母净利润\", \"营收\", \"毛利率\"], \"time\": \"2025中报\", \"mode\": \"single\"}"
+      },
+      {
+       "id": "call_7237296b458941b6966ef6e2",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"归母净利润\", \"营收\", \"毛利率\"], \"time\": \"2025一季报\", \"mode\": \"single\"}"
+      },
+      {
+       "id": "call_cbd031bac38d4ae3b8c9014f",
+       "name": "query_financials",
+       "arguments": "{\"stocks\": [\"中际旭创\"], \"metrics\": [\"归母净利润\", \"营收\", \"毛利率\"], \"time\": \"2024年报\", \"mode\": \"single\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 7185,
+     "completion_tokens": 894,
+     "cached_tokens": 6784
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_955b7fdf881c4158a4eb4856",
+       "name": "query_financials",
+       "arguments": "{\"metrics\": [\"毛利率\", \"归母净利润\", \"营收\", \"净利率\"], \"mode\": \"single\", \"stocks\": [\"中际旭创\"], \"time\": \"2025年报\"}"
+      }
+     ]
+    },
+    "usage": {
+     "prompt_tokens": 9170,
+     "completion_tokens": 755,
+     "cached_tokens": 7168
+    }
+   },
+   {
+    "purpose": "agent",
+    "output": {
+     "content": "**中际旭创 2025 年四个季度的单季归母净利润都保持环比增长，但增速逐季放缓：Q2 环比 +52%、Q3 环比 +30%、Q4 环比 +17%。营收环比反而逐季加速，Q4 净利率回落是利润环比减速的主要原因。**\n\n需要先说明口径：财报各期是**累计数**，所以下面先把累计数换算成单季，再比较环比；如果直接拿年报的 107.97 亿元和前三季报的 71.32 亿元比较，就会得出“环比 +51%”的错误结论。\n\n| 期间 | 单季营收 | 单季归母净利 | 净利环比 | 营收环比 |\n|---|---|---|---|---|\n| 2025Q1 | 66.74 亿 | 15.83 亿 | — | — |\n| 2025Q2 | 81.15 亿 | 24.12 亿 | +52.4% | +21.6% |\n| 2025Q3 | 102.16 亿 | 31.37 亿 | +30.1% | +25.9% |\n| 2025Q4 | 132.35 亿 | 36.65 亿 | +16.8% | +29.6% |\n\n*（单季数 = 本期累计 − 上期累计；Q4 = 全年 382.40 亿、107.97 亿 − 前三季 250.05 亿、71.32 亿）*\n\n关键读数：\n- **收入端在加速**：Q4 单季营收 132 亿，环比 +29.6%，是全年环比增量最大的一个季度，说明高速产品出货仍在放量。\n- **利润率端在走平甚至回落**：单季净利率 Q1 23.7% → Q2 29.7% → Q3 30.7% → **Q4 约 27.7%**。Q4 收入环比多增 30 亿，净利只多增 5.3 亿，边际利润率明显弱于前两季。\n- **毛利率仍在上行**：累计毛利率 Q1 36.70% → 中报 39.33% → 前三季 40.74%，按累计毛利额差值折算，Q2 单季约 41.5%、Q3 单季约 42.8%。全年毛利率本轮未取到（查询次数受限），因此 Q4 单季毛利率无法直接算出——但既然毛利率大概率还在上行，Q4 净利率回落更可能来自费用、减值或所得税的季节性确认，而光模块本身并不弱；这只是推断，需要看年报的费用明细才能确认。\n\n后续观察点：\n- Q4 净利率下滑是一次性因素（奖金计提、汇兑、存货减值）还是结构性变化，年报的分季度费用与减值明细是验证关键\n- 全年 1.6T 产品的出货占比与价格年降幅度，决定 2026 年毛利率能否守住 40% 关口\n- 环比增速从 +52% 收敛到 +17%，叠加 2025 年高基数，2026 年同环比都可能继续放缓，市场预期是否上修要看订单能见度",
+     "tool_calls": []
+    },
+    "usage": {
+     "prompt_tokens": 9334,
+     "completion_tokens": 1520,
+     "cached_tokens": 9088
+    }
+   }
+  ],
+  "final_text": "**中际旭创 2025 年四个季度的单季归母净利润都保持环比增长，但增速逐季放缓：Q2 环比 +52%、Q3 环比 +30%、Q4 环比 +17%。营收环比反而逐季加速，Q4 净利率回落是利润环比减速的主要原因。**\n\n需要先说明口径：财报各期是**累计数**，所以下面先把累计数换算成单季，再比较环比；如果直接拿年报的 107.97 亿元和前三季报的 71.32 亿元比较，就会得出“环比 +51%”的错误结论。\n\n| 期间 | 单季营收 | 单季归母净利 | 净利环比 | 营收环比 |\n|---|---|---|---|---|\n| 2025Q1 | 66.74 亿 | 15.83 亿 | — | — |\n| 2025Q2 | 81.15 亿 | 24.12 亿 | +52.4% | +21.6% |\n| 2025Q3 | 102.16 亿 | 31.37 亿 | +30.1% | +25.9% |\n| 2025Q4 | 132.35 亿 | 36.65 亿 | +16.8% | +29.6% |\n\n*（单季数 = 本期累计 − 上期累计；Q4 = 全年 382.40 亿、107.97 亿 − 前三季 250.05 亿、71.32 亿）*\n\n关键读数：\n- **收入端在加速**：Q4 单季营收 132 亿，环比 +29.6%，是全年环比增量最大的一个季度，说明高速产品出货仍在放量。\n- **利润率端在走平甚至回落**：单季净利率 Q1 23.7% → Q2 29.7% → Q3 30.7% → **Q4 约 27.7%**。Q4 收入环比多增 30 亿，净利只多增 5.3 亿，边际利润率明显弱于前两季。\n- **毛利率仍在上行**：累计毛利率 Q1 36.70% → 中报 39.33% → 前三季 40.74%，按累计毛利额差值折算，Q2 单季约 41.5%、Q3 单季约 42.8%。全年毛利率本轮未取到（查询次数受限），因此 Q4 单季毛利率无法直接算出——但既然毛利率大概率还在上行，Q4 净利率回落更可能来自费用、减值或所得税的季节性确认，而光模块本身并不弱；这只是推断，需要看年报的费用明细才能确认。\n\n后续观察点：\n- Q4 净利率下滑是一次性因素（奖金计提、汇兑、存货减值）还是结构性变化，年报的分季度费用与减值明细是验证关键\n- 全年 1.6T 产品的出货占比与价格年降幅度，决定 2026 年毛利率能否守住 40% 关口\n- 环比增速从 +52% 收敛到 +17%，叠加 2025 年高基数，2026 年同环比都可能继续放缓，市场预期是否上修要看订单能见度"
+ }
+}
