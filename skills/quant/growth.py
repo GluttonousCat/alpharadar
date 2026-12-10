@@ -1,6 +1,7 @@
 """Access, financial disclosure and pre-open priority for the v2.0 research accounts."""
 
 from collections import defaultdict
+from dataclasses import replace
 from math import isfinite
 
 import pandas as pd
@@ -11,8 +12,18 @@ from tools.market.universe import board_of, risk_name
 GROWTH_BOARDS = ("创业板", "科创板")
 MAX_REPORT_AGE_DAYS = 215
 LIQUIDITY_YUAN = 50_000_000
+PEAK_PROTECTION_TRIGGER = .05
+PEAK_PROTECTION_SHARE = .5
 ACCESS = {"pool": ("主板", *GROWTH_BOARDS, "北交所"),
           "main": ("主板",), "all": ("主板", *GROWTH_BOARDS)}  # Prior research accounts remain readable.
+
+
+def pool_sizing(policy):
+    if policy.state == "full":
+        return replace(policy, entry_weights=(.7, .2, .1))
+    if policy.state == "balanced":
+        return replace(policy, risk_multiplier=policy.risk_multiplier * .5)
+    return policy
 
 
 def pool_member(member):

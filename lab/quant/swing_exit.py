@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from lab.quant.adaptive_tranches import _minimum_order, _review_close
+from skills.quant.growth import PEAK_PROTECTION_SHARE
 
 
 BAR_END_MINUTES = (600, 630, 660, 690, 810, 840, 870, 900)
@@ -63,7 +64,7 @@ class SwingExit:
             fading = stock.data["swing_stall"][i] & (peak >= anchor * (1 + self.targets[0]))
             if fading.any():
                 # The raised stop becomes actionable at the next auction.
-                p.stop = max(p.stop, anchor + .5 * (peak[fading].max() - anchor))
+                p.stop = max(p.stop, anchor + PEAK_PROTECTION_SHARE * (peak[fading].max() - anchor))
         if self.support and stock.data["scale_in_ready"][i]:
             low = stock.data["swing_low"][i] * scale
             prior, last = low[4:6].min(), low[6:8].min()

@@ -166,3 +166,16 @@ test('mixed history exposes only verified v1.6 marks, without relabeling older o
     'v1.6已发布 · 趋势回调 · 入场候选',
   ])
 })
+
+test('v2.0 keeps its simulated fill and published signal labels distinct', () => {
+  const family = 'trend_pullback'
+  const rows = [{ time: 1, screen_marks: [
+    { stage: '入场候选', version: 'v1.6', family },
+    { stage: '回测买入', version: 'v2.0', family },
+    { stage: '入场候选', version: '60f-resonance-v2.0', family },
+  ] }]
+  assert.deepEqual(chartMarkers(rows, 'resonance', '60F', false, null, 'v2.0').map(m => m.text), [
+    'v2.0全池 · 趋势回调 · 回测买入',
+    'v2.0已发布 · 趋势回调 · 入场候选',
+  ])
+})

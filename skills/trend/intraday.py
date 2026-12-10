@@ -216,7 +216,7 @@ def observe(minute, daily, cutoff, daily_cutoff, config):
         if (len(daily) >= 20 and daily.amount.tail(20).mean() >= 30_000_000
                 and _possible_breakout(minute, pd.Timestamp(cutoff))):
             # Earlier base-confirmation archives used the MTF observation limit.
-            cap = risk_limit if "max_entry_risk_pct" in config or config.get("release_label") in {"v1.5", "v1.6"} else MtfConfig.max_risk_pct
+            cap = risk_limit if "max_entry_risk_pct" in config or config.get("release_label") in {"v1.5", "v1.6", "v2.0"} else MtfConfig.max_risk_pct
             cfg = MtfConfig(fresh_reversal=True, reversal_cycle_reset=True, max_risk_pct=cap)
             event = confirmation_today(minute_context(minute, cfg), cfg)
             if event:

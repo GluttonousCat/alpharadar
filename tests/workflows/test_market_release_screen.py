@@ -222,6 +222,30 @@ def test_release_snapshot_keeps_blocked_setup_for_digest_and_chart(monkeypatch):
     )
 
 
+def test_v2_ranks_single_pool_before_email_selection(monkeypatch):
+    day = pd.Timestamp("2026-12-02")
+    monkeypatch.setattr(release_screen, "growth_disclosures", lambda *args: pd.DataFrame([
+        dict(ts_code="302132.SZ", end_date=pd.Timestamp("2026-09-30"),
+             ann_date=pd.Timestamp("2026-10-23"), revenue_yoy_pct=12., net_profit=100., profit_yoy_pct=2.),
+    ]))
+    orders = {
+        "600000.SH": dict(score=0., evidence={"prior_amount20": 70_000_000}),
+        "302132.SZ": dict(score=-1., evidence={"prior_amount20": 70_000_000}),
+    }
+    ranked = release_screen.rank_pool_orders(orders, day)
+    assert list(ranked) == ["302132.SZ", "600000.SH"]
+    assert "growth" not in orders["302132.SZ"]["evidence"]
+    rows = [
+        dict(ts_code=code, name=name, score=score, eligible=True, opportunity_rank=-ranked[code]["score"] + 1)
+        for code, name, score in [("600000.SH", "浦发银行", 95.), ("302132.SZ", "中航成飞", 82.)]
+    ]
+    report = dict(metadata={"config": release_screen.screen_config()}, data=rows)
+    assert [row["ts_code"] for row in select_stocks(report)] == list(ranked)
+    rows.reverse()
+    report["metadata"]["config"]["allocation_revision"] = "support-priority-20-1"
+    assert [row["ts_code"] for row in select_stocks(report)] == list(orders)
+
+
 def test_observation_entry_and_simulated_fill_keep_their_own_bar():
     times = pd.to_datetime(["2026-11-19 11:30", "2026-11-19 15:00", "2026-11-20 10:30"])
     frame = pd.DataFrame({"bar_end": times, **{k: [10.] * 3 for k in ("open", "high", "low", "close", "volume", "amount")}})

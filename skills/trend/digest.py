@@ -7,7 +7,7 @@ import math
 from operator import ge, gt
 
 from skills.trend import RESONANCE_MIN_SCORE, MIN_CANDIDATE_SCORE
-from skills.trend.resonance import MODE
+from skills.trend.resonance import EXECUTION, MODE
 from skills.trend.chart_history import stock_chart as stock_detail
 from skills.trend.screen_version import screen_version_label
 from skills.trend.release_screen import chart_config
@@ -55,7 +55,12 @@ def select_stocks(snapshot, minimum=None, observations=True, *, exclusive=False)
                  bool(row.get("eligible")))
         if row.get("eligible") or observations and watch:
             selected.append(row)
-    return sorted(selected, key=lambda r: (not bool(r.get("eligible")), -float(r["score"]), r["ts_code"]))
+    def order(row):
+        eligible = bool(row.get("eligible"))
+        rank = row.get("opportunity_rank") if eligible and cfg.get("allocation_revision") == EXECUTION else None
+        return not eligible, rank if rank is not None else math.inf, -float(row["score"]), row["ts_code"]
+
+    return sorted(selected, key=order)
 
 
 def stock_cards(snapshot, rows):

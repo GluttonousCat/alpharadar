@@ -5,9 +5,9 @@ from statistics import median
 
 from skills.trend import RESONANCE_MIN_SCORE
 
-RELEASE = "v1.6"
+RELEASE = "v2.0"
 VERSION = "60f-resonance-" + RELEASE
-EXECUTION = "support-priority-20-1"
+EXECUTION = "elastic-2-0-pool"
 MAX_ENTRY_RISK_PCT = 8.0
 MODE = "resonance"
 BENCHMARKS = {
@@ -121,7 +121,7 @@ def sector_context(members, returns, industries, index_returns, *, hourly_rotati
 
 
 def entry_risk_limit(config):
-    return config.get("max_entry_risk_pct", 8.0 if config.get("release_label") in {"v1.5", "v1.6"} else 4.0)
+    return config.get("max_entry_risk_pct", 8.0 if config.get("release_label") in {"v1.5", "v1.6", "v2.0"} else 4.0)
 
 
 def score_setup(evidence, context, *, minimum=RESONANCE_MIN_SCORE, maximum_risk_pct=4.0):

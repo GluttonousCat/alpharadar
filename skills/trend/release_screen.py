@@ -32,7 +32,7 @@ def chart_evidence(config, code, cutoff):
     from tools.market.trend_data import published_chart_events
 
     run_id = config.get("chart_run_id")
-    return {**config, "fills": release_fills(code, cutoff, include_resonance=config.get("release_label") in {"v1.2", "v1.3", "v1.4", "v1.5", "v1.6"},
+    return {**config, "fills": release_fills(code, cutoff, include_resonance=config.get("release_label") in {"v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v2.0"},
                                              allocation_revision=config.get("allocation_revision", "reserved-1.2"),
                                              reconstructed=bool(config.get("reconstructed"))),
             "published": published_chart_events(run_id, code) if run_id else []}

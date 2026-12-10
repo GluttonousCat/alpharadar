@@ -71,7 +71,8 @@ export default function StockDashboard({ user }) {
   const chartTimeframe = snapshot && !snapshot.metadata?.timeframes?.['1D'] ? '60F' : selectedChartTimeframe
   const [pattern, setPattern] = useState('')
   const [mode, setMode] = useState('candidate')
-  const [sort, setSort] = useState('score')
+  const [sortPreference, setSort] = useState(null)
+  const sort = sortPreference ?? (snapshot?.metadata?.config?.release_label === 'v2.0' ? 'allocation' : 'score')
   const [code, setCode] = useState('')
   const [chartRevision, setChartRevision] = useState(0)
   const [refreshRequest, setRefreshRequest] = useState(0)

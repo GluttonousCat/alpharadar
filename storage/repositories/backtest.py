@@ -224,7 +224,11 @@ def release_fills(code, cutoff, *, include_resonance=False, allocation_revision=
             WITH run AS (
                 SELECT DISTINCT ON (payload->>'strategy_version') run_id,payload,
                        payload->>'strategy_version' AS version FROM stock.backtest_run
-                WHERE strategy_id='dual_volume_release' AND (end_date<=%s::date OR
+                WHERE (strategy_id='dual_volume_release' OR
+                       (strategy_id='dual_volume_elastic' AND %s='elastic-2-0-pool'
+                        AND payload->>'execution_version'='elastic-2-0-pool'
+                        AND payload#>>'{diagnostics,access_mode}'='pool'))
+                  AND (end_date<=%s::date OR
                       (%s AND start_date<=%s::date AND payload->>'execution_version'=%s))
                   AND (universe_mode='all' OR (%s AND universe_mode='combined'
                        AND (%s::text IS NULL OR payload->>'execution_version'=%s)))
@@ -239,7 +243,7 @@ def release_fills(code, cutoff, *, include_resonance=False, allocation_revision=
             SELECT f->>'time' AS at, f->>'side' AS side, p->>'family' AS family,version
             FROM campaigns, jsonb_array_elements(p->'fills') f
             WHERE (f->>'time')::timestamp<=%s::timestamp ORDER BY at
-        """, (cutoff, reconstructed, cutoff, allocation_revision, include_resonance, allocation_revision,
+        """, (allocation_revision, cutoff, reconstructed, cutoff, allocation_revision, include_resonance, allocation_revision,
               allocation_revision, code, code, cutoff))
 
 
