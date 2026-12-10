@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS fin.report_parse (
     page_count   INTEGER,                  -- pages of the file; parse_json may hold fewer after an interrupted run
     parse_json   JSONB,                    -- [{"page": 1, "blocks": [...]}], parsed pages in page order
     missing      INTEGER DEFAULT 0,        -- blocks no reader could recover
+    stats        JSONB,                    -- vision usage for the measured pages
     created_at   TIMESTAMP DEFAULT now()
 );
 COMMENT ON TABLE fin.report_parse IS '研报文件版面解析结果(按页按块)';
@@ -101,6 +102,7 @@ DDL_REPORT_PARSE_UPGRADES = (
     "ALTER TABLE fin.report_parse ADD COLUMN IF NOT EXISTS version INTEGER",
     "ALTER TABLE fin.report_parse ALTER COLUMN parse_json TYPE jsonb USING parse_json::jsonb",
     "ALTER TABLE fin.report_parse ADD PRIMARY KEY (report_id)",
+    "ALTER TABLE fin.report_parse ADD COLUMN IF NOT EXISTS stats JSONB",
 )
 
 # Structured document of a report (report structure v1.0): what the model read out of the parsed
@@ -209,6 +211,8 @@ def ensure_report_parse_schema() -> None:
                         "WHERE c.oid = 'fin.report_parse'::regclass AND i.indisprimary")
             if cur.fetchone() is None:
                 cur.execute(DDL_REPORT_PARSE_UPGRADES[2])
+            if "stats" not in shape:
+                cur.execute(DDL_REPORT_PARSE_UPGRADES[3])
         _report_parse_ensured = True
 
 

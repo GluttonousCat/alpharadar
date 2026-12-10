@@ -2,7 +2,7 @@
 """PDF OCR"""
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional
 
 from core.logger import get_logger
 from core.offpeak import OffPeakEnded
@@ -11,7 +11,8 @@ from tools.pdf.render import page_count, render_pages_png
 logger = get_logger(__name__)
 
 
-def ocr_page_png(b64_png, prompt: str, vision_llm: Any, request: str = "提取这一页的全部内容。") -> str:
+def ocr_page_png(b64_png, prompt: str, vision_llm: Any, request: str = "提取这一页的全部内容。",
+                 *, on_usage: Callable[[Any], None] | None = None) -> str:
     """Vision OCR of one image; several images that belong together (the parts of a page) go in
     one request. A crop passes its own request."""
     images = b64_png if isinstance(b64_png, list) else [b64_png]
@@ -21,7 +22,9 @@ def ocr_page_png(b64_png, prompt: str, vision_llm: Any, request: str = "提取�
             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}} for image in images
         ] + [{"type": "text", "text": request}]},
     ]
-    return vision_llm.invoke(messages)
+    if on_usage is None:
+        return vision_llm.invoke(messages)
+    return vision_llm.invoke(messages, on_usage=on_usage)
 
 
 def ocr_pdf(path: str, prompt: str, vision_llm: Any, max_pages: int | None = 10,
