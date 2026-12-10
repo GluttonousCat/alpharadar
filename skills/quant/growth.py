@@ -1,0 +1,65 @@
+"""Access, financial disclosure and pre-open priority for the v2.0 research accounts."""
+
+from collections import defaultdict
+from math import isfinite
+
+import pandas as pd
+
+from tools.market.universe import board_of
+
+
+GROWTH_BOARDS = ("创业板", "科创板")
+MAX_REPORT_AGE_DAYS = 215
+LIQUIDITY_YUAN = 50_000_000
+ACCESS = {"main": ("主板",), "all": ("主板", *GROWTH_BOARDS)}
+
+
+def eligible(code, evidence, access, *, skip_banks=True):
+    if access not in ACCESS:
+        raise ValueError("Unknown market access")
+    sector = evidence["resonance"]["sector"]
+    if not sector or board_of(code) not in ACCESS[access]:
+        return False
+    return not skip_banks or not any(name in sector for name in ("银行", "城商行", "农商行"))
+
+
+def priority(code, evidence, *, liquidity=LIQUIDITY_YUAN):
+    """Prefer profitable growth on ChiNext/STAR. Other names retain a path to a reservation."""
+    amount = evidence.get("prior_amount20")
+    liquid = liquidity is not None and amount is not None and isfinite(amount) and amount >= liquidity
+    preferred = board_of(code) in GROWTH_BOARDS and bool(evidence.get("growth"))
+    return preferred, liquid
+
+
+class GrowthScreen:
+    """Only the latest period already disclosed before the signal day is eligible."""
+
+    def __init__(self, disclosures):
+        self._rows = defaultdict(list)
+        for row in disclosures.sort_values("end_date", ascending=False).itertuples():
+            self._rows[row.ts_code].append(row)
+
+    def evidence(self, code, signal_time):
+        day = pd.Timestamp(signal_time).normalize()
+        row = next((r for r in self._rows.get(code, ()) if r.ann_date < day), None)
+        if (row is None or not 0 <= (day - row.end_date).days <= MAX_REPORT_AGE_DAYS
+                or not all(pd.notna(v) and isfinite(v) and v > 0 for v in (row.revenue_yoy_pct, row.net_profit))):
+            return None
+        growth = row.profit_yoy_pct
+        return dict(end_date=str(row.end_date.date()), ann_date=str(row.ann_date.date()),
+                    revenue_yoy_pct=row.revenue_yoy_pct, net_profit=row.net_profit,
+                    profit_yoy_pct=growth if pd.notna(growth) and isfinite(growth) else None)
+
+    def ranked(self, proposals, stamp, access, *, prefer_growth=True, liquidity=LIQUIDITY_YUAN):
+        """Rank one close before funds or slots are reserved. Preserve the underlying bid and stop."""
+        ranked = []
+        for code, signal in proposals:
+            if not eligible(code, signal["evidence"], access):
+                continue
+            proof = self.evidence(code, stamp)
+            evidence = dict(signal["evidence"], growth=proof, style="营收增长且盈利" if proof else "其他机会")
+            preferred, liquid = priority(code, evidence, liquidity=liquidity)
+            order = (not (preferred and prefer_growth), not liquid, -signal["score"], code)
+            ranked.append((order, code, dict(signal, evidence=evidence)))
+        ranked.sort(key=lambda row: row[0])
+        return [(code, dict(signal, score=-rank)) for rank, (_, code, signal) in enumerate(ranked)]

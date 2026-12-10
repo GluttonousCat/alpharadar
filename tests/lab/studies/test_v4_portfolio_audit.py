@@ -54,10 +54,7 @@ def test_new_global_distance_preserves_tighter_regime_limits_and_risk_budgets():
     assert (plan.base.max_entry_risk_pct, plan.base.risk_budget_pct) == (8, .35)
 
 
-def test_cash_and_marks_rebuild_from_the_raw_quote_tape():
-    stock, clock = fixture(
-        [10, 10.1, 10.2, 10.6, 10.9, 11.1, 11.2, 11, 10.9, 10.8, 10.7]
-    )
+def _ledger(stock, clock):
     plan = config()
     report = simulate_adaptive(
         [stock], clock, dict.fromkeys(clock.normalize(), fixed_policy()), plan
@@ -69,7 +66,42 @@ def test_cash_and_marks_rebuild_from_the_raw_quote_tape():
         )
     }
     boards = {stock.code: "mainboard"}
+    return report, prices, boards
+
+
+@pytest.fixture
+def ledger_data():
+    return _ledger(*fixture([10, 10.1, 10.2, 10.6, 10.9, 11.1, 11.2, 11, 10.9, 10.8, 10.7]))
+
+
+def test_style_follows_each_campaign_through_additions_and_partial_sales():
+    stock, clock = fixture([10, 10.1, 10.2, 10.6, 10.9, 11.1, 11.2, 11, 10.9, 10.8,
+                            10, 10.1, 10.2, 10.6, 10.9, 11.1])
+    stock.signals[0]["evidence"] = {"style": "第一轮"}
+    stock.signals.append(dict(stock.signals[0], i=10, leg=clock[10].isoformat(), evidence={"style": "第二轮"}))
+    report, prices, boards = _ledger(stock, clock)
+    assert len(report["trades"][0]["fills"]) == 6
+    assert len(report["open_positions"][0]["fills"]) == 5
+    receipt = audit_ledger(report, prices, boards)
+    values = [r["equity"] - r["cash"] for r in report["equity"]]
+    assert receipt["style_values"] == pytest.approx({"第一轮": sum(values[:10]), "第二轮": sum(values[10:])})
+    assert receipt["boards"]["mainboard"]["closing_value_sum"] == pytest.approx(sum(values))
+
+
+@pytest.mark.parametrize("entry", [None, {}, {"style": "  "}, {"style": 1}])
+def test_missing_style_preserves_unclassified_position_value(ledger_data, entry):
+    report, prices, boards = ledger_data
+    report["trades"][0]["entry_evidence"] = entry
+    receipt = audit_ledger(report, prices, boards)
+    assert receipt["style_values"] == {"未分类": receipt["boards"]["mainboard"]["closing_value_sum"]}
+
+
+def test_cash_and_marks_rebuild_from_the_raw_quote_tape(ledger_data):
+    report, prices, boards = ledger_data
     result = audit_ledger(report, prices, boards)
+    assert result["boards"]["mainboard"]["closing_value_sum"] == pytest.approx(
+        sum(r["equity"] - r["cash"] for r in report["equity"])
+    )
     assert (
         result["fills"]
         == report["metrics"]["buy_fills"] + report["metrics"]["sell_fills"]
@@ -82,3 +114,51 @@ def test_cash_and_marks_rebuild_from_the_raw_quote_tape():
     changed["trades"][0]["fills"][0]["fee"] += 1
     with pytest.raises(ValueError, match="fee discrepancy"):
         audit_ledger(changed, prices, boards)
+
+
+@pytest.mark.parametrize("field", ["close", "scale"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 0.0, -1.0])
+def test_invalid_held_quote_cannot_pass_as_a_suspension(ledger_data, field, value):
+    report, prices, boards = ledger_data
+    quotes = next(iter(prices.values()))
+    quotes.loc[pd.Timestamp("2026-01-13"), field] = value
+    with pytest.raises(ValueError, match="Invalid closing quote.*2026-01-13"):
+        audit_ledger(report, prices, boards)
+
+
+def test_missing_bar_carries_forward_the_previous_mark(ledger_data):
+    report, prices, boards = ledger_data
+    quotes = next(iter(prices.values()))
+    quotes.drop(pd.Timestamp("2026-01-13"), inplace=True)
+    previous, suspended = report["equity"][5:7]
+    assert suspended["date"] == "2026-01-13"
+    suspended["equity"] = previous["equity"]
+    receipt = audit_ledger(report, prices, boards)
+    assert receipt["boards"]["mainboard"]["closing_value_sum"] == pytest.approx(
+        sum(r["equity"] - r["cash"] for r in report["equity"])
+    )
+
+
+def test_invalid_scale_rejected_before_converting_fill_quantity(ledger_data):
+    report, prices, boards = ledger_data
+    quotes = next(iter(prices.values()))
+    quotes.loc[pd.Timestamp("2026-01-06"), "scale"] = 0
+    with pytest.raises(ValueError, match="Invalid execution scale.*2026-01-06"):
+        audit_ledger(report, prices, boards)
+
+
+def test_finite_quote_can_overflow_the_closing_value(ledger_data):
+    report, prices, boards = ledger_data
+    quotes = next(iter(prices.values()))
+    quotes.loc[pd.Timestamp("2026-01-13"), "close"] = 1e308
+    with pytest.raises(ValueError, match="Invalid closing value.*2026-01-13"):
+        audit_ledger(report, prices, boards)
+
+
+@pytest.mark.parametrize("field", ["equity", "cash"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), None])
+def test_daily_cash_and_equity_require_finite_values(ledger_data, field, value):
+    report, prices, boards = ledger_data
+    report["equity"][1][field] = value
+    with pytest.raises(ValueError, match="Non-finite cash or valuation.*2026-01-06"):
+        audit_ledger(report, prices, boards)

@@ -46,7 +46,7 @@ def variants():
             yield name, partial(size_entries, weights=tuple(int(w) / 10 for w in split), balanced_scale=scale)
 
 
-def run_history(panel, reference, output, *, prepared=None):
+def history_inputs(panel, reference, prepared=None):
     control, _, _ = audited_account(reference / "support_priority" / NAME)
     receipt = read_json(reference / "entry_distance_v1_5/results.json", strict=True)
     if (digest(panel / "manifest.json") != receipt["inputs"]["panel"]
@@ -59,16 +59,28 @@ def run_history(panel, reference, output, *, prepared=None):
     ctx, _ = guarded_context(reference, reference / "sector_gap", ctx)
     rule = ProgressiveExit(**control["swing_exit"])
     market = pd.read_pickle(panel / "context.pkl")["market"]
+    return stocks, ctx, eligible, plan, rule, market, control
+
+
+def replay_case(stocks, ctx, eligible, plan, rule, market, case):
+    if case not in CASES:
+        raise ValueError(f"Unknown sizing case: {case}")
+    if case == "july":
+        ctx = replace(ctx, clock=ctx.clock[ctx.clock >= "2026-07-01"])
+        stocks = window_series(stocks, "2026-07-01", str(ctx.clock[-1].date()))
+    elif case == "stress":
+        plan = replace(plan, base=replace(plan.base, slippage=2 * plan.base.slippage))
+    report, _ = account(stocks, ctx, eligible, plan, rule, market, share_budget=True)
+    return report
+
+
+def run_history(panel, reference, output, *, prepared=None):
+    stocks, ctx, eligible, plan, rule, market, control = history_inputs(panel, reference, prepared)
     paths = []
     for label, transform in variants():
         policies = {day: transform(p) for day, p in ctx.policies.items()}
         for case in CASES:
-            clock = ctx.clock[ctx.clock >= "2026-07-01"] if case == "july" else ctx.clock
-            source = (window_series(stocks, "2026-07-01", str(clock[-1].date()))
-                      if case == "july" else stocks)
-            trial = replace(plan, base=replace(plan.base, slippage=2 * plan.base.slippage)) if case == "stress" else plan
-            report, _ = account(source, replace(ctx, policies=policies, clock=clock), eligible,
-                                trial, rule, market, share_budget=True)
+            report = replay_case(stocks, replace(ctx, policies=policies), eligible, plan, rule, market, case)
             path = output / f"{label}_{case}_full.json"
             write_json(path, report)
             paths.append(path)
@@ -102,7 +114,7 @@ def cash_bridge(reference):
     return closes
 
 
-def continuous(history, hourly, bridge, tail, market):
+def joined_account(history, hourly, bridge, tail, market):
     """Join at flat closing balances. Include each date once and carry the original high-water mark."""
     last = history["equity"][-1]
     cash = last["cash"]
@@ -114,7 +126,7 @@ def continuous(history, hourly, bridge, tail, market):
             or tail["csi300_closes"][end] != bridge[end]
             or tail["hourly"]["stale_position_marks"] or hourly["stale_position_marks"]):
         raise ValueError("Invalid forward balance, price or session boundary")
-    equity = (history["equity"] + [dict(date=d, equity=cash, exposure=0.) for d in dates[1:-1]]
+    equity = (history["equity"] + [dict(date=d, equity=cash, cash=cash, positions=0, exposure=0.) for d in dates[1:-1]]
               + tail["equity"])
     closes = {**bridge, **tail["csi300_closes"]}
     if [r["date"] for r in equity[len(history["equity"]) - 1:]] != sorted(closes):
@@ -125,23 +137,34 @@ def continuous(history, hourly, bridge, tail, market):
         raise ValueError("Frozen and forward benchmarks disagree")
     extension = pd.DataFrame([dict(ts_code="000300.SH", trade_date=d, close=c)
                               for d, c in closes.items() if d != start])
-    combined = dict(equity=equity, config=history["config"])
+    combined = dict(equity=equity, config=history["config"], trades=history["trades"] + tail["trades"],
+                    open_positions=tail["open_positions"])
     curve = comparison(combined, pd.concat([market, extension]))
     cfg = history["config"]["base"]
-    metrics = summarize(equity, history["trades"] + tail["trades"], cfg["initial_cash"], len(tail["open_positions"]))
+    metrics = summarize(equity, combined["trades"], cfg["initial_cash"], len(tail["open_positions"]))
+    metrics["realized_pnl"] += sum(p.get("partial_realized_pnl", 0) for p in tail["open_positions"])
+    for key in ("buy_fills", "sell_fills", "total_fees"):
+        if key in history["metrics"] and key in tail["metrics"]:
+            metrics[key] = history["metrics"][key] + tail["metrics"][key]
+    combined["metrics"] = metrics
     net = metrics["total_return_pct"]
     benchmark = curve.hs300.iloc[-1]
     dd = max(hourly["drawdown_pct"], tail["hourly"]["drawdown_pct"])
     unrealized = sum(p["unrealized_pnl"] for p in tail["open_positions"])
-    return dict(start=equity[0]["date"], end=equity[-1]["date"], sessions=len(equity), net_pct=net,
+    summary = dict(start=equity[0]["date"], end=equity[-1]["date"], sessions=len(equity), net_pct=net,
                 benchmark_pct=benchmark, excess_pp=net - benchmark, daily_drawdown_pct=metrics["max_drawdown_pct"],
                 hourly_drawdown_pct=dd, met=meets_current_target(net, benchmark, metrics["max_drawdown_pct"], dd),
                 closed=metrics["closed_trades"], open=metrics["open_positions"], ending_nav=metrics["ending_equity"],
-                fees=history["metrics"]["total_fees"] + tail["metrics"]["total_fees"],
+                fees=metrics["total_fees"],
                 unrealized_pnl=unrealized, realized_pct=net - 100 * unrealized / cfg["initial_cash"],
                 slippage=cfg["slippage"], quarterly_pct=quarterly(combined),
                 through_nov23_pct=history["metrics"]["total_return_pct"],
                 forward_pct=tail["metrics"]["total_return_pct"])
+    return combined, summary, {**prices.to_dict(), **closes}
+
+
+def continuous(history, hourly, bridge, tail, market):
+    return joined_account(history, hourly, bridge, tail, market)[1]
 
 
 def extend(panel, reference, output, forward, *, through):

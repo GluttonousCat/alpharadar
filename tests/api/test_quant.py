@@ -68,6 +68,42 @@ def test_official_catalog_exposes_only_the_released_strategy():
     }
 
 
+def test_research_report_is_readable_alongside_the_release_but_not_a_screen(monkeypatch):
+    from skills.quant import service
+
+    run = "410395ca-57cc-4f10-bd62-4aeb023f223b"
+    research = dict(strategy_id="dual_volume_elastic", strategy_version="v2.0", run_id=run,
+                    execution_version="elastic-2-0", universe_mode="combined")
+    released = dict(strategy_id="dual_volume_release", strategy_version="v1.6")
+    diagnostics = dict(benchmark_pct=-5., excess_pp=15., hourly_drawdown_pct=3.,
+                       group_label="含双创 · 研究", access_mode="all", strategy_notes=["单独回放"],
+                       elasticity={"up_capture_pct": 35., "down_capture_pct": 0.})
+
+    def listing(limit, *, strategy_ids):
+        assert set(strategy_ids) == {research["strategy_id"], released["strategy_id"]}
+        assert limit == 2
+        return [research, released]
+
+    def detail(run_id, offset, limit):
+        assert (run_id, offset, limit) == (run, 30, 30)
+        return {**research, "diagnostics": diagnostics, "metrics": dict(total_return_pct=10., max_drawdown_pct=1.)}
+
+    monkeypatch.setattr(service, "list_runs", listing)
+    monkeypatch.setattr(service, "load_run", detail)
+    c = client()
+    assert c.get("/api/v1/quant/backtests?limit=2").json()["data"] == [research, released]
+    path = f"/api/v1/quant/backtests/{run}?offset=30&limit=30"
+    report = c.get(path).json()
+    assert report["diagnostics"] == diagnostics
+    assert report["current_target"] == {**service.CURRENT_TARGET, "met": False}
+    diagnostics.update(benchmark_pct=-6., excess_pp=16.)
+    assert c.get(path).json()["current_target"]["met"]
+    diagnostics["hourly_drawdown_pct"] = 3.51
+    assert not c.get(path).json()["current_target"]["met"]
+    research["strategy_id"] = "private_experiment"
+    assert c.get(path).status_code == 404
+
+
 @pytest.mark.parametrize(("net", "benchmark", "met"), [
     (8.0, 3.0, True), (8.0, 3.01, False), (7.99, -12.0, False), (13.0, 8.0, True),
 ])
