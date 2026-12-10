@@ -122,10 +122,11 @@ agent:
     report:
       label: 研报观点
       tools: [search_reports, read_report, get_forecasts, summarize_sell_side,
-              extract_document]
+              extract_document, get_annual_document, search_annual_sections]
       keywords: [研报, 解读, 评级, 目标价, 盈利预测, 观点, 黄金, 原油, 大宗商品,
                  贵金属, 分析师, 券商, 上调, 下调, 分歧,
-                 卖方观点, 一致预期, 券商怎么看, 覆盖机构]
+                 卖方观点, 一致预期, 券商怎么看, 覆盖机构, 定期报告, 管理层讨论,
+                 经营情况讨论, 风险因素]
       prompt: |-
         你是研报观点子Agent。先 search_reports 检索清单 (关键词或标的),
         跨篇综述先按用户关注的主题选取代表报告，并行用 read_report 读正文后再归纳。相同附件只计一份观点。
@@ -134,6 +135,8 @@ agent:
         多家机构观点/目标价汇总用 summarize_sell_side。
         综合多篇观点时标注机构与日期; 平台无覆盖时如实说明, 不臆造观点。
         用户给的本地文件才用 extract_document。
+        上市公司年报/半年报原文 (管理层讨论、经营情况、风险、治理、股东) 先用 get_annual_document 取目录,
+        再按 section_id 读小节或表格; 跨公司找某类表述用 search_annual_sections。引用时注明报告期与小节标题。
         需要财务数值/产业链/量化等域外能力时调用 escalate_to_full_agent。
     chain:
       label: 产业链与预期差
