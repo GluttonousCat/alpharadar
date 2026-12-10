@@ -8,6 +8,7 @@ import MarketFreshness from './MarketFreshness'
 import useStockChart, { prefetchStockChart } from './useStockChart'
 import OpportunityBadge from './OpportunityBadge'
 import ScreenVersionBadge from './ScreenVersionBadge'
+import { pendingReleaseNotice } from './screenVersion'
 import IndustryLabel from './IndustryLabel'
 import { stockSearchText, meetsDisplayScore, MIN_DISPLAY_SCORE } from './stockList'
 import { opportunityFor } from './opportunities'
@@ -195,6 +196,7 @@ export default function StockDashboard({ user }) {
   const earlyMode = meta?.config?.selection_mode === 'dual' || meta?.config?.selection_mode === 'early'
   const viewMeta=meta?.timeframes?.[SCREEN_TIMEFRAME] || meta
   const viewAsOf=viewMeta?.as_of || snapshot?.as_of
+  const releaseNotice = snapshot && pendingReleaseNotice(snapshot, dateLabel(viewAsOf))
   const chartAsOf=meta?.timeframes?.[chartTimeframe]?.as_of || snapshot?.as_of
   const metrics = selected?.metrics
   const stale = snapshot && (new Date().getTime() - Date.parse(viewAsOf.replace(' ', 'T') + '+08:00')) > 4 * 86400e3
@@ -221,7 +223,7 @@ export default function StockDashboard({ user }) {
     </div>}
     {releaseMode && lookup && !rows.some((r) => r.ts_code === lookup) && <HistoryChart code={lookup} snapshot={snapshot} />}
     {snapshot && <>
-      {snapshot.latest_rules_version && snapshot.version !== snapshot.latest_rules_version && <div className="trend-notice">当前沿用已发布的策略规则，新版规则尚未启用。行情更新会重算现有规则，数据日期以更新状态为准。</div>}
+      {releaseNotice && <div className="trend-notice" role="status">{releaseNotice}</div>}
       <section className="trend-overview" aria-label="盘后筛选与市场广度">
         <div className="trend-cards">
           <div className="trend-card-accent"><span>{releaseMode ? '次日开盘候选' : mtfMode ? '日K入场候选' : dualMode ? '两类机会确认' : earlyMode ? '启动第2—4阳候选' : '规则通过'}</span><strong>{viewMeta.eligible}<small>只</small></strong><p>{meta.opportunity_patterns ? `趋势回调 ${meta.opportunity_patterns.trend_pullback || 0} · 反转候选 ${meta.opportunity_patterns.base_rebound || 0}` : riskMode ? `首次回调 ${viewMeta.patterns?.["趋势首次回调"] || 0} · 缺口 ${viewMeta.patterns?.["低位缺口守稳"] || 0}` : freshMode ? `阴跌 ${viewMeta.patterns?.["阴跌反转"] || 0} · 深坑 ${viewMeta.patterns?.["深坑反转"] || 0}` : dualMode ? `趋势回调 ${viewMeta.patterns?.['趋势回调'] || 0} · 修复 ${viewMeta.patterns?.[mtfMode ? '止跌修复' : '阴跌/砸坑反弹'] || 0}` : earlyMode ? `2阳 ${viewMeta.states['启动第2阳'] || 0} · 3阳 ${viewMeta.states['启动第3阳'] || 0} · 4阳 ${viewMeta.states['启动第4阳'] || 0}` : `突破 ${viewMeta.states['突破候选'] || 0} · 回踩 ${viewMeta.states['回踩候选'] || 0}`}</p></div>
