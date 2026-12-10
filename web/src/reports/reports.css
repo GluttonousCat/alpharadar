@@ -4,7 +4,7 @@
 .reports-page .control { min-width: 0; }
 .reports-page .control :is(select, input) {
   background: var(--bg-2); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--r-md); min-height: 36px;
+  border: 1px solid var(--border); border-radius: var(--r-md); min-height: 36px;
   padding: 7px 10px; font: inherit; font-size: 13px; outline: none;
   transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
 }
@@ -107,7 +107,10 @@
 .pager-jump .btn { padding: 5px 14px; }
 
 /* Reports table: one aligned grid with row dividers instead of a card per row. */
-table.grid.report-table { table-layout: fixed; }
+table.grid.report-table { table-layout: fixed; border: 0; }
+table.grid.report-table thead th { background: var(--bg-4); border-bottom: 0; }
+table.grid.report-table tr > :first-child { padding-left: 16px; }
+table.grid.report-table tr > :last-child { padding-right: 16px; }
 table.grid.report-table tbody tr { cursor: pointer; }
 table.grid.report-table th, table.grid.report-table td { text-align: left; padding: 10px; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
 table.grid.report-table th:nth-child(2), table.grid.report-table th:nth-child(3) { width: 10%; }
@@ -118,8 +121,12 @@ table.grid.report-table th:nth-child(7) { width: 108px; }
 table.grid.report-table th:nth-child(9) { width: 94px; }
 table.grid.report-table th:nth-child(6), table.grid.report-table td:nth-child(6), table.grid.report-table th:nth-child(8), table.grid.report-table td:nth-child(8) { text-align: center; }
 table.grid.report-table th:nth-child(7), table.grid.report-table td:nth-child(7), table.grid.report-table th:nth-child(9), table.grid.report-table td:nth-child(9) { text-align: right; }
-.report-open { display: block; background: none; padding: 0; border: 0; color: var(--text); text-align: left; font: inherit; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; cursor: pointer; }
-.report-table .badge { font-size: 12px; }
+.report-open { display: block; background: none; padding: 0; border: 0; color: var(--text); text-align: left; font: inherit; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; cursor: pointer; }
+.report-table .badge { padding: 0; font-size: 12px; font-weight: 500; border: 0; background: transparent; }
+.report-table .badge:is(.success, .danger, .warn)::before {
+  content: ''; display: inline-block; vertical-align: .12em; width: 6px; height: 6px;
+  background: currentColor; border-radius: 50%; margin-right: 6px;
+}
 @container reports (max-width: 1060px) {
   table.grid.report-table :is(th, td):nth-child(5) { display: none; }
 }
@@ -138,6 +145,7 @@ table.grid.report-table th:nth-child(7), table.grid.report-table td:nth-child(7)
   table.grid.report-table thead { display: none; }
   table.grid.report-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 10px; padding: 12px; }
   table.grid.report-table tbody tr + tr { border-top: 1px solid var(--border); }
+  table.grid.report-table tbody tr > td:is(:first-child, :last-child) { padding-inline: 0; }
   table.grid.report-table tbody tr td { border: none; padding: 0; font-size: 12px; }
   table.grid.report-table .report-title { grid-column: 1 / -1; }
   .report-open { width: 100%; font-size: 14px; line-height: 1.6; }

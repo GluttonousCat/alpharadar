@@ -1,3 +1,11 @@
+function BreadthShare({ share, digits }) {
+  const percent = 100 * share
+  return <td>
+    <span className="breadth-meter" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
+    {percent.toFixed(digits)}%
+  </td>
+}
+
 export default function MarketBreadth({ value }) {
   if (!value?.day || !value.hour) return null
   const boards = { '000001.SH': '上证指数', '399001.SZ': '深证成指', '399006.SZ': '创业板指', '000688.SH': '科创50' }
@@ -12,9 +20,13 @@ export default function MarketBreadth({ value }) {
       </tr></thead>
       <tbody>{[['day', '当日'], ['hour', '最近 60F']].map(([key, label]) => <tr key={key}>
         <th scope="row">{label}</th>
-        <td>{(100 * value[key].advance).toFixed(1)}%</td>
-        <td>{value[key].median_pct.toFixed(2)}%</td>
-        {value.sectors && <td>{(100 * value.sectors[key]).toFixed(0)}%</td>}
+        <BreadthShare share={value[key].advance} digits={1} />
+        <td>
+          <span className={value[key].median_pct > 0 ? 'up' : value[key].median_pct < 0 ? 'down' : undefined}>
+            {value[key].median_pct.toFixed(2)}%
+          </span>
+        </td>
+        {value.sectors && <BreadthShare share={value.sectors[key]} digits={0} />}
       </tr>)}</tbody>
     </table>
     <div className="trend-breadth-scope">有效 {value.observed_returns.toLocaleString()} 只{value.sectors && ` · ${value.sectors.count} 个二级行业，按行业内涨跌幅中位数`}</div>
