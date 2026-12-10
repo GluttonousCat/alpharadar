@@ -31,6 +31,13 @@
 .quant-method { font-size: 12px; color: var(--text-dim); line-height: 2; }
 .quant-panel details { font-size: 12px; color: var(--text-dim); line-height: 1.9; }
 .quant-panel summary { cursor: pointer; color: var(--accent-soft); }
+.quant-entry-evidence dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 5px 0 0; }
+.quant-entry-evidence dd { margin: 0; text-align: right; color: var(--text-2); }
+.quant-accounts .seg { max-width: 680px; }
+.quant-accounts .seg button { min-width: 0; padding: 9px 6px; line-height: 1.6; }
+.quant-accounts .seg button:disabled { cursor: default; color: var(--text-faint); }
+.quant-accounts .seg span { display: block; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.quant-accounts p { line-height: 1.7; margin: 8px 0; }
 .quant-panel pre { padding: 16px; background: var(--bg-2); overflow-x: auto; }
 .quant-empty { padding: 30px; text-align: center; color: var(--text-faint); font-size: 12px; }
 .quant-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 14px; font-size: 12px; padding-top: 16px; color: var(--text-dim); }

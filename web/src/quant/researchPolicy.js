@@ -1,10 +1,47 @@
+const accountKey = (user) => `alpha:quant:v2:account:${user?.username || user?.id || 'local'}`
+
+export function accountPreference(user) {
+  try { return localStorage.getItem(accountKey(user)) === 'all' ? 'all' : 'main' }
+  catch { return 'main' }
+}
+
+export function rememberAccount(user, run) {
+  const mode = researchAccount(run)
+  if (!mode || run.diagnostics.superseded) return
+  try { localStorage.setItem(accountKey(user), mode) }
+  catch { /* The selected report still works when storage is unavailable. */ }
+}
+
+export function researchAccount(run) {
+  if (run?.strategy_id !== 'dual_volume_elastic' || run.strategy_version !== 'v2.0'
+    || run.execution_version !== 'elastic-2-0' || run.universe_mode !== 'combined') return null
+  const mode = run.diagnostics?.access_mode
+  return mode === 'main' || mode === 'all' ? mode : null
+}
+
+export function accountPair(items, current) {
+  const mode = researchAccount(current)
+  if (!mode || current.diagnostics.superseded) return null
+  const other = mode === 'main' ? 'all' : 'main'
+  const peer = current.suite_id && items.find((r) => r.suite_id === current.suite_id
+    && researchAccount(r) === other && !r.diagnostics.superseded)
+  return { [mode]: current, [other]: peer }
+}
+
 // Rejected experiments remain manually reviewable, but cannot become defaults.
-export function preferredRun(items) {
+export function preferredRun(items, activeVersion, account = 'main') {
   const allowed = items.filter((r) => !r.diagnostics?.superseded && r.diagnostics?.eligible_for_default !== false && r.diagnostics?.research_status !== 'rejected')
-  return allowed.find((r) => r.diagnostics?.research_selected && r.strategy_id?.startsWith('swing_'))
+  const combined = allowed.filter((r) => r.universe_mode === 'combined')
+  const main = combined.find((r) => researchAccount(r) === 'main')
+  const preferred = account === 'all' && (main ? accountPair(combined, main).all : combined.find((r) => researchAccount(r) === 'all'))
+  return preferred || main
+    || combined.find((r) => r.strategy_id === 'dual_volume_release' && r.strategy_version === activeVersion)
+    || combined.find((r) => r.strategy_id === 'dual_volume_release')
+    || allowed.find((r) => r.strategy_id === 'dual_volume_release' && r.universe_mode === 'all')
+    || allowed.find((r) => r.diagnostics?.research_selected && r.strategy_id?.startsWith('swing_'))
     || allowed.find((r) => r.strategy_id === 'mtf_reversal_v6' && r.diagnostics?.exit_profile === 'structure_2r' && r.universe_mode === 'fixed_snapshot')
     || allowed.find((r) => r.strategy_id === 'mtf_dual_v5' && r.universe_mode === 'fixed_snapshot')
-    || allowed[0]
+    || allowed.find((r) => r.strategy_id !== 'dual_volume_elastic')
 }
 
 export function marketPolicyText(policy) {

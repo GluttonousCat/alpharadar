@@ -13,10 +13,11 @@ RETURN_TARGET = {"minimum_net_pct": 8, "minimum_excess_pp": 5}
 RUNNER_TARGET = {"minimum_net_pct": 12, "minimum_excess_pp": 5, "maximum_drawdown_pct": 3.5}
 RISK8_TARGET = {**RUNNER_TARGET, "minimum_net_pct": 10}
 CURRENT_TARGET = {**RISK8_TARGET, "minimum_excess_pp": 15, "excess_strict": True}
+REPORT_STRATEGIES = ("dual_volume_release", "dual_volume_elastic")
 
 
 def meets_current_target(net_pct, benchmark_pct, daily_drawdown_pct, hourly_drawdown_pct):
-    """Compare unrounded period returns in percentage points for the combined v1.6 account."""
+    """Compare unrounded period returns in percentage points for v1.6 and v2.0."""
     values = net_pct, benchmark_pct, daily_drawdown_pct, hourly_drawdown_pct
     if not all(value is not None and isfinite(value) for value in values):
         return False
@@ -45,15 +46,15 @@ def strategies():
 
 
 def results(limit=50):
-    return list_runs(limit, strategy_id="dual_volume_release")
+    return list_runs(limit, strategy_ids=REPORT_STRATEGIES)
 
 
 def result(run_id, offset=0, limit=100):
     report = load_run(run_id, offset, limit)
-    if not report or report["strategy_id"] != "dual_volume_release":
+    if not report or report["strategy_id"] not in REPORT_STRATEGIES:
         return None
     execution = report.get("execution_version")
-    if execution == "support-priority-20-1":
+    if execution in {"support-priority-20-1", "elastic-2-0"}:
         metrics, diagnostics = report["metrics"], report["diagnostics"]
         met = meets_current_target(
             metrics["total_return_pct"], diagnostics.get("benchmark_pct"),

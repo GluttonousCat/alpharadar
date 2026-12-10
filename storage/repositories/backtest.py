@@ -1,5 +1,7 @@
 """Quant SQL boundary. No provider calls, calculation, or request-time DDL."""
 
+from uuid import UUID
+
 from psycopg2.extras import Json, execute_values
 from storage.pg import PgClient
 
@@ -84,6 +86,20 @@ def benchmarks(start, end):
         )
 
 
+def income_disclosures(start, end):
+    """Read consolidated YTD statements, including warm-up and prior-year comparables."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_df(
+            """SELECT ts_code, end_date, ann_date, f_ann_date, revenue, n_income_attr_p AS net_profit
+               FROM fin.income
+               WHERE report_type='1' AND right(ts_code, 3) IN ('.SH', '.SZ')
+                 AND end_date BETWEEN %s::date - interval '2 years' AND %s::date
+                 AND greatest(ann_date, f_ann_date) <= %s::date
+               ORDER BY ts_code, end_date""",
+            (start, end, end),
+        )
+
+
 def observed_dates(codes, end):
     with PgClient(read_only=True) as pg:
         rows = pg.fetch_all(
@@ -98,34 +114,73 @@ def publish(result, trade_page_size=500):
     """Publish atomically; allow smaller transport batches for nested fill data."""
     if type(trade_page_size) is not int or not 1 <= trade_page_size <= 500:
         raise ValueError("trade_page_size must be 1..500")
-    payload = {k: v for k, v in result.items() if k != "trades"}
     with PgClient() as pg:
-        pg.execute(
-            "INSERT INTO stock.backtest_run(run_id,suite_id,strategy_id,timeframe,start_date,end_date,universe_mode,payload) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(run_id) DO NOTHING",
-            (
-                result["run_id"],
-                result["suite_id"],
-                result["strategy_id"],
-                result["timeframe"],
-                result["start"],
-                result["end"],
-                result["universe_mode"],
-                Json(payload),
-            ),
+        _insert_report(pg, result, trade_page_size)
+
+
+def _insert_report(pg, result, trade_page_size, *, require_new=False):
+    payload = {k: v for k, v in result.items() if k != "trades"}
+    inserted = pg.execute(
+        """INSERT INTO stock.backtest_run(
+               run_id,suite_id,strategy_id,timeframe,start_date,end_date,universe_mode,payload)
+           VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(run_id) DO NOTHING""",
+        (result["run_id"], result["suite_id"], result["strategy_id"], result["timeframe"],
+         result["start"], result["end"], result["universe_mode"], Json(payload)),
+    )
+    if require_new and inserted == 0:
+        raise ValueError("Backtest run_id already belongs to another report")
+    if result["trades"]:
+        execute_values(
+            pg.cur,
+            "INSERT INTO stock.backtest_trade(run_id,trade_no,payload) VALUES %s ON CONFLICT(run_id,trade_no) DO NOTHING",
+            [(result["run_id"], i, Json(t)) for i, t in enumerate(result["trades"], 1)],
+            page_size=trade_page_size,
         )
-        if result["trades"]:
-            execute_values(
-                pg.cur,
-                "INSERT INTO stock.backtest_trade(run_id,trade_no,payload) VALUES %s ON CONFLICT(run_id,trade_no) DO NOTHING",
-                [
-                    (result["run_id"], i + 1, Json(t))
-                    for i, t in enumerate(result["trades"])
-                ],
-                page_size=trade_page_size,
-            )
 
 
-def list_runs(limit=50, *, strategy_id=None):
+def publish_suite(reports):
+    """Append a pair in one transaction. Only an identical replay is a no-op."""
+    reports = tuple(reports)
+    required = {"run_id", "suite_id", "strategy_id", "timeframe", "start", "end",
+                "universe_mode", "trades"}
+    if len(reports) != 2 or any(
+        not isinstance(r, dict) or not required.issubset(r) or not isinstance(r["trades"], list)
+        for r in reports
+    ):
+        raise ValueError("Expected two complete backtest reports with ordered trades")
+    suites = {str(UUID(str(r["suite_id"]))) for r in reports}
+    by_run = {str(UUID(str(r["run_id"]))): r for r in reports}
+    if len(suites) != 1 or len(by_run) != 2:
+        raise ValueError("Reports must share one suite_id and have distinct run_ids")
+
+    suite_id = suites.pop()
+    with PgClient() as pg:
+        # Two publishers could otherwise both observe an empty suite with different run IDs.
+        pg.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("backtest:" + suite_id,))
+        existing = pg.fetch_all(
+            """SELECT r.run_id::text, r.payload, COALESCE((
+                   SELECT jsonb_agg(t.payload ORDER BY t.trade_no)
+                   FROM stock.backtest_trade t WHERE t.run_id=r.run_id
+               ), '[]'::jsonb) AS trades
+               FROM stock.backtest_run r WHERE r.suite_id=%s::uuid""",
+            (suite_id,),
+        )
+        if existing:
+            saved = {r["run_id"]: dict(r["payload"], trades=r["trades"]) for r in existing}
+            if saved != by_run:
+                raise ValueError("Stored backtest suite is incomplete or differs from reports")
+            return
+        for report in reports:
+            _insert_report(pg, report, 500, require_new=True)
+
+
+def list_runs(limit=50, *, strategy_id=None, strategy_ids=None):
+    """Apply the strategy filter before the shared chronological limit."""
+    if strategy_id is not None:
+        if strategy_ids is not None:
+            raise ValueError("Specify either strategy_id or strategy_ids")
+        strategy_ids = [strategy_id]
+    ids = list(strategy_ids) if strategy_ids is not None else None
     with PgClient(read_only=True) as pg:
         if not pg.fetch_one("SELECT to_regclass('stock.backtest_run') AS name")["name"]:
             return []
@@ -134,8 +189,8 @@ def list_runs(limit=50, *, strategy_id=None):
             start_date::text,end_date::text,universe_mode,payload->'metrics' AS metrics,
             payload->'diagnostics' AS diagnostics,payload->>'strategy_version' AS strategy_version,
             payload->>'execution_version' AS execution_version FROM stock.backtest_run
-            WHERE (%s::text IS NULL OR strategy_id=%s) ORDER BY created_at DESC,run_id LIMIT %s""",
-            (strategy_id, strategy_id, limit),
+            WHERE (%s::text[] IS NULL OR strategy_id=ANY(%s::text[])) ORDER BY created_at DESC,run_id LIMIT %s""",
+            (ids, ids, limit),
         )
 
 

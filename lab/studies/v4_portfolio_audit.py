@@ -3,7 +3,7 @@
 import argparse
 from collections import defaultdict
 import json
-from math import ceil, floor, isclose
+from math import ceil, floor, inf, isclose, isfinite
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +22,8 @@ def audit_ledger(report, prices, boards, resting_bars=None):
     by_date = defaultdict(list)
     policies = {r["date"]: r.get("decision_policy", {}) for r in report["equity"]}
     priced_bids = 0
-    attribution = defaultdict(lambda: dict(campaigns=0, pnl=0.0))
+    attribution = defaultdict(lambda: dict(campaigns=0, pnl=0.0, closing_value_sum=0.0))
+    style_values = defaultdict(float)
     entry_risk = defaultdict(lambda: dict(buy_fills=0, above_four_pct=0, max_distance_pct=0.0))
     for trade in report["trades"] + report["open_positions"]:
         code = trade["ts_code"]
@@ -31,9 +32,11 @@ def audit_ledger(report, prices, boards, resting_bars=None):
         group["pnl"] += trade.get(
             "pnl", trade.get("partial_realized_pnl", 0) + trade.get("unrealized_pnl", 0)
         )
+        entry = trade.get("entry_evidence") or {}
+        style = entry.get("style")
+        style = style.strip() if isinstance(style, str) and style.strip() else "未分类"
         for fill in trade["fills"]:
             time = pd.Timestamp(fill["time"])
-            entry = trade.get("entry_evidence") or {}
             mode = entry.get("bid_mode")
             if mode and fill["reason"] == "probe":
                 decision = pd.Timestamp(fill["decision_time"]).normalize()
@@ -103,19 +106,21 @@ def audit_ledger(report, prices, boards, resting_bars=None):
                 )
             ):
                 raise ValueError(f"Invalid decision or execution time: {code} {time}")
-            by_date[time.normalize()].append((code, fill, trade["family"]))
+            by_date[time.normalize()].append((code, fill, trade["family"], style))
     cash = cfg.initial_cash
-    units, marks = {}, {}
+    units, marks, active_styles = {}, {}, {}
     max_error = 0.0
     count = 0
     nav = cash
     for row in report["equity"]:
         day = pd.Timestamp(row["date"]).normalize()
         overnight = units.copy()
-        for code, fill, family in sorted(
+        for code, fill, family, style in sorted(
             by_date.pop(day, []), key=lambda event: (event[1]["time"], event[1]["side"] != "sell")
         ):
             price = prices[code].loc[day]
+            if not 0 < price.scale < inf:
+                raise ValueError(f"Invalid execution scale: {code} {day.date()}")
             selling = fill["side"] == "sell"
             expected = price.open * (1 - cfg.slippage if selling else 1 + cfg.slippage)
             if fill["reason"] == "resting_profit":
@@ -161,6 +166,7 @@ def audit_ledger(report, prices, boards, resting_bars=None):
                 units[code] -= leg
                 if abs(units[code]) < 1e-7:
                     del units[code]
+                    del active_styles[code]
                 cash += gross - fee
             else:
                 planned_distance = 100 * (
@@ -180,6 +186,7 @@ def audit_ledger(report, prices, boards, resting_bars=None):
                 family_stats["buy_fills"] += 1
                 family_stats["above_four_pct"] += int(planned_distance > 4 + 1e-8)
                 family_stats["max_distance_pct"] = max(family_stats["max_distance_pct"], planned_distance)
+                active_styles.setdefault(code, style)
                 units[code] = units.get(code, 0) + leg
                 cash -= gross + fee
             minimum = (
@@ -188,12 +195,25 @@ def audit_ledger(report, prices, boards, resting_bars=None):
             if quantity < minimum - 1e-7 and (not selling or code in units):
                 raise ValueError(f"Invalid order below board minimum: {code}")
             count += 1
-        for code in units:
+        holdings = 0.0
+        for code, quantity in units.items():
             quotes = prices[code]
             if day in quotes.index:
                 quote = quotes.loc[day]
-                marks[code] = quote.close * quote.scale
-        nav = cash + sum(n * marks[code] for code, n in units.items())
+                if not (0 < quote.close < inf and 0 < quote.scale < inf):
+                    raise ValueError(f"Invalid closing quote: {code} {day.date()}")
+                marks[code] = float(quote.close) * float(quote.scale)
+            value = float(quantity) * marks[code]
+            group = attribution[boards[code]]
+            group["closing_value_sum"] += value
+            style = active_styles[code]
+            style_values[style] += value
+            if not (0 < value < inf and isfinite(group["closing_value_sum"]) and isfinite(style_values[style])):
+                raise ValueError(f"Invalid closing value: {code} {day.date()}")
+            holdings += value
+        nav = cash + holdings
+        if not all(v is not None and isfinite(v) for v in (nav, cash, row["equity"], row["cash"])):
+            raise ValueError(f"Non-finite cash or valuation on {day.date()}")
         max_error = max(max_error, abs(nav - row["equity"]), abs(cash - row["cash"]))
         if cash < -1e-6 or max_error > 0.01 or len(units) != row["positions"]:
             raise ValueError(
@@ -214,6 +234,7 @@ def audit_ledger(report, prices, boards, resting_bars=None):
         verified_net_pct=100 * (nav / cfg.initial_cash - 1),
         entry_risk_by_family=dict(entry_risk),
         boards=dict(attribution),
+        style_values=dict(style_values),
     )
 
 
