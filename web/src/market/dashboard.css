@@ -25,7 +25,24 @@
 .trend-cards > div > span { display: block; margin-bottom: 3px; font-weight: 600; color: var(--text-2); }
 .trend-cards .trend-card-accent :is(strong, span), .trend-accent { color: var(--accent-strong); }
 .trend-breadth { min-width: 0; padding: 10px 16px; font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.trend-overview .trend-breadth { display: grid; align-content: center; background: var(--accent-tint-solid); border-top-right-radius: var(--r-lg); }
+.trend-overview .trend-breadth {
+  display: grid;
+  align-content: center;
+  margin-block: 9px;
+  padding-block: 0;
+  border-inline-start: 1px solid var(--border);
+  line-height: 1.45;
+}
+.trend-overview .trend-breadth thead th {
+  padding-bottom: 4px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+}
+.trend-overview .trend-breadth thead th:first-child { font-size: 13px; color: var(--text); }
+.trend-overview .trend-breadth tbody tr:first-child > * { padding-top: 3px; }
+.trend-overview .trend-breadth td { font-size: 14px; font-weight: 600; }
+.trend-overview .trend-breadth-scope { text-wrap: pretty; }
+.trend-overview .trend-breadth-scope span { display: inline-block; }
 .trend-breadth table { width: 100%; border-collapse: collapse; text-align: right; }
 .trend-breadth :is(th, td) { font-weight: 400; padding: 1px 0 1px 8px; }
 .trend-breadth th { color: var(--text-2); }
@@ -33,7 +50,7 @@
 .trend-breadth .up, .trend-breadth .down { font-weight: 600; }
 .breadth-meter { display: none; }
 @container market (min-width: 1000px) {
-  .breadth-meter {
+  .intraday-watch .breadth-meter {
     display: inline-block; width: 38px; height: 5px; margin-right: 7px;
     vertical-align: middle; border-radius: var(--r-pill); overflow: hidden;
     background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -203,7 +220,12 @@
 }
 @container market (max-width: 695px) {
   .trend-overview { grid-template-columns: minmax(0, 1fr); }
-  .trend-overview .trend-breadth { border-radius: 0; }
+  .trend-overview .trend-breadth {
+    margin: 0 10px;
+    padding: 8px 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
   .market-section-tabs small { display: none; }
   .trend-board .market-section-tabs { flex-wrap: wrap; gap: 2px; }
   .trend-board .market-section-tabs button { flex: 1 0 64px; min-height: 40px; padding: 8px 4px; }
@@ -253,6 +275,7 @@
 
 @container market (max-width: 335px) {
   .trend-breadth thead th span { display: block; }
+  .trend-overview .trend-breadth td { font-size: 13px; }
 }
 @container market (max-width: 280px) {
   .trend-board > .page-head .btn svg, .trend-search svg { display: none; }
