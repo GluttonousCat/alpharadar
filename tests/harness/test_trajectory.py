@@ -7,8 +7,20 @@ import json
 from harness import trajectory
 
 
-def test_open_turn_writes_events(tmp_path, monkeypatch):
+def _switch(monkeypatch, tmp_path, enabled: bool) -> None:
+    """Pin agent.trajectory.enabled, whatever config.yaml says, and write under tmp_path."""
+    class _Cfg:
+        root_dir = str(tmp_path)
+
+        def get(self, key, default=None):
+            return enabled if key == "agent.trajectory.enabled" else default
+
+    monkeypatch.setattr(trajectory, "get_config", lambda: _Cfg())
     monkeypatch.setattr(trajectory, "_dir", lambda: tmp_path)
+
+
+def test_open_turn_writes_events(tmp_path, monkeypatch):
+    _switch(monkeypatch, tmp_path, True)
     tee = trajectory.open_turn("t-traj", "中际旭创的营收")
     assert callable(tee)
     tee("stage", {"message": "调用工具"})
@@ -26,7 +38,7 @@ def test_open_turn_writes_events(tmp_path, monkeypatch):
 
 
 def test_open_turn_session_none_uses_cli(tmp_path, monkeypatch):
-    monkeypatch.setattr(trajectory, "_dir", lambda: tmp_path)
+    _switch(monkeypatch, tmp_path, True)
     tee = trajectory.open_turn(None, "cli debug 问题")
     tee("delta", {"text": "ok"})
     assert len(list(tmp_path.glob("cli_*.jsonl"))) == 1

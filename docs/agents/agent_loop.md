@@ -263,7 +263,9 @@ SSE 的 `id:` 就是 seq，data 里加 `run_id`、`seq`、`ts`，其余字段不
 `must_cite` …）、录制的工具结果（工具名 + 参数 + 原始返回）和录制的模型输出（按调用顺序，含 token）。
 - `python -m evals.golden export --run <run_id> [--id 名字 --type 类型 --expect '{...}']`：冻结一次已结束的运行
 - `python -m evals.golden record --cases`：真实跑一遍 `evals/agent_cases.py`（22 轮，多轮按顺序在同一会话），逐轮冻结，断言沿用
-- `python -m evals.golden record --trajectories [--limit 36]`：把 `logs/trajectories/` 里的真实问题按会话重问一遍并冻结（断言需人工补）
+- `python -m evals.golden record --trajectories [--limit 36]`：把 `logs/trajectories/` 里的真实问题按会话重问一遍并冻结（断言需人工补；跳过 golden-/eval-/smoke- 会话）
+- `python -m evals.golden record --runs 36`：同上，问题取自 `agent.run` 里最新的网页端提问（轨迹文件关闭后用这个）
+- `python -m evals.golden refresh`：按 source_run_id 重新冻结全部用例（保留 id、类型、断言）
 
 **三种模式**（`evals/replay.py`）：
 
@@ -273,6 +275,9 @@ SSE 的 `id:` 就是 seq，data 里加 `run_id`、`seq`、`ts`，其余字段不
 | tools | 真实调用 | 按（工具, 规范化参数）查录制 | 比较提示词、路由、模型、思考开关的改动；主力 |
 | live | 真实调用 | 真实调用 | 发版前确认 |
 
+工具调用按「工具实际收到的参数」匹配：去掉工具没声明的参数（注册表本来就会丢掉）、补上声明的默认值、
+纯值列表不计顺序、字符串去首尾空白。录制只收 Agent 自己的模型调用，工具内部调用模型（如研报摘观点）的那几次随工具结果一起回放；
+比较和评分用最后一轮的回答（即存进 agent.run 的 final_text），不含先前轮次被 replace 掉的过程话。
 tools 模式下录制里没有的调用默认实时执行，用例标「部分实时」；`--strict` 改为返回「无录制」错误。full 模式下
 当前代码要的模型调用比录制多时，用例标「录制不足」（ReplayDrift）。回放不写轨迹文件，运行记进 `agent.run`，
 带 `eval_batch_id` 和 `replay_of`（源运行）。
@@ -295,3 +300,12 @@ tools 模式下录制里没有的调用默认实时执行，用例标「部分�
 
 **验证**：`tests/evals/test_replay_eval.py`（全回放经真实循环复现录制且零 token、录制不足、工具回放的无录制与部分实时、
 运行冻结成用例、数字溯源、must_cite、评审缓存与预算、评审输出无法解析、门禁三条规则）。
+
+**第一份基线（2026-12-10，42 条金标）**：全回放 42/42 复现；工具回放硬断言 100%，数字溯源 88.0%，每条 token 中位数 18899，
+时延 p50 16.5 秒、p95 93.8 秒，30 条部分实时（模型这次选了和录制不同的工具参数）。报告在本机 `evals/results/`（不入库）。
+
+## 十、收尾（2026-12-10，第一阶段第五步）
+
+- 轨迹文件关闭：`config.yaml agent.trajectory.enabled: false`。运行的事件、span、输入输出都在 `agent.*` 表里，
+  `logs/trajectories/` 不再新增；`get_session_history` 只在运行记录不可用时才退回读旧轨迹文件，录制真实问题改用 `record --runs`。
+- 需要恢复时把开关改回 true 即可，两套记录互不依赖。

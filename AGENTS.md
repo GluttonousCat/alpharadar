@@ -21,7 +21,7 @@
 ```
 harness/     prompts(数据口径)/execution(工具沙盒)/loop(决策入口)；引擎层 (Agent Harness — 模型之外的一圈机器, 借鉴 DSH/Cordis 范式):
              loop(三级漏斗决策循环)/subagent(五域子代理)/intent(分层意图)/
-             session(会话=历史+股票槽位)/trajectory(全量轨迹JSONL)/
+             session(会话=历史+股票槽位)/trajectory(轨迹JSONL, 配置已关)/run_trace(运行记录落PG agent schema)/
              mcp(工具协议层: 33工具ToolSpec+stdio server, 外部客户端 python -m harness.mcp.server)
              (ctx 事件总线/插件化: 已有设计, 按 YAGNI 未落地)
 core/        基础设施 (引擎与各层共用的地基, 不含业务):
@@ -205,7 +205,7 @@ vision=qwen3.8-flash。**思考开关由 `llm.enable_thinking` 全局控制（�
 | 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/深色科技蓝主题/桌面入口 |
 | 模型体系 | [docs/agents/llm_models.md](docs/agents/llm_models.md) | 用途路由/两个模型的坑 |
 | MCP 工具层 | [harness/mcp/README.md](harness/mcp/README.md) | 33 工具(30 只读)/ToolSpec 规范/中文description约定/stdio 服务(默认只读) |
-| Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；沙盒参数与五域定义在 config.yaml `agent:` 段，全量轨迹落 logs/trajectories/ |
+| Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；另有 `/api/v1/agent/runs`（创建+订阅，断线不中止）；沙盒参数与五域定义在 config.yaml `agent:` 段；运行记录落 PG agent schema（run/run_event/span/blob/session，见该文档第六至十节），轨迹文件已由 `agent.trajectory.enabled` 关闭；回放评测 `python -m evals.run_replay` |
 | dsh 客户端接入 | [docs/agents/dsh_client.md](docs/agents/dsh_client.md) | 外部 harness(dsh/Claude Desktop)连 MCP server；stdio 握手冒烟 workflows.diagnostics.smoke_mcp_stdio |
 | 研究生产线 | [docs/research/tasks/T00_总纲_契约与分工.md](docs/research/tasks/T00_总纲_契约与分工.md) | 三Agent流水线(证据→草稿→成稿)/并行任务分派/契约 skills/research/contracts.py；方法论源 docs/research/company_industry_guide.md |
 | 内容资产管线 | [docs/agents/content_pipeline.md](docs/agents/content_pipeline.md) | 上市公司画像/公众号文章/pptgen出片；`python -m skills.content` |
