@@ -16,12 +16,16 @@ llm:
       model: deepseek-v4.1-flash-1017
     extract:
       model: deepseek-v4.1-flash-1017
+    translate:
+      model: deepseek-v4.1-flash-1017
+      enable_thinking: false      # A body is rendered, not reasoned about
     nl2sql:
       model: deepseek-v4.1-flash-1017
       enable_thinking: false
       max_tokens: 4096
     analysis:
       model: deepseek-v4.1-flash-1017
+      enable_thinking: false      # A file name is read, not reasoned about
     vision:
       model: qwen3.8-flash
       enable_thinking: false

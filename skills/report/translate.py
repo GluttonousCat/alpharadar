@@ -69,17 +69,17 @@ def _split_chunks(text: str, size: int = _CHUNK_CHARS) -> List[str]:
 def translate_body(text: str) -> str:
     """Translate the (already windowed by the caller) body chunk by chunk in
     sequence, join and return; escalating-timeout retry per chunk"""
-    from core.llm import get_extract_llm
+    from core.llm import get_translate_llm
 
     out: List[str] = []
     for chunk in _split_chunks(text):
         resp = ""
-        # long chunks may exceed 180s in thinking mode: retry with escalating
-        # timeouts; only re-raise after all 3 attempts fail
+        # The purpose runs without thinking; the escalating timeouts stay as a guard
+        # against a slow gateway. Only re-raise after all 3 attempts fail
         for attempt, timeout in enumerate((180.0, 240.0, 300.0), 1):
             try:
                 resp = (
-                    get_extract_llm(timeout=timeout).invoke(
+                    get_translate_llm(timeout=timeout).invoke(
                         TRANSLATE_PROMPT.format(text=chunk)
                     )
                     or ""

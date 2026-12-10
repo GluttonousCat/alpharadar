@@ -154,3 +154,15 @@ def test_a_purpose_overrides_the_global_budget_and_thinking_switch(monkeypatch):
     deep = llm.LLMClient(purpose="agent")._default_kwargs()
     assert (fast["max_tokens"], fast["extra_body"]) == (4096, {"enable_thinking": False})
     assert (deep["max_tokens"], deep["extra_body"]) == (32768, {"enable_thinking": True})
+
+
+def test_the_shipped_config_keeps_thinking_off_where_text_is_only_read_or_rendered():
+    """config.yaml is the one place that decides; this reads it as the service does."""
+    from core.config import get_config
+
+    get_config()
+    for factory in (llm.get_translate_llm, llm.get_analysis_llm, llm.get_nl2sql_llm, llm.get_vision_llm):
+        assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": False}, factory
+    for factory in (llm.get_extract_llm, llm.get_agent_llm):
+        assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": True}, factory
+    assert llm.get_translate_llm().purpose == "translate"

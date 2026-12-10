@@ -1,6 +1,6 @@
 """Page-aware report inputs for extraction and single-report Q&A."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from pathlib import Path
 import re
@@ -13,6 +13,28 @@ _CHUNK_CHARS = 24_000
 _MAX_CHUNKS = 12
 _SEGMENT_CHARS = 8_000
 _QA_CHARS = 12_000
+# Where a broker's own disclosures begin. From that line on the report is certification,
+# regulatory text and rating definitions, which hold no view or forecast. The heading counts
+# only as a line of its own in the back of the report, and only where no valuation, risk or
+# catalyst text follows it: some firms say how they value a company and what could go wrong
+# inside their appendix, ahead of the regulatory text.
+_DISCLOSURES = re.compile(
+    r"^\s*(?:#{1,6}\s*)?(?:analysts?\s+certification|(?:important\s+|issuer\s+specific\s+|company\s+specific\s+)?regulatory\s+disclosures?"
+    r"|disclosure\s+section|(?:important\s+|legal\s+)?disclaimers?|ratings?\s+definitions?|(?:important\s+(?:regulatory\s+)?)?disclosures?"
+    r"|(?:additional|required|research)\s+disclosures?|disclosure\s+appendix"
+    r"|分析师(?:声明|承诺|认证)|免责(?:声明|条款)|(?:投资)?评级(?:说明|定义)|法律(?:主体)?声明|(?:特别|一般|重要)声明"
+    r"|(?:重要)?信息披露|机构销售联系人|权利披露)(?P<rest>.{0,40})$",
+    re.IGNORECASE | re.MULTILINE)
+# A table of contents names the appendix too, next to its page number.
+_TOC_ROW = re.compile(r"[|｜]|\.{3,}|…|\s\d{1,3}(?!\d)(?:\s|$)")
+# What shows that the text after a heading is still the analyst's own.
+_AHEAD = re.compile(
+    r"valuation\s+(?:methodology|method|basis|approach)|risks?\s+(?:which\s+may\s+impede|that\s+may\s+impede|to\s+(?:our|the)\s+(?:price\s+target|pt|valuation)|include)"
+    r"|(?:up|down)side\s+risks?|key\s+risks?|industry\s+view|investment\s+(?:thesis|case)|we\s+(?:value|rate)\b|our\s+(?:price\s+target|pt|valuation)\b"
+    r"|^\s*(?:#{1,6}\s*)?(?:valuation|risks?|catalysts?)\s*[:：]?\s*$",
+    re.IGNORECASE | re.MULTILINE)
+_DISCLOSURE_FROM = 0.35               # such a heading counts only in the back of the report
+_DISCLOSURE_LOOKAHEAD = 16000         # characters read after the heading for text of the analysis
 # Prefer informative sections within each band of an oversized report.
 # Match section names and measure labels rather than isolated market keywords.
 _RESEARCH_SECTIONS = tuple(re.compile(pattern, re.I) for pattern in (
@@ -134,6 +156,32 @@ def reading_status(row, document: Document) -> dict:
         status, note = "unavailable", "当前记录没有可核对的正文。"
     return {"body_status": status, "body_note": note, "pages_with_text": pages if document.page_count or pages else None,
             "page_count": document.page_count}
+
+
+def cut_disclosures(document: Document) -> tuple[Document, int | None]:
+    """The document up to the line where the firm's own disclosures begin, and the page that line
+    is on (None when nothing was cut, or when the text has no pages)."""
+    segments = document.segments
+    text = "\n".join(segment.text for segment in segments)
+    total = len(text) or 1
+    last = document.page_count or max((segment.page or 0 for segment in segments), default=0)
+    kept, at = [], 0
+    for segment in segments:
+        found = None
+        for heading in _DISCLOSURES.finditer(segment.text):
+            position = segment.page / last if segment.page and last else (at + heading.start()) / total
+            after = text[at + heading.start():at + heading.start() + _DISCLOSURE_LOOKAHEAD]
+            if position >= _DISCLOSURE_FROM and not _TOC_ROW.search(heading["rest"]) and not _AHEAD.search(after):
+                found = heading
+                break
+        if found:
+            head = segment.text[:found.start()].rstrip()
+            if head:
+                kept.append(replace(segment, text=head))
+            return replace(document, segments=kept), segment.page
+        kept.append(segment)
+        at += len(segment.text) + 1
+    return document, None
 
 
 def extraction_batches(document: Document):
