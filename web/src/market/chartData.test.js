@@ -2,6 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boundedCache, captureView, chartMarkers, chartRows, restoreView, seriesUpdate, signalMarkers } from './chartData.js'
 import { MARKER, opportunityFor } from './opportunities.js'
+import { pendingReleaseNotice } from './screenVersion.js'
+
+test('the active strategy can change before the published snapshot', () => {
+  const snapshot = { version: '60f-resonance-v1.6', latest_rules_version: '60f-resonance-v2.0' }
+  assert.equal(pendingReleaseNotice(snapshot, '2026-12-09 15:00'),
+    '运行策略 v2.0。当前显示 v1.6 快照，数据截至 2026-12-09 15:00。盘后数据校验通过后将自动更新。')
+  assert.equal(pendingReleaseNotice({ ...snapshot, version: 'v2.0' }, '2026-12-10 15:00'), null)
+  assert.equal(pendingReleaseNotice({ version: snapshot.version }, '2026-12-09 15:00'), null)
+})
 
 const bar = (time, close = 10) => ({ time, open: 10, high: 12, low: 9, close, volume: 100, ma13: 10, ma21: null })
 
