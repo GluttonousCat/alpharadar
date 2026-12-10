@@ -160,7 +160,7 @@ export default function Platform({ user, onLogout }) {
         </div>
       </aside>
 
-      <main className="main" inert={narrow && drawerOpen} ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
+      <main className="main" data-page={nav} inert={narrow && drawerOpen} ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
         {[...opened].map((key) => <div key={key} className="page-host" hidden={key !== nav}>
           <FeatureBoundary><Suspense fallback={<PageLoading />}>
             {key === 'chat' && <AgentChat />}

@@ -99,3 +99,38 @@
   --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
   font-synthesis: none;
 }
+
+/* Theme the active scroll surface, including the gutters and lazy-loading state.
+   Hidden, kept-alive reports must not select the palette for another page. */
+.main[data-page="reports"] {
+  color-scheme: dark;
+  --bg: #0e1316;
+  --bg-2: #161d21;
+  --bg-3: #212b30;
+  --bg-4: #303e44;
+  --line: #2a353a;
+  --border: #38464d;
+  --border-strong: #5f7077;
+  --text: #f0f5f5;
+  --text-2: #cedadb;
+  --text-dim: #afbec3;
+  --text-faint: #92a2a9;
+
+  --action: var(--nav-selected);
+  --on-accent: var(--bg-sidebar);
+  --accent-hover: #d2f5b7;
+  --accent: #90d9ca;
+  --accent-soft: #9edbd4;
+  --accent-strong: #c4f5ed;
+  --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
+  --success: #63d8a6;
+  --gold: #f2c16d;
+  --danger: #ff9298;
+  --violet: #c4abff;
+  --scrim: rgba(3, 8, 10, .72);
+  --shadow: 0 18px 64px rgba(0, 0, 0, .48);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-soft);
+
+  background: var(--bg);
+  color: var(--text);
+}
