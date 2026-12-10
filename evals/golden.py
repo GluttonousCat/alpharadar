@@ -8,6 +8,8 @@ Usage (from project root; needs the run store, i.e. PG):
     python -m evals.golden record --trajectories [--limit 36]
                                                          # re-ask the questions in logs/trajectories/ in their sessions
                                                          # (sessions of evaluations and smoke tests are skipped)
+    python -m evals.golden record --runs 36              # re-ask the newest web questions stored in agent.run
+                                                         # (the source once trajectory files are switched off)
     python -m evals.golden refresh                       # freeze every case again from its source run
 
 record runs each question once for real (model tokens, real tools), tags the runs with an
@@ -95,6 +97,15 @@ def _ask(text: str, session_id: str, batch: str) -> str:
 _NOT_USERS = ("golden-", "eval-", "smoke-")   # sessions made by evaluations and smoke tests
 
 
+def _stored_sessions(limit: int) -> List[Tuple[str, List[str]]]:
+    """The newest web questions in agent.run, grouped by session, each session in order."""
+    from tools.agent_runs import user_questions
+    sessions: Dict[str, List[Tuple[str, str]]] = {}
+    for row in user_questions(limit):
+        sessions.setdefault(row["session_id"], []).append((str(row["created_at"]), row["input_text"]))
+    return [(sid, [text for _, text in sorted(turns)]) for sid, turns in sessions.items()]
+
+
 def refresh(directory: Path = GOLDEN) -> List[Path]:
     """Freeze every case again from its source run, keeping its id, type, expectations and source."""
     written = []
@@ -162,6 +173,7 @@ def main() -> int:
     rec = sub.add_parser("record", help="真实运行一批问题并冻结")
     rec.add_argument("--cases", action="store_true", help="evals/agent_cases.py 的用例")
     rec.add_argument("--trajectories", action="store_true", help="logs/trajectories 里的真实问题")
+    rec.add_argument("--runs", type=int, default=0, help="agent.run 里最新的 N 个网页端真实问题")
     rec.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
     try:
@@ -189,11 +201,14 @@ def main() -> int:
     if args.trajectories:
         sessions += [(f"traj-{sid}", "auto", [{"q": q} for q in questions])
                      for sid, questions in _trajectory_sessions(args.limit)]
+    if args.runs:
+        sessions += [(f"run-{sid}", "auto", [{"q": q} for q in questions])
+                     for sid, questions in _stored_sessions(args.runs)]
     if args.limit and args.cases:
         sessions = sessions[: args.limit]
     if not sessions:
-        parser.error("record 需要 --cases 或 --trajectories")
-    paths = record(sessions, batch, "agent_cases" if args.cases else "trajectory")
+        parser.error("record 需要 --cases、--trajectories 或 --runs")
+    paths = record(sessions, batch, "agent_cases" if args.cases else "real")
     print(f"写入 {len(paths)} 条用例到 {GOLDEN} (批次 {batch})")
     return 0
 

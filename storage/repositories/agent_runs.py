@@ -233,3 +233,12 @@ def run_with_payloads(run_id: str) -> Optional[Dict[str, Any]]:
         span["output"] = resolve(span.pop("output_ref"))
     run["spans"] = spans
     return run
+
+
+def user_questions(limit: int = 36) -> List[Dict[str, Any]]:
+    """The newest answered questions people asked on the web (no evaluation runs, no CLI)."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT session_id, input_text, created_at FROM agent.run "
+            "WHERE status = 'completed' AND eval_batch_id IS NULL AND caller_scope IS NOT NULL "
+            "AND session_id IS NOT NULL ORDER BY created_at DESC LIMIT %s", (int(limit),))

@@ -79,7 +79,7 @@ def test_tools_replay_marks_unrecorded_calls(offline, monkeypatch):
     monkeypatch.setattr(llm_module, "OpenAI", lambda *a, **k: model)
     strict = run_case(_case([]), mode="tools", strict=True)
     assert strict["tool_outputs"][0]["error"].startswith("无录制") and not strict["partial_live"]
-    assert strict["unrecorded"] == [args_key("read_report", {"report_id": 8})]
+    assert len(strict["unrecorded"]) == 1 and '"report_id": 8' in strict["unrecorded"][0]
 
     model.used = 0
     from harness.mcp import get_registry
@@ -198,3 +198,13 @@ def test_trajectory_questions_skip_evaluation_and_smoke_sessions(tmp_path, monke
         (tdir / name).write_text(json.dumps({"event": "turn_start", "text": text, "ts": name}) + "\n", encoding="utf-8")
     monkeypatch.setattr(golden, "ROOT", tmp_path)
     assert golden._trajectory_sessions(0) == [("user-1-web-a", ["真问题"])]
+
+
+def test_recorded_tools_key_on_what_the_tool_receives():
+    from evals.replay import RecordedTools
+    schemas = {"q": {"properties": {"stocks": {"type": "array"}, "mode": {"type": "string", "default": "single"}}}}
+    tools = RecordedTools([{"name": "q", "args": {"stocks": ["A"], "mode": "single"}, "result": {"ok": True, "data": 1}}],
+                          strict=True, schemas=schemas)
+    # an undeclared parameter is dropped by the registry, a default is the same call
+    assert tools("q", {"stocks": ["A"], "stock": "A"}) == {"ok": True, "data": 1}
+    assert tools("q", {"stocks": ["B"]})["error"].startswith("无录制")

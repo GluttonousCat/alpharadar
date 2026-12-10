@@ -110,15 +110,31 @@ def args_key(name: str, args: Any) -> str:
 
 
 class RecordedTools:
-    """Stands in for the tool registry's call(): recorded results by (tool, args)."""
+    """Stands in for the tool registry's call(): recorded results by (tool, args).
 
-    def __init__(self, recorded: List[Dict[str, Any]], live=None, strict: bool = False):
-        self.results = {args_key(item["name"], item.get("args")): item.get("result") for item in recorded}
+    With `schemas` (tool name -> params_schema) both sides are keyed by what the tool
+    really receives: parameters it does not declare dropped (the registry drops them too)
+    and declared defaults filled in, so `mode` left out and `mode="single"` are one call."""
+
+    def __init__(self, recorded: List[Dict[str, Any]], live=None, strict: bool = False,
+                 schemas: Optional[Dict[str, Dict[str, Any]]] = None):
+        self.schemas = schemas or {}
+        self.results = {self.key(item["name"], item.get("args")): item.get("result") for item in recorded}
         self.live, self.strict = live, strict
         self.unrecorded: List[str] = []
 
+    def key(self, name: str, args: Any) -> str:
+        schema = (self.schemas.get(name) or {}).get("properties")
+        if schema and isinstance(args, dict):
+            effective = {k: v for k, v in args.items() if k in schema}
+            for param, spec in schema.items():
+                if effective.get(param) is None and isinstance(spec, dict) and "default" in spec:
+                    effective[param] = spec["default"]
+            args = effective
+        return args_key(name, args)
+
     def __call__(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        key = args_key(name, args)
+        key = self.key(name, args)
         result = self.results.get(key)
         if isinstance(result, dict) and "ok" in result:
             return result
@@ -221,7 +237,8 @@ def run_case(case: Dict[str, Any], mode: str = "tools", strict: bool = False,
     recording = case.get("recording") or {}
     registry = get_registry()
     live_call = registry.call
-    recorded_tools = RecordedTools(recording.get("tools") or [], live=live_call, strict=strict)
+    schemas = {name: spec.params_schema for name, spec in (getattr(registry, "_tools", None) or {}).items()}
+    recorded_tools = RecordedTools(recording.get("tools") or [], live=live_call, strict=strict, schemas=schemas)
     source = recorded_tools if mode in ("full", "tools") else live_call
     tool_outputs: List[Any] = []
 

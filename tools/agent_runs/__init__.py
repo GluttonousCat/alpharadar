@@ -191,6 +191,12 @@ def run_payload(run_id: str) -> Optional[Dict[str, Any]]:
     return run_with_payloads(run_id)
 
 
+def user_questions(limit: int = 36) -> List[Dict[str, Any]]:
+    """Newest answered web questions, for re-recording real questions as golden cases."""
+    from storage.repositories.agent_runs import user_questions as questions
+    return questions(limit)
+
+
 def run_head(run_id: str) -> Optional[Dict[str, Any]]:
     """Who owns a stored run and whether it is still open; None if there is no such run."""
     from storage.repositories.agent_runs import run_head as head

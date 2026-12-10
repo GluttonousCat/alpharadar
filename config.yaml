@@ -92,7 +92,7 @@ agent:
       read_report: 180          # Includes optional model Q&A.
       analyze_chain: 300
   trajectory:
-    enabled: true
+    enabled: false
     retention_days: 30          # Zero keeps all traces.
   domains:
     financial:
