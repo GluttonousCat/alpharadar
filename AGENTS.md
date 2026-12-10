@@ -209,7 +209,7 @@ vision=qwen3.8-flash。**思考开关由 `llm.enable_thinking` 全局控制（�
 | dsh 客户端接入 | [docs/agents/dsh_client.md](docs/agents/dsh_client.md) | 外部 harness(dsh/Claude Desktop)连 MCP server；stdio 握手冒烟 workflows.diagnostics.smoke_mcp_stdio |
 | 研究生产线 | [docs/research/tasks/T00_总纲_契约与分工.md](docs/research/tasks/T00_总纲_契约与分工.md) | 三Agent流水线(证据→草稿→成稿)/并行任务分派/契约 skills/research/contracts.py；方法论源 docs/research/company_industry_guide.md |
 | 内容资产管线 | [docs/agents/content_pipeline.md](docs/agents/content_pipeline.md) | 上市公司画像/公众号文章/pptgen出片；`python -m skills.content` |
-| 年报存储设计 | [docs/agents/annual_storage.md](docs/agents/annual_storage.md) | PG真相源+Milvus annual_chunks/锚点/单写路/双路召回；定稿待实现 |
+| 年报存储设计 | [docs/agents/annual_storage.md](docs/agents/annual_storage.md) | 阶段一已实现：fin.annual_doc/annual_parse/annual_section 三表，`python -m workflows.annual.ingest` 入库（先 `--all --dry-run` 预检）；Agent 用 get_annual_document / search_annual_sections 读；向量召回待 embedding 选型 |
 | Beta/Alpha Skill | [docs/agents/chain_beta_skill.md](docs/agents/chain_beta_skill.md) | 产业链种子链/三源映射/环节指数/预期差四象限；链模板规范见 `skills/beta_alpha/chains/_template.yaml`，入口 `python -m skills.beta_alpha.skills.beta\|alpha` |
 | 安全 | [docs/ops/security.md](docs/ops/security.md) | 分层防护/事件审计/加固清单 |
 | 结构优化方案 | [docs/ops/module_boundaries.md](docs/ops/module_boundaries.md) | 模块化单体/仓储收敛/DDL与Agent拆分/旧入口兼容；DDL/路由/执行/认证及财务查询已首轮收敛；遗留依赖登记并阻止新增 |

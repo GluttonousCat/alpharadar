@@ -14,11 +14,11 @@ from harness.mcp.spec import ToolError
 REGISTRY = get_registry()
 
 
-def test_33_tools_registered():
+def test_35_tools_registered():
     specs = REGISTRY.specs()
-    assert len(specs) == 33      # 30 read-only + 3 write (forge_chain/fetch_annual_report/write_article)
+    assert len(specs) == 35      # 32 read-only + 3 write (forge_chain/fetch_annual_report/write_article)
     names = [s.name for s in specs]
-    assert len(set(names)) == 33  # no duplicate names
+    assert len(set(names)) == 35  # no duplicate names
 
 
 def test_domains_cover_five_groups():
@@ -113,8 +113,8 @@ def test_manifests_consistent():
     openai_manifest = REGISTRY.openai_manifest()
     assert len(mcp_manifest) == len(REGISTRY.specs())
     assert len(openai_manifest) == len(REGISTRY.specs())
-    # Read-only filter: 30 read-only (3 write tools excluded)
-    assert len(REGISTRY.openai_manifest(include_write=False)) == 30
+    # Read-only filter: 32 read-only (3 write tools excluded)
+    assert len(REGISTRY.openai_manifest(include_write=False)) == 32
     for entry in mcp_manifest:
         assert set(entry) == {"name", "description", "inputSchema"}
     for entry in openai_manifest:
