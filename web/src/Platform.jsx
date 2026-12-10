@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import FeatureBoundary from './components/FeatureBoundary'
+import { PageVisibility } from './hooks/usePageVisible'
 import NavIcon from './components/NavIcon'
 import brandMark from './assets/favicon.svg?no-inline'
 import { whenIdle } from './lib/idle'
@@ -24,7 +25,7 @@ const QuantDashboard = lazy(() => import('./quant/QuantDashboard'))
 
 // The daily pages stay mounted once opened: switching back keeps filters, the selected
 // stock and scroll position, and an answer still streaming in the chat keeps going.
-const KEEP_ALIVE = new Set(['chat', 'market', 'reports'])
+const KEEP_ALIVE = new Set(['chat', 'market', 'reports', 'quant', 'chain'])
 
 // Navigation definition: items with adminOnly are greyed out and unclickable for non-admins
 
@@ -45,13 +46,22 @@ export default function Platform({ user, onLogout }) {
   const isAdmin = user?.role === 'admin'
   const isSuper = isAdmin && user?.is_super_admin === true
   const sidebarToggle = useRef(null)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 700px)').matches)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [desktopCollapsed, setDesktopCollapsed] = useState(() => {
     try {
       const saved = localStorage.getItem(SIDEBAR_PREFERENCE)
       if (saved === 'true' || saved === 'false') return saved === 'true'
     } catch { /* Storage restrictions must not prevent navigation. */ }
-    return window.matchMedia('(max-width: 700px)').matches
+    return false
   })
+  const sidebarCollapsed = narrow ? !drawerOpen : desktopCollapsed
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 700px)')
+    const resize = () => { setNarrow(media.matches); setDrawerOpen(false) }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const [nav, setNav] = useState(() => {
     const target = NAV.find((n) => n.key === window.location.hash.slice(1))
     return target && !(target.adminOnly && !isAdmin) && !(target.superOnly && !isSuper) ? target.key : 'chat'
@@ -95,12 +105,13 @@ export default function Platform({ user, onLogout }) {
   }, [nav])
 
   useEffect(() => {
-    try { localStorage.setItem(SIDEBAR_PREFERENCE, String(sidebarCollapsed)) }
+    try { localStorage.setItem(SIDEBAR_PREFERENCE, String(desktopCollapsed)) }
     catch { /* Keep the current layout usable without persistent storage. */ }
-  }, [sidebarCollapsed])
+  }, [desktopCollapsed])
 
   function collapseSidebar() {
-    setSidebarCollapsed(true)
+    if (narrow) setDrawerOpen(false)
+    else setDesktopCollapsed(true)
     sidebarToggle.current?.focus()
   }
 
@@ -114,7 +125,7 @@ export default function Platform({ user, onLogout }) {
             <div className="brand-name">Alpha Finance Radar</div>
             <div className="brand-sub">Insight Engine</div>
           </div>
-          <button ref={sidebarToggle} type="button" className="sidebar-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!sidebarCollapsed} aria-controls="platform-navigation">
+          <button ref={sidebarToggle} type="button" className="sidebar-toggle" onClick={() => narrow ? setDrawerOpen(!drawerOpen) : setDesktopCollapsed(!desktopCollapsed)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!sidebarCollapsed} aria-controls="platform-navigation">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /><path d={sidebarCollapsed ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3'} /></svg>
           </button>
         </div>
@@ -125,11 +136,12 @@ export default function Platform({ user, onLogout }) {
               <button
                 key={n.key}
                 className={nav === n.key ? 'on' : ''}
+                data-section={n.key === 'monitor' ? 'admin' : undefined}
                 disabled={locked}
                 title={locked ? `${n.label}（仅管理员可用）` : n.label}
                 aria-label={locked ? `${n.label}（仅管理员可用）` : n.label}
                 aria-current={nav === n.key ? 'page' : undefined}
-                onClick={() => { setNav(n.key); if (window.matchMedia('(max-width: 700px)').matches) collapseSidebar() }}
+                onClick={() => { setNav(n.key); if (drawerOpen) collapseSidebar() }}
               >
                 <span className="nav-icon" aria-hidden="true"><NavIcon name={locked ? 'lock' : n.key} /></span><span className="nav-label">{n.label}</span>
               </button>
@@ -137,30 +149,30 @@ export default function Platform({ user, onLogout }) {
           })}
         </nav>
         <div className="side-foot">
-          <div className="user-chip" title={`${user.display_name || user.username} · ${isAdmin ? '管理员' : '研究员'}`}>
+          <div className="user-chip" title={`${user.display_name || user.username} · ${isSuper ? '超级管理员' : isAdmin ? '管理员' : '研究员'}`}>
             <span className="avatar">{(user.display_name || user.username || '?').slice(0, 1).toUpperCase()}</span>
             <div className="user-meta">
               <div className="user-name">{user.display_name || user.username}</div>
-              <div className="user-role">{isAdmin ? '管理员' : '研究员'}</div>
+              <div className="user-role">{isSuper ? '超级管理员' : isAdmin ? '管理员' : '研究员'}</div>
             </div>
           </div>
           <button className="btn ghost logout-btn" onClick={onLogout} aria-label="退出登录" title="退出登录"><svg className="logout-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M9 12h12m-4-4 4 4-4 4" /></svg><span className="nav-label">退出登录</span></button>
         </div>
       </aside>
 
-      <main className="main" ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
+      <main className="main" inert={narrow && drawerOpen} ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
         {[...opened].map((key) => <div key={key} className="page-host" hidden={key !== nav}>
           <FeatureBoundary><Suspense fallback={<PageLoading />}>
             {key === 'chat' && <AgentChat />}
             {key === 'market' && <StockDashboard key={user.username} user={user} />}
-            {key === 'reports' && <Reports />}
+            {key === 'reports' && <Reports visible={nav === key} />}
+            {key === 'chain' && <ChainView visible={nav === key} canEdit={isAdmin} />}
+            {key === 'quant' && <PageVisibility.Provider value={nav === key}><QuantDashboard /></PageVisibility.Provider>}
           </Suspense></FeatureBoundary>
         </div>)}
         {!KEEP_ALIVE.has(nav) && <FeatureBoundary key={nav}><Suspense fallback={<PageLoading />}>
-        {nav === 'quant' && <QuantDashboard />}
-        {nav === 'chain' && <ChainView canEdit={isAdmin} />}
         {nav === 'monitor' && isAdmin && <Monitor />}
-        {nav === 'users' && isSuper && <UserAdmin />}
+        {nav === 'users' && isSuper && <UserAdmin currentUserId={user.user_id} />}
         </Suspense></FeatureBoundary>}
       </main>
     </div>

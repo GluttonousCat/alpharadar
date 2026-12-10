@@ -18,7 +18,7 @@ function Task({ row, active = false }) {
       <span className="obs-time" title={`开始：${time(row.started_at)}\n更新：${time(row.updated_at)}`}>{time(row.updated_at)} · {duration(row)}</span>
     </summary>
     <div className="obs-task-body">
-      {progress && <div className="obs-progress"><progress max={row.total} value={row.completed} /><span>{row.completed} / {row.total} · {Math.min(100, row.completed / row.total * 100).toFixed(0)}%</span></div>}
+      {progress && <div className="obs-progress"><progress aria-label={row.label} max={row.total} value={row.completed} /><span>{row.completed} / {row.total} · {Math.min(100, row.completed / row.total * 100).toFixed(0)}%</span></div>}
       {row.warning && <p className="mon-err">{row.warning}</p>}
       <p className="mon-dim">开始 {time(row.started_at)} · 最近更新 {time(row.updated_at)}{row.pid ? ` · PID ${row.pid}` : ''}{row.parent_id ? ' · 流水线子任务' : ''}</p>
       {!!row.events?.length && <ol className="obs-events">{row.events.slice(-12).reverse().map((event, i) => <li key={i}><time>{time(event.at)}</time><span>{event.text}</span></li>)}</ol>}
@@ -54,7 +54,7 @@ function LogViewer({ live }) {
       <label><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />跟随末尾</label>
       <button className="btn ghost" onClick={() => setReload((n) => n + 1)}>刷新</button>
     </div>
-    <div className="obs-log-meta"><span>最新500行 · {data?.truncated ? '已截取日志尾部 · ' : ''}敏感字段已脱敏</span><span>{data ? `更新于 ${time(data.updated_at)}` : '读取日志…'}</span></div>
+    <div className="obs-log-meta"><span>最新 500 行 · {data?.truncated ? '已截取日志尾部 · ' : ''}敏感字段已脱敏</span><span>{data ? `更新于 ${time(data.updated_at)}` : '读取日志…'}</span></div>
     {error && <p className="mon-err" role="alert">{error}</p>}
     <div className="obs-terminal" ref={terminal} tabIndex={0} aria-label="运行日志">
       {data?.lines.map((line, index) => <div key={index} className={`obs-line ${line.level}`}>{line.text || ' '}</div>)}
@@ -63,7 +63,7 @@ function LogViewer({ live }) {
   </section>
 }
 
-export default function BackgroundMonitor({ state, mode, live }) {
+export default function BackgroundMonitor({ state, mode, live, connected }) {
   const [kind, setKind] = useState('ALL')
   const [onlyErrors, setOnlyErrors] = useState(false)
   if (mode === 'logs') return <LogViewer live={live} />
@@ -74,9 +74,9 @@ export default function BackgroundMonitor({ state, mode, live }) {
   const matches = (row) => (kind === 'ALL' || row.kind === kind) && (!onlyErrors || ['failed', 'partial', 'interrupted', 'unknown'].includes(row.status))
   const failures = history.filter((row) => ['failed', 'partial', 'interrupted', 'unknown'].includes(row.status)).length
   return <div className="obs-background">
-    <div className="obs-summary"><span><b>{active.length}</b> 正在运行 / 排队</span><span><b>{history.filter((row) => row.status === 'completed').length}</b> 最近完成</span><span className={failures ? 'mon-err' : ''}><b>{failures}</b> 需关注</span><small>最近运行记录 · 每2秒更新</small></div>
+    <div className="obs-summary"><span><b>{active.length}</b> 正在运行 / 排队</span><span><b>{history.filter((row) => row.status === 'completed').length}</b> 最近完成</span><span className={failures ? 'mon-err' : ''}><b>{failures}</b> 需关注</span><small>{!live ? '已暂停更新' : connected ? '每 2 秒更新' : '等待新数据'}</small></div>
     <div className="obs-receipts">{state?.receipts?.map((receipt) => <div key={receipt.label}><strong>{receipt.label}</strong><span>{STATUS[receipt.status] || receipt.status || '暂无回执'}</span><p>{receipt.detail}</p><small>回执更新 {time(receipt.updated_at)}</small></div>)}</div>
-    <div className="obs-toolbar"><select aria-label="任务类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ALL">全部任务类型</option>{[...kinds].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><label><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />只看异常</label><span className="mon-dim">展开任务查看阶段记录；下载反检测等待属于正常运行。</span></div>
+    <div className="obs-toolbar"><select aria-label="任务类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ALL">全部任务类型</option>{[...kinds].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><label><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />只看异常</label><span className="mon-dim">展开任务查看阶段记录。下载间隔内的等待属于正常运行。</span></div>
     <h3>当前任务</h3>
     {active.filter(matches).map((row) => <Task key={row.id} row={row} active />)}
     {!active.filter(matches).length && <div className="obs-idle">当前没有匹配的运行任务，后台将按原定计划执行。</div>}

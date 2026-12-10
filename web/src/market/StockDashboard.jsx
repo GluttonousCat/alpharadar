@@ -26,7 +26,9 @@ const LimitBoard = lazy(() => import('./LimitBoard'))
 // One list entry. Selecting a stock or starring one re-renders only the rows it changes.
 const StockRow = memo(function StockRow({ row: r, selected, starred, industries, onSelect, onToggleStar }) {
   return <div className={`trend-stock-row ${selected ? 'selected' : ''}`}>
-    <button className="trend-star" aria-label={`${starred ? '移出' : '加入'}自选 ${r.name}`} onClick={() => onToggleStar(r.ts_code)}>{starred ? '★' : '☆'}</button>
+    <button className="trend-star" aria-label={`${starred ? '移出' : '加入'}自选 ${r.name}`} onClick={() => onToggleStar(r.ts_code)} aria-pressed={starred}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill={starred ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="m12 2 3.1 6.3 7 1-5 4.9 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5-4.9 7-1z" /></svg>
+    </button>
     <button className="trend-stock-select" data-code={r.ts_code} aria-current={selected ? 'true' : undefined} onClick={() => onSelect(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board || "未分类"}</small><OpportunityBadge value={r} /></span><span><b className={r.eligible ? 'trend-accent' : ''}>{r.score.toFixed(2)}</b><small className={r.eligible ? 'trend-accent' : ''}>{r.state}</small></span></button>
   </div>
 })
@@ -133,6 +135,23 @@ export default function StockDashboard({ user }) {
   const lookup = match && `${match[1]}.${match[2] || (/^(?:[48]|92)/.test(match[1]) ? 'BJ' : match[1].startsWith('6') ? 'SH' : 'SZ')}`
   const selected = rows.find((r) => r.ts_code === code)
   const listRef = useRef(null)
+  const detailRef = useRef(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filterCount = [index, board, pattern].filter(Boolean).length
+  const selectStock = useCallback((next) => {
+    setCode(next)
+    // Only a deliberate selection in a stacked layout moves the reader to the chart.
+    const panel = detailRef.current
+    if (panel?.querySelector('.trend-back')?.getClientRects().length) {
+      panel.focus({ preventScroll: true })
+      panel.scrollIntoView({ block: 'start' })
+    }
+  }, [])
+  function backToList() {
+    const row = listRef.current?.querySelector('[aria-current="true"]')
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'center' })
+  }
   // ↑/↓ move through the visible list; focus follows so the list scrolls with it.
   function onListKeyDown(e) {
     if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey) return
@@ -182,7 +201,7 @@ export default function StockDashboard({ user }) {
   return <div className="trend-board page-frame">
     <header className="page-head">
       <div><h1>股票行情</h1><p>{section === 'review' ? '比较行业权重表现与个股参与度' : section === 'limits' ? '查看涨停梯队与行业分布' : section === 'tracking' ? '跟踪每次入选后的走势' : section === 'intraday' ? '按已收盘的60F轮次查看信号' : releaseMode ? '60F 底部反转与趋势回调' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会 · 低位反转 / 趋势回调 / 缺口守稳' : freshMode ? '60F低位早期反转 · 日K确认入场 · M8 / M13 / M21' : '60F确定趋势 · 日K确认入场 · M8 / M13 / M21' : dualMode ? '60F趋势筛选 · 趋势回调 · 阴跌与砸坑反弹' : '以主趋势筛选机会，让每一次关注都有依据。'}</p></div>
-      {section !== 'limits' && section !== 'review' && <div className="page-actions">{section === 'screen' && <span className="trend-offline">● 盘后研究</span>}<button className="btn ghost" disabled={busy} onClick={refreshSnapshot}>{busy ? '读取中…' : '刷新快照'}</button></div>}
+      {section !== 'limits' && section !== 'review' && <div className="page-actions">{section === 'screen' && <span className="trend-offline">盘后研究</span>}<button className="btn ghost" disabled={busy} onClick={refreshSnapshot}>{busy ? '读取中…' : '刷新快照'}</button></div>}
     </header>
     <nav className="page-tabs market-section-tabs" aria-label="股票行情功能"><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button><button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
     {section === 'review' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘后解读…</div>}><ClosingReview revision={snapshot?.run_id} /></Suspense> : section === 'limits' ? <Suspense fallback={<div className="trend-placeholder">正在打开涨停看板…</div>}><LimitBoard /></Suspense> : section === 'intraday' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘中观察…</div>}><IntradayWatch industries={industries} query={intradayQuery} onQueryChange={setIntradayQuery} /></Suspense> : section === 'tracking' ? <Suspense fallback={<div className="trend-placeholder">正在打开信号跟踪…</div>}><SignalTracking revision={`${snapshot?.run_id || ''}:${chartRevision}`} industries={industries} /></Suspense> : <>
@@ -191,31 +210,47 @@ export default function StockDashboard({ user }) {
       <div className="trend-skeleton-cards">{[0, 1, 2, 3].map((i) => <span key={i} />)}</div>
       <div className="trend-skeleton-body"><span /><span /></div>
     </div>}
-    <MarketFreshness value={freshness} />
     {releaseMode && lookup && !rows.some((r) => r.ts_code === lookup) && <HistoryChart code={lookup} snapshot={snapshot} />}
     {snapshot && <>
-      <MarketBreadth value={meta.market_breadth} />
-      {releaseMode && <p className="trend-list-note">{meta.method} 当前计划总仓上限 {Math.round(meta.market_policy.exposure_cap * 100)}%{meta.market_policy.risk_multiplier === 0 && '，暂停新仓'}。</p>}
       {snapshot.latest_rules_version && snapshot.version !== snapshot.latest_rules_version && <div className="trend-notice">当前沿用已发布的策略规则，新版规则尚未启用。行情更新会重算现有规则，数据日期以更新状态为准。</div>}
-      <div className="trend-cards">
-        <div><span>扫描股票池</span><strong>{meta.universe.toLocaleString()}<small>只</small></strong><p>{meta.config.universe_scope === 'sh_sz_non_st' ? '沪深 A 股 · 排除 ST 与退市' : freshMode || releaseMode ? '非ST上市股票 · 按板块区分' : '五指数成分去重'}</p></div>
-        <div className="trend-card-accent"><span>{releaseMode ? '次日开盘候选' : mtfMode ? '日K入场候选' : dualMode ? '两类机会确认' : earlyMode ? '启动第2—4阳候选' : '规则通过'}</span><strong>{viewMeta.eligible}<small>只</small></strong><p>{meta.opportunity_patterns ? `趋势回调 ${meta.opportunity_patterns.trend_pullback || 0} · 反转候选 ${meta.opportunity_patterns.base_rebound || 0}` : riskMode ? `首次回调 ${viewMeta.patterns?.["趋势首次回调"] || 0} · 缺口 ${viewMeta.patterns?.["低位缺口守稳"] || 0}` : freshMode ? `阴跌 ${viewMeta.patterns?.["阴跌反转"] || 0} · 深坑 ${viewMeta.patterns?.["深坑反转"] || 0}` : dualMode ? `趋势回调 ${viewMeta.patterns?.['趋势回调'] || 0} · 修复 ${viewMeta.patterns?.[mtfMode ? '止跌修复' : '阴跌/砸坑反弹'] || 0}` : earlyMode ? `2阳 ${viewMeta.states['启动第2阳'] || 0} · 3阳 ${viewMeta.states['启动第3阳'] || 0} · 4阳 ${viewMeta.states['启动第4阳'] || 0}` : `突破 ${viewMeta.states['突破候选'] || 0} · 回踩 ${viewMeta.states['回踩候选'] || 0}`}</p></div>
-        <div><span>{releaseMode ? '盘后观察' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会观察' : freshMode ? '60F早期反转观察' : '60F趋势就绪' : earlyMode ? '首阳观察' : '趋势观察'}</span><strong>{releaseMode ? meta.opportunity_watch : mtfMode ? (riskMode ? meta.opportunity_watch : freshMode ? meta.reversal_watch : meta.trend_ready) || 0 : viewMeta.states[earlyMode ? '首阳观察' : '趋势观察'] || 0}<small>只</small></strong><p>{releaseMode ? '先看60F量价，再结合30F、行业和大盘筛选' : meta.parent_context_version ? '区分上涨回调再起与下跌/整理中的反转候选' : mtfMode ? '仍须日K转强确认，不直接买入' : meta.config.track_swing_context ? `回调再起 ${viewMeta.states['回调再起观察'] || 0} 只见“再起”` : earlyMode ? '启动待确认，不预判后续连阳' : '保留趋势，等待确认'}</p></div>
-        <div><span>{mtfMode ? '日K' : '60F'}策略截止 · 上海时间</span><strong className="trend-date">{dateLabel(viewAsOf)}</strong><p>行情最新 {dateLabel(viewMeta.data_latest)}</p></div>
-      </div>
+      <section className="trend-overview" aria-label="盘后筛选与市场广度">
+        <div className="trend-cards">
+          <div className="trend-card-accent"><span>{releaseMode ? '次日开盘候选' : mtfMode ? '日K入场候选' : dualMode ? '两类机会确认' : earlyMode ? '启动第2—4阳候选' : '规则通过'}</span><strong>{viewMeta.eligible}<small>只</small></strong><p>{meta.opportunity_patterns ? `趋势回调 ${meta.opportunity_patterns.trend_pullback || 0} · 反转候选 ${meta.opportunity_patterns.base_rebound || 0}` : riskMode ? `首次回调 ${viewMeta.patterns?.["趋势首次回调"] || 0} · 缺口 ${viewMeta.patterns?.["低位缺口守稳"] || 0}` : freshMode ? `阴跌 ${viewMeta.patterns?.["阴跌反转"] || 0} · 深坑 ${viewMeta.patterns?.["深坑反转"] || 0}` : dualMode ? `趋势回调 ${viewMeta.patterns?.['趋势回调'] || 0} · 修复 ${viewMeta.patterns?.[mtfMode ? '止跌修复' : '阴跌/砸坑反弹'] || 0}` : earlyMode ? `2阳 ${viewMeta.states['启动第2阳'] || 0} · 3阳 ${viewMeta.states['启动第3阳'] || 0} · 4阳 ${viewMeta.states['启动第4阳'] || 0}` : `突破 ${viewMeta.states['突破候选'] || 0} · 回踩 ${viewMeta.states['回踩候选'] || 0}`}</p></div>
+          <div><span>{releaseMode ? '盘后观察' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会观察' : freshMode ? '60F早期反转观察' : '60F趋势就绪' : earlyMode ? '首阳观察' : '趋势观察'}</span><strong>{releaseMode ? meta.opportunity_watch : mtfMode ? (riskMode ? meta.opportunity_watch : freshMode ? meta.reversal_watch : meta.trend_ready) || 0 : viewMeta.states[earlyMode ? '首阳观察' : '趋势观察'] || 0}<small>只</small></strong><p>{releaseMode ? '结合60F量价、30F、行业和大盘筛选' : meta.parent_context_version ? '区分上涨回调再起与下跌/整理中的反转候选' : mtfMode ? '仍须日K转强确认，不直接买入' : meta.config.track_swing_context ? `回调再起 ${viewMeta.states['回调再起观察'] || 0} 只见“再起”` : earlyMode ? '启动待确认，不预判后续连阳' : '保留趋势，等待确认'}</p></div>
+          <div><span>扫描股票池</span><strong>{meta.universe.toLocaleString()}<small>只</small></strong><p>{meta.config.universe_scope === 'sh_sz_non_st' ? '沪深 A 股 · 排除 ST 与退市' : freshMode || releaseMode ? '非ST上市股票 · 按板块区分' : '五指数成分去重'}</p></div>
+        </div>
+        <MarketBreadth value={meta.market_breadth} />
+        <MarketFreshness value={freshness}>
+          <span>{mtfMode ? '日K' : '60F'}策略截止 <b>{dateLabel(viewAsOf)}</b><span className="trend-timezone">（上海时间）</span></span>
+          <span>行情最新 {dateLabel(viewMeta.data_latest)}</span>
+          {releaseMode && <span className={meta.market_policy.risk_multiplier === 0 ? 'trend-risk' : ''}>
+            计划总仓上限 {Math.round(meta.market_policy.exposure_cap * 100)}%{meta.market_policy.risk_multiplier === 0 && '，暂停新仓'}
+          </span>}
+        </MarketFreshness>
+      </section>
       {(stale || viewMeta.data_latest.slice(0, 10) !== viewAsOf.slice(0, 10)) && <div className="trend-notice">{stale ? '当前为历史快照。' : ''} 复权因子截至 {meta.factor_latest}，策略只使用已完整验证的数据。刷新读取已发布结果；全池计算由离线任务完成。</div>}
       <section className="trend-workspace">
         <aside className="trend-stock-panel">
-          <div className="trend-search"><span>⌕</span><input aria-label="搜索股票" placeholder="名称 / 六位代码复盘 / 二级行业" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-          <select aria-label="指数成分池" value={index} onChange={(e) => setIndex(e.target.value)}><option value="">全部股票（可按指数缩小）</option>{Object.entries(INDICES).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select>
-          <select aria-label="上市板块" value={board} onChange={e => setBoard(e.target.value)}><option value="">全部板块</option>{(meta.config.universe_scope === 'sh_sz_non_st' ? ['主板', '创业板', '科创板'] : ['主板', '创业板', '科创板', '北交所']).map(b => <option key={b} value={b}>{b}{meta.boards?.[b] != null ? ` · ${meta.boards[b]}` : ''}</option>)}</select>
+          <div className="trend-filter-bar">
+            <div className="trend-search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="m15 15 6 6" /></svg>
+              <input type="search" aria-label="搜索股票" placeholder="名称 / 六位代码 / 行业" title="输入六位代码复盘，也可按股票名称或二级行业搜索" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <button className="trend-filter-toggle" aria-expanded={filtersOpen} aria-controls="stock-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+              筛选{filterCount > 0 && ` · ${filterCount}`}
+            </button>
+          </div>
+          <div id="stock-filters" className={`trend-filters${filtersOpen ? ' open' : ''}`}>
+            <select aria-label="指数成分池" value={index} onChange={(e) => setIndex(e.target.value)}><option value="">全部股票</option>{Object.entries(INDICES).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select>
+            <select aria-label="上市板块" value={board} onChange={e => setBoard(e.target.value)}><option value="">全部板块</option>{(meta.config.universe_scope === 'sh_sz_non_st' ? ['主板', '创业板', '科创板'] : ['主板', '创业板', '科创板', '北交所']).map(b => <option key={b} value={b}>{b}{meta.boards?.[b] != null ? ` · ${meta.boards[b]}` : ''}</option>)}</select>
+            {(dualMode || freshMode || riskMode) && <select aria-label="机会类型" value={pattern} onChange={e=>setPattern(e.target.value)}><option value="">趋势回调 / 底部反转 · 全部</option><option value="trend_pullback">↑ 趋势回调（含首次与后续）</option><option value="base_rebound">■ 底部反转（含阴跌 / 深坑修复）</option></select>}
+          </div>
           {freshMode && <p className="trend-list-note">{meta.parent_context_version ? '先看日K母趋势，再看60F局部触发；观察标记不等于入场确认。' : riskMode ? '底部反转与趋势回调分别观察；以结构失效距离衡量风险，首次与后续回调保留细分。' : '观察阴跌 / 深坑后的早期反转；观察标记不代表已经确认底部。'}</p>}
-          {(dualMode || freshMode || riskMode) && <select aria-label="机会类型" value={pattern} onChange={e=>setPattern(e.target.value)}><option value="">趋势回调 / 底部反转 · 全部</option><option value="trend_pullback">↑ 趋势回调（含首次与后续）</option><option value="base_rebound">■ 底部反转（含阴跌 / 深坑修复）</option></select>}
-          <div className="trend-tabs">{[['candidate', (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', '观察'], ['star', '自选'], ['all', '全部']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} onClick={() => setMode(key)}>{label}{key === 'star' ? ` ${stars.length}` : ''}</button>)}</div>
-          <div className="trend-list-heading"><span><ScreenVersionBadge version={snapshot.version} />　{rows.length} 只股票 · {meta.config.selection_mode === 'resonance' ? `＞${meta.tracking_min_score}` : `≥${MIN_DISPLAY_SCORE}`}分</span><select aria-label="排序" value={sort} onChange={(e) => setSort(e.target.value)}><option value="score">评分排序</option>{meta.config.allocation_revision && <option value="allocation">次日候选优先级</option>}<option value="efficiency">{freshMode ? "反转起点新近排序" : "趋势效率排序"}</option><option value="risk">风险距离排序</option></select><button onClick={exportCsv} title="导出当前筛选" aria-label="导出当前筛选">↓</button></div>
+          <div className="trend-tabs" role="group" aria-label="名单类型">{[['candidate', (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', '观察'], ['star', '自选'], ['all', '全部']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} aria-pressed={mode === key} onClick={() => setMode(key)}>{label}{key === 'star' ? ` ${stars.length}` : ''}</button>)}</div>
+          <div className="trend-list-heading"><span><ScreenVersionBadge version={snapshot.version} /> <span>{rows.length} 只 · {meta.config.selection_mode === 'resonance' ? `＞${meta.tracking_min_score}` : `≥${MIN_DISPLAY_SCORE}`}分</span></span><select aria-label="排序" value={sort} onChange={(e) => setSort(e.target.value)}><option value="score">评分排序</option>{meta.config.allocation_revision && <option value="allocation">次日候选优先级</option>}<option value="efficiency">{freshMode ? "反转起点新近排序" : "趋势效率排序"}</option><option value="risk">风险距离排序</option></select><button onClick={exportCsv} title="导出当前筛选" aria-label="导出当前筛选"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg></button></div>
           <div className="trend-stock-list" ref={listRef} onKeyDown={onListKeyDown} aria-busy={query !== deferredQuery} title="选中股票后可用 ↑/↓ 切换">
             {rows.slice(0, visibleCount).map((r) => <StockRow key={r.ts_code} row={r} selected={code === r.ts_code} starred={stars.includes(r.ts_code)}
-              industries={industries} onSelect={setCode} onToggleStar={toggleStar} />)}
+              industries={industries} onSelect={selectStock} onToggleStar={toggleStar} />)}
             {rows.length > visibleCount && <button className="btn ghost" onClick={() => setVisibleCount(n => n + 250)}>继续显示（已显示 {visibleCount} / {rows.length}）</button>}
             {!rows.length && <div className="trend-empty">{query.trim() ? <>
               <p>当前筛选条件下未找到匹配标的。</p>
@@ -223,11 +258,12 @@ export default function StockDashboard({ user }) {
                 setIntradayQuery(query.trim())
                 setSection('intraday')
               }}>到盘中观察查「{query.trim()}」</button>
-            </> : mode === 'star' ? '暂无自选，点击股票旁的 ☆ 添加。' : '当前条件下没有股票。可切换“全部”查看过滤原因。'}</div>}
+            </> : mode === 'star' ? '暂无自选，点击股票旁的星标添加。' : '当前条件下没有股票。可切换“全部”查看过滤原因。'}</div>}
           </div>
         </aside>
-        <div className="trend-detail-panel">
+        <div className="trend-detail-panel" ref={detailRef} tabIndex={-1} role="region" aria-label={selected ? `${selected.name} 走势与筛选依据` : '个股详情'}>
           {selected ? <>
+            <button className="trend-back" onClick={backToList}>返回股票列表</button>
             <div className="trend-stock-title"><div><h2>{selected.name} <small>{selected.ts_code} · {selected.board || "未分类"}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h2><p>{selected.indices.map((i) => INDICES[i] || i).join(' / ')} <span>· 名单日期 {selected.membership_date}</span></p></div><div className="trend-selected-tags"><ScreenVersionBadge version={snapshot.version} /><OpportunityBadge value={selected} /><span className={`trend-state ${selected.eligible ? 'passed' : ''}`}>{selected.state}</span></div></div>
             {selected.parent_trend_label && <p className="trend-parent-info"><b>母趋势：{selected.parent_trend_label}</b>{selected.parent_pullback_bars > 0 && <span> · 已观察回调 {selected.parent_pullback_bars} 根日K</span>}{selected.local_trigger_label && <span> · 触发：{selected.local_trigger_label}</span>}<small>日K背景截至 {dateLabel(selected.parent_context_end)}；保留原信号状态与风险检查。</small></p>}
             {dualMode && <p className="trend-startup-info">原信号类型：{selected.pattern_label || '等待有效形态'} · {mtfMode ? '60F趋势 → 日K入场' : `筛选周期：${SCREEN_TIMEFRAME}`}</p>}
@@ -258,7 +294,7 @@ export default function StockDashboard({ user }) {
             {detail?.version_notice && <div className="trend-notice">{detail.version_notice}</div>}
             <div className="trend-check-title"><h3>{mtfMode ? '日K' : '60F'} · 为什么{selected.eligible ? '入选' : '未入选'}</h3><span>质量分用于排序，不代表胜率</span></div>
             {selected.checks?.length ? <div className="trend-checks">{selected.checks.map((c) => <div key={c.key} className={c.passed ? 'passed' : ''}><span>{c.passed ? '✓' : '−'}</span><div><b>{c.label}</b><small>{c.rule}</small></div></div>)}</div> : <div className="trend-notice">{selected.reason}</div>}
-          </> : <div className="trend-placeholder">从左侧选择一只股票，查看趋势与筛选依据。</div>}
+          </> : <div className="trend-placeholder">请选择一只股票，查看趋势与筛选依据。</div>}
         </div>
       </section>
       <section className="trend-method"><button aria-expanded={rulesOpen} onClick={() => setRulesOpen(!rulesOpen)}><span>策略说明 <small>{snapshot.version} · 视频理念 → 可解释规则</small></span><span>{rulesOpen ? '−' : '+'}</span></button>{rulesOpen && <div>{releaseMode ? <p>{meta.method}</p> : <>

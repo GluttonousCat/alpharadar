@@ -6,26 +6,28 @@ import Markdownish from '../components/Markdownish'
 import { splitStable } from '../components/markdownSplit'
 import { frameBatcher } from '../lib/frameBatch'
 import useChatWorkspace from './useChatWorkspace'
+import NavIcon from '../components/NavIcon'
+import { CHAT_LIMIT, MESSAGE_LIMIT } from './history'
 import brandMark from '../assets/favicon.svg?no-inline'
 import './chat.css'
 
 const EXAMPLES = [
-  { label: '查财务', text: '中际旭创 2025 年净利润是多少？' },
-  { label: '看产业链', text: 'AI 算力产业链有哪些环节？' },
-  { label: '读研报', text: '近期研报如何看待中际旭创的业绩？' },
-  { label: '做对比', text: '中际旭创和新易盛的毛利率有何差异？' },
+  { icon: 'market', label: '查财务', text: '中际旭创 2025 年净利润是多少？' },
+  { icon: 'chain', label: '看产业链', text: 'AI 算力产业链有哪些环节？' },
+  { icon: 'reports', label: '读研报', text: '近期研报如何看待中际旭创的业绩？' },
+  { icon: 'quant', label: '做对比', text: '中际旭创和新易盛的毛利率有何差异？' },
 ]
 
 const AnswerMarkdown = memo(Markdownish)
 
 // Answer type badge: SSE data events carry intent; frontend shows an icon per type
 const INTENT_META = {
-  agent: { icon: '🤖', label: '智能对话' },
-  query: { icon: '📊', label: '财务数据' },
-  compare: { icon: '⚖️', label: '对比分析' },
-  report: { icon: '📄', label: '研报解读' },
-  chain: { icon: '🔗', label: '产业链' },
-  alpha: { icon: '🎯', label: '预期差' },
+  agent: { icon: 'chat', label: '智能对话' },
+  query: { icon: 'market', label: '财务数据' },
+  compare: { icon: 'quant', label: '对比分析' },
+  report: { icon: 'reports', label: '研报解读' },
+  chain: { icon: 'chain', label: '产业链' },
+  alpha: { icon: 'quant', label: '预期差' },
 }
 
 const NAME_COLS = ['stock_name', 'name']
@@ -115,22 +117,22 @@ const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copie
           <div className="chat-body">
             {INTENT_META[m.intent] && (
               <div className={`chat-type-badge ${m.intent}`}>
-                <span className="icon">{INTENT_META[m.intent].icon}</span>
+                <NavIcon name={INTENT_META[m.intent].icon} />
                 {INTENT_META[m.intent].label}
               </div>
             )}
             {m.stages?.length > 0 ? (
               <details className="chat-process"><summary>{streaming ? (m.stage || "正在生成回答") : `研究过程 · ${m.stages.length} 个步骤`}</summary><div className="agent-steps">
                 {m.stages.map((s, j) => {
-                  // Same batch (>1 call) is a parallel group: prefix the first entry with a ⚡并行×N label, indent within the batch
+                  // Same batch (>1 call) is a parallel group: prefix the first entry with a 并行×N label, indent within the batch
                   const prev = m.stages[j - 1]
                   const parallel = s.batch != null && s.batchSize > 1
                   const firstOfBatch = parallel && (!prev || prev.batch !== s.batch)
                   return (
                     <Fragment key={j}>
-                      {firstOfBatch && <div className="agent-batch-label">⚡ 并行 ×{s.batchSize}</div>}
+                      {firstOfBatch && <div className="agent-batch-label">并行 ×{s.batchSize}</div>}
                       <div className={`agent-step ${parallel ? 'batched' : ''} ${s.failed ? 'failed' : s.ok ? 'ok' : 'active'}`}>
-                        <span className="agent-dot">{s.failed ? '⚠' : s.ok ? '✓' : ''}</span>
+                        <span className="agent-dot">{s.failed ? '!' : s.ok ? '✓' : ''}</span>
                         {s.message}{s.meta ? ` (${s.meta})` : ''}
                       </div>
                     </Fragment>
@@ -356,7 +358,7 @@ export default function AgentChat() {
     if (stickRef.current) offsets.delete(workspace.chat.id)
     else offsets.set(workspace.chat.id, scrollRef.current.scrollTop)
     if (id) workspace.select(id)
-    else workspace.create()
+    else if (!workspace.create()) return
     if (historyOpen) closeHistory()
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true })
   }
@@ -476,27 +478,31 @@ export default function AgentChat() {
     <div className="chat-workspace">
       {historyOpen && <button type="button" className="history-backdrop" aria-label="关闭对话历史" tabIndex={-1} onClick={closeHistory} />}
       <aside ref={historyRef} id="chat-history" className={`chat-history ${historyOpen ? 'visible' : ''}`} aria-label="对话历史">
-        <div className="history-heading"><span>研究对话</span><button disabled={busy} onClick={() => openChat()} title="新建对话" aria-label="新建对话">＋</button></div>
+        <div className="history-heading"><span>研究对话</span><button disabled={busy} onClick={() => openChat()} title="新建对话" aria-label="新建对话"><NavIcon name="plus" /></button></div>
         <p className="history-caption">最近对话 · 当前标签页</p>
         <div className="history-list">
           {workspace.chats.map((chat) => <div key={chat.id} className={`history-item ${chat.id === workspace.chat.id ? 'selected' : ''}`}>
             <button disabled={busy} title={chat.title} aria-current={chat.id === workspace.chat.id ? 'true' : undefined} onClick={() => openChat(chat.id)}>
               <span className="history-title">{chat.title}</span>
             </button>
-            <button className="history-delete" disabled={busy} aria-label={`删除对话 ${chat.title}`} onClick={() => workspace.remove(chat.id)}>×</button>
+            <button className="history-delete" disabled={busy} aria-label={`删除对话 ${chat.title}`} onClick={() => workspace.remove(chat.id)}><NavIcon name="trash" /></button>
           </div>)}
         </div>
-        <p className="history-note">记录保存在当前标签页。服务端会保存对话上下文，服务重启后继续追问也能接上。</p>
+        {workspace.removed && <div role="status" className="history-undo">
+          <span>已移除{workspace.removed.item.draft ? '对话和草稿' : '对话'}</span>
+          <button onClick={workspace.undo}>撤销</button>
+        </div>}
+        <p className="history-note">本标签页保留最近 {CHAT_LIMIT} 个对话，每个最多 {MESSAGE_LIMIT} 条消息。删除本地记录不会清除服务端上下文。</p>
       </aside>
       <div className="chat-page">
       <header className="chat-toolbar">
-        <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>☰</button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
-        <button className="chat-new" disabled={busy} onClick={() => openChat()}>＋ 新对话</button>
+        <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><NavIcon name="history" /></button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
+        <button className="chat-new" disabled={busy} onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
       </header>
       <div className={`chat-session${empty ? ' is-empty' : ''}`}>
         {empty && <div className="chat-intro">
           <img src={brandMark} alt="" width="44" height="44" />
-          <h1>今天，想研究什么？</h1>
+          <h1>今天想研究什么？</h1>
         </div>}
       <div className="chat-window" ref={scrollRef} hidden={empty} onScroll={onScroll} role="region" aria-label="对话消息" tabIndex={0}>
         <div className="chat-transcript" ref={transcriptRef}>
@@ -531,14 +537,15 @@ export default function AgentChat() {
           <div className="composer-tools">
             <span className="composer-shortcut">{busy ? 'Esc 停止' : 'Enter 发送 · Shift + Enter 换行'}</span>
             {busy ? <button type="button" className="chat-send stop" onClick={stop} aria-label="停止生成" title="停止生成"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
-              : <button type="submit" className="chat-send" disabled={!input.trim()} aria-label="发送问题" title="发送问题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+              : <button type="submit" className="chat-send" disabled={!input.trim()} aria-label="发送问题" title="发送问题"><NavIcon name="send" /></button>}
           </div>
         </form>
+        {messages.length >= MESSAGE_LIMIT - 1 && !busy && <div className="composer-note">继续提问会移除本标签页中最早的消息，仅保留最近 {MESSAGE_LIMIT} 条。</div>}
         <div className="composer-note" role="status">{copyError || (workspace.storageError ? '浏览器存储不可用，对话仅在本页面保留' : busy ? '正在生成回答…' : '')}</div>
       </div>
       {empty && <div className="chat-examples" role="group" aria-label="示例问题">
         {EXAMPLES.map((ex) => <button key={ex.label} onClick={() => send(ex.text)}>
-          <span className="example-label">{ex.label}</span><span>{ex.text}</span>
+          <span className="example-label"><NavIcon name={ex.icon} />{ex.label}</span><span>{ex.text}</span>
         </button>)}
       </div>}
       </div>

@@ -8,7 +8,7 @@
   border: 2px solid transparent; background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-strong); background-clip: padding-box; }
-* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
 html, body, #root {
   margin: 0;
@@ -18,6 +18,13 @@ html, body, #root {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+button, input, select, textarea { font-family: inherit; }
+input, textarea { caret-color: var(--accent-soft); }
+input::placeholder, textarea::placeholder { color: var(--text-faint); opacity: 1; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--action); }
+button:disabled { cursor: not-allowed; }
+a { text-underline-offset: .2em; }
+:where(.page-frame, .chat-table, .md table) { font-variant-numeric: tabular-nums; }
 ::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 

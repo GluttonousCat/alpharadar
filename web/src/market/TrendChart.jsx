@@ -162,6 +162,10 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
     const state = api.current
     state.rangeRequest += 1
     if (state.rows.length) {
+      state.chart.clearCrosshairPosition()
+      state.hoverTime = null
+      state.shown = state.pending = state.rows.at(-1)
+      setHover({ key: state.key, row: state.shown })
       applyRange(state, latestRange(state.rows.length), () => api.current === state)
       state.candles.priceScale().applyOptions({ autoScale: true })
     }
@@ -177,6 +181,30 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
   }, [focusSignal, rows])
 
   const active = hover?.key === instrumentKey ? hover.row : rows.at(-1)
+  const activeIndex = active ? rows.indexOf(active) : -1
+  function seekBar(event) {
+    if (!rows.length || event.altKey || event.ctrlKey || event.metaKey) return
+    const positions = {
+      ArrowDown: activeIndex - 1, ArrowLeft: activeIndex - 1,
+      ArrowUp: activeIndex + 1, ArrowRight: activeIndex + 1,
+      Home: 0, End: rows.length - 1,
+    }
+    if (!Object.hasOwn(positions, event.key)) return
+    event.preventDefault()
+    const index = Math.max(0, Math.min(rows.length - 1, positions[event.key]))
+    const row = rows[index]
+    const state = api.current
+    const range = state.chart.timeScale().getVisibleLogicalRange()
+    if (range && (index < range.from || index > range.to)) {
+      const span = range.to - range.from
+      const from = Math.max(0, Math.min(index - span / 2, rows.length + 4 - span))
+      applyRange(state, { from, to: from + span }, () => api.current === state)
+    }
+    state.hoverTime = row.time
+    state.shown = state.pending = row
+    state.chart.setCrosshairPosition(row.close, row.time, state.candles)
+    setHover({ key: instrumentKey, row })
+  }
   const showDays = (count) => {
     const state = api.current
     if (state.rows.length) {
@@ -203,12 +231,19 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
       {config?.selection_mode === 'mtf' && active?.trend_state && <span>60F背景：{active.trend_state}</span>}
       {config?.selection_mode !== 'tracking' && active && opportunityFor(active).key !== 'unknown' && <OpportunityBadge value={active} />}
       {config?.selection_mode !== 'tracking' && active?.parent_trend_label && <span>母趋势：{active.parent_trend_label}{active.parent_pullback_bars > 0 ? ` · 回调${active.parent_pullback_bars}根日K` : ''}{active.local_trigger_label ? ` · ${active.local_trigger_label}` : ''}</span>}
-      {active && <span className="trend-ohlc">{timeLabel(active.time, timeframe)}　开 {active.open.toFixed(2)}　高 {active.high.toFixed(2)}　低 {active.low.toFixed(2)}　收 {active.close.toFixed(2)}</span>}
+      {active && <span className="trend-ohlc"><time>{timeLabel(active.time, timeframe)}</time><span>开 {active.open.toFixed(2)}</span><span>高 {active.high.toFixed(2)}</span><span>低 {active.low.toFixed(2)}</span><span>收 {active.close.toFixed(2)}</span></span>}
       {active?.startup_count > 0 && ['early', 'dual'].includes(config?.selection_mode) && <span className="trend-legend-fast">{active.pattern_label || ''} · {active.setup_phase === 'pullback_resume' ? '回调再起，本轮' : '本段'}第 {active.startup_count} 阳 / {active.startup_age} 根K线</span>}
     </div>
     {isReleaseMode(config?.selection_mode) && timeframe === '1D' ? <div className="trend-signal-legend">切换到 60F 可查看本版观察与入场候选</div> :
       config?.selection_mode !== 'tracking' && <div className="trend-signal-legend" aria-label="信号类型图例"><OpportunityBadge value="trend_pullback" /><OpportunityBadge value="base_rebound" /><span>{isReleaseMode(config?.selection_mode) ? '圆点为观察 · 方块为盘后入场候选 · 箭头为全池回测买卖' : '箭头 / 方块为确认 · 圆点为观察 · 灰色为起势背景'}</span></div>}
-    <div ref={host} className="trend-chart" role="img" aria-label={`${timeframe === '1D' ? '日K' : timeframe === '30F' ? '30分钟K线' : '60分钟K线'}、均线及成交量，可拖动缩放`} />
+    <div ref={host} className="trend-chart"
+      role={rows.length ? 'slider' : 'img'} tabIndex={rows.length ? 0 : undefined}
+      aria-label={`${timeframe === '1D' ? '日K' : timeframe === '30F' ? '30分钟K线' : '60分钟K线'}、均线及成交量，可拖动缩放，左右键逐根查看`}
+      aria-valuemin={rows.length ? 1 : undefined} aria-valuemax={rows.length || undefined}
+      aria-valuenow={activeIndex >= 0 ? activeIndex + 1 : undefined}
+      aria-valuetext={active && `${timeLabel(active.time, timeframe)}，开 ${active.open.toFixed(2)}，高 ${active.high.toFixed(2)}，低 ${active.low.toFixed(2)}，收 ${active.close.toFixed(2)}，成交量 ${active.volume?.toLocaleString('zh-CN') ?? '暂无'}`}
+      onKeyDown={seekBar} />
+    <div className="trend-chart-help">左右键逐根查看 · Home / End 跳至首尾</div>
   </>
 })
 

@@ -5,7 +5,7 @@ import BackgroundMonitor from './BackgroundMonitor'
 import './monitor.css'
 
 const PATH_LABEL = { fast: '快车道', subagent: '域子Agent', full: '全工具循环' }
-const EV_ICON = { session_start: '▶', session_end: '■', tool: '⚡', llm_fail: '✖', error: '✖' }
+const EVENT_LABEL = { session_start: '开始', session_end: '结束', tool: '工具', llm_fail: '模型', error: '错误' }
 
 const ago = (ts) => {
   const s = Math.max(0, Date.now() / 1000 - ts)
@@ -40,6 +40,9 @@ function Card({ value, label, sub, warn }) {
 export default function Monitor() {
   const [st, setSt] = useState(null)
   const [live, setLive] = useState(true)
+  const [connection, setConnection] = useState('connecting')
+  const [lastSeen, setLastSeen] = useState('')
+  const [retryKey, setRetryKey] = useState(0)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('jobs')
   const streamRef = useRef(null)
@@ -50,14 +53,18 @@ export default function Monitor() {
     let timer = null
     const start = () => {
       if (stopped) return
-      setErr('')
       const handle = platformApi.monitorStream((ev) => {
-        if (ev.state) setSt(ev.state)
+        if (stopped || !ev.state) return
+        setSt(ev.state)
+        setErr('')
+        setConnection('connected')
+        setLastSeen(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       })
       streamRef.current = handle
       // Auto-reconnect (3s) after stream drop/server restart; `stopped` blocks reconnection on unmount or pause
       const retry = (msg) => {
         if (stopped) return
+        setConnection('retrying')
         setErr(msg)
         timer = setTimeout(start, 3000)
       }
@@ -72,10 +79,21 @@ export default function Monitor() {
       clearTimeout(timer)
       streamRef.current?.abort()
     }
-  }, [live])
+  }, [live, retryKey])
+
+  const connected = live && connection === 'connected'
+  const status = !live ? '已暂停' : connected ? '已连接' : connection === 'retrying' ? '正在重连' : '连接中'
+  function reconnect() {
+    setConnection('connecting')
+    setErr('')
+    setRetryKey((key) => key + 1)
+  }
 
   if (!st) {
-    return <div className="monitor"><div className="mon-empty">{err || '连接监控流…'}</div></div>
+    return <div className="monitor page-frame"><div className="mon-empty" role="status">
+      监控服务{status}{err && <p>{err}</p>}
+      {connection === 'retrying' && <button className="btn ghost" onClick={reconnect}>立即重试</button>}
+    </div></div>
   }
 
   const m = st.metrics || {}
@@ -106,22 +124,23 @@ export default function Monitor() {
         <div>
           <h1 className="mon-title">
             实时监控
-            <span className={`live-dot ${live ? 'on' : ''}`} />
-            <span className="live-word">{live ? 'LIVE' : '已暂停'}</span>
+            <span className={`live-dot ${live ? connection : ''}`} />
+            <span className="live-word" role="status">{status}</span>
           </h1>
           <p>
-            自服务启动 {fmtUp(m.uptime_s || 0)} · 口径 {m.day}{err && <> · <span className="mon-err">{err}</span></>}
+            最近接收 {lastSeen} · 已运行 {fmtUp(m.uptime_s || 0)}{m.day && <span className="mon-day">统计日 {m.day}</span>}{live && err && <> · <span className="mon-err">{err}</span></>}
           </p>
         </div>
         <div className="page-actions">
-          <button className="btn ghost" onClick={() => setLive(!live)}>{live ? '暂停' : '恢复'}</button>
+          {live && connection === 'retrying' && <button className="btn ghost" onClick={reconnect}>立即重试</button>}
+          <button className="btn ghost" onClick={() => { if (!live) reconnect(); setLive(!live) }}>{live ? '暂停' : '恢复'}</button>
         </div>
       </header>
 
       <nav className="page-tabs" aria-label="监控视图">
         {[['jobs', '后台任务'], ['logs', '运行日志'], ['agent', 'Agent监控']].map(([key, label]) => <button className={tab === key ? 'selected' : ''} aria-pressed={tab === key} onClick={() => setTab(key)} key={key}>{label}</button>)}
       </nav>
-      {tab !== 'agent' ? <BackgroundMonitor state={st.background} mode={tab} live={live} /> : <>
+      {tab !== 'agent' ? <BackgroundMonitor state={st.background} mode={tab} live={live} connected={connected} /> : <>
       <div className="mon-lamps">
         <Lamp ok={pg.ok && !pg.stale} label="PostgreSQL" sub={pg.pending ? '探测中…' : pg.stale ? '旧探测结果，正在重试…' : pg.ok ? `${pg.latency_ms}ms` : (pg.error || '不可达')} />
         <Lamp ok={pipe.ocr === 0} label="研报管线" sub={pg.ok ? `OCR排队 ${pipe.ocr || 0} · 提取失败 ${pipe.failed || 0}` : '—'} />
@@ -214,7 +233,7 @@ export default function Monitor() {
           {events.map((e, i) => (
             <div className="ev-row" key={i}>
               <span className="ev-ts">{ago(e.ts)}</span>
-              <span className={`ev-ic ${e.event}`}>{EV_ICON[e.event] || '·'}</span>
+              <span className={`ev-ic ${e.event}`}>{EVENT_LABEL[e.event] || '事件'}</span>
               <span className={`ev-text ${e.ok === false ? 'bad' : ''}`}>{evText(e)}</span>
             </div>
           ))}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
 import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
@@ -7,6 +8,13 @@ import { claimSections, insightTitles } from './reports/claimSections'
 import './reports/reports.css'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
+const INITIAL_FILTERS = { keyword: '', analysis: 'all', market: 'all' }
+
+function onEnter(event, submit) {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  submit()
+}
 const MARKET_LABEL = { A股: 'A股', H股: 'H股', 台股: 'TW股', TW股: 'TW股', 日股: '日股', 韩股: '韩股', 美股: '美股', 欧洲股: '欧洲股', 东南亚股: '东南亚股', 宏观: '宏观', 商品: '商品', 行业: '行业', 其他: '其他' }
 const METRIC_LABEL = {
   revenue: '营业收入', net_profit: '净利润', eps: 'EPS',
@@ -193,14 +201,18 @@ function ForecastTable({ forecasts, materialType, analysisVersion }) {
 }
 
 // Reports center: Zhixingqiu (知识星球) report library + LLM extraction results
-export default function Reports() {
+export default function Reports({ visible = true }) {
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
-  const [query, setQuery] = useState('')
-  const [analysis, setAnalysis] = useState('all')
-  const [market, setMarket] = useState('all')
+  const [filters, setFilters] = useState(INITIAL_FILTERS)
+  const { analysis, market } = filters
+  const applied = [
+    filters.keyword && `“${filters.keyword}”`,
+    analysis !== 'all' && (analysis === 'done' ? '已分析' : '未分析'),
+    market !== 'all' && MARKET_LABEL[market],
+  ].filter(Boolean)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [detail, setDetail] = useState(null)
@@ -216,11 +228,11 @@ export default function Reports() {
   const streamBoxRef = useRef(null)
 
   const pageSize = 15
-  const detailDialog = useDialog(Boolean(detail))
-  const aiDialog = useDialog(Boolean(ai))
+  const detailDialog = useDialog(visible && Boolean(detail), closeDetail)
+  const aiDialog = useDialog(visible && Boolean(ai), closeAi, { backdrop: false })
 
-  const load = async (p = page, searchQuery = query) => {
-    reloadList.current = () => load(p, searchQuery)
+  const load = async (p, next = filters) => {
+    reloadList.current = () => load(p, next)
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
@@ -228,8 +240,8 @@ export default function Reports() {
     setError(null)
     try {
       const params = {
-        keyword: searchQuery || undefined, analysis: analysis === 'all' ? undefined : analysis,
-        market: market === 'all' ? undefined : market,
+        keyword: next.keyword || undefined, analysis: next.analysis === 'all' ? undefined : next.analysis,
+        market: next.market === 'all' ? undefined : next.market,
         page: p, page_size: pageSize,
       }
       const res = await platformApi.reports(params, { signal: controller.signal })
@@ -244,7 +256,7 @@ export default function Reports() {
     }
   }
 
-  useEffect(() => { load(1) }, [analysis, market]) // eslint-disable-line
+  useEffect(() => { load(1) }, []) // eslint-disable-line
   useEffect(() => () => {
     listRequest.current?.abort()
     detailRequest.current?.abort()
@@ -253,28 +265,34 @@ export default function Reports() {
   }, [])
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
+  const jumpPage = Number(jumpInput)
+  const canJump = !loading && Number.isInteger(jumpPage) && jumpPage >= 1 && jumpPage <= pages && jumpPage !== page
 
-  function search() {
-    setQuery(keyword)
-    load(1, keyword)
+  function search(update = {}) {
+    const next = { ...filters, keyword: keyword.trim(), ...update }
+    setFilters(next)
+    setKeyword(next.keyword)
+    setJumpInput('')
+    setItems([])
+    load(1, next)
   }
 
   function doJump() {
-    const p = parseInt(jumpInput, 10)
-    if (!isNaN(p) && p >= 1 && p <= pages && p !== page) load(p)
+    if (canJump) load(jumpPage)
   }
 
-  async function openDetail(id) {
+  async function openDetail(id, title) {
     openDetailId.current = id
     detailRequest.current?.abort()
     const controller = new AbortController()
     detailRequest.current = controller
-    setDetail({ loading: true })
+    const heading = title || items.find(r => r.report_id === id)?.title
+    setDetail({ report_id: id, title: heading, loading: true })
     try {
       const d = await platformApi.reportDetail(id, { signal: controller.signal })
       if (!controller.signal.aborted) setDetail({ ...d, analysis: parseAnalysis(d.analysis_json) })
     } catch (e) {
-      if (!controller.signal.aborted) setDetail({ error: e.message })
+      if (!controller.signal.aborted) setDetail({ report_id: id, title: heading, error: e.message })
     }
   }
 
@@ -286,10 +304,13 @@ export default function Reports() {
 
   // Download the original report PDF (locally downloaded file, saved via authorized fetch blob)
   async function downloadOriginal(d) {
+    setDetail({ ...d, downloading: true, downloadError: '' })
     try {
       await platformApi.downloadReport(d.report_id)
     } catch (e) {
-      alert(`下载失败: ${e.message}`)
+      setDetail(prev => prev?.report_id === d.report_id ? { ...prev, downloadError: e.message } : prev)
+    } finally {
+      setDetail(prev => prev?.report_id === d.report_id ? { ...prev, downloading: false } : prev)
     }
   }
 
@@ -340,42 +361,58 @@ export default function Reports() {
           <h1>研报中心</h1>
         </div>
         <div className="controls page-actions">
-          <div className="control">
+          <div className="control report-keyword">
             <input
               className="report-search"
+              aria-label="搜索标题、分析师或机构"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && search()}
-              placeholder="搜索标题 / 分析师 / 机构"
+              onKeyDown={(e) => onEnter(e, search)}
+              placeholder="搜索标题、分析师或机构"
             />
           </div>
           <div className="control">
-            <select value={analysis} onChange={(e) => setAnalysis(e.target.value)}>
+            <select aria-label="分析状态" value={analysis} onChange={(e) => search({ analysis: e.target.value })}>
               <option value="all">全部状态</option>
               <option value="done">已分析</option>
               <option value="pending">未分析</option>
             </select>
           </div>
           <div className="control">
-            <select value={market} onChange={(e) => setMarket(e.target.value)}>
+            <select aria-label="市场" value={market} onChange={(e) => search({ market: e.target.value })}>
               <option value="all">全部市场</option>
               {Object.entries(MARKET_LABEL).filter(([k]) => k !== '台股')
                 .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <button className="btn ghost" onClick={search}>搜索</button>
+          <button className="btn" onClick={() => search()}>搜索</button>
         </div>
       </div>
 
-      <div className="table-wrap">
+      <div className="report-summary">
+        <span role="status">
+          {applied.length ? applied.join(' · ') : '全部研报'}
+          {loading ? ' · 正在更新…' : !error && ` · 共 ${total.toLocaleString()} 篇`}
+          {keyword.trim() !== filters.keyword && <span className="report-draft">关键词待搜索</span>}
+        </span>
+        {(applied.length > 0 || keyword) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
+      </div>
+      <div className="report-results">
         {loading && !items.length ? (
           <div className="report-skeleton" role="status" aria-label="正在加载研报">
             {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton-row"><span /><span /><span /><span /></div>)}
           </div>
         ) : error ? (
-          <div className="error">{error}</div>
+          <div className="report-message" role="alert">
+            <strong>研报列表加载失败</strong><span>{error}</span>
+            <button className="btn ghost" onClick={() => reloadList.current?.()}>重试</button>
+          </div>
         ) : items.length === 0 ? (
-          <div className="empty">暂无研报。请先运行知识星球采集并同步入库（python -m workflows.reports.sync）。</div>
+          <div className="report-message">
+            {page > 1 ? <><strong>本页已没有研报</strong><button className="btn ghost" onClick={() => load(1)}>返回首页</button></>
+              : applied.length ? <><strong>没有匹配的研报</strong><span>更换关键词，或清除筛选查看全部研报。</span></>
+                : <><strong>暂时没有可查看的研报</strong><span>新研报入库并完成正文提取后会在这里显示。</span><button className="btn ghost" onClick={() => load(1)}>刷新列表</button></>}
+          </div>
         ) : (
           <>
             <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
@@ -387,10 +424,14 @@ export default function Reports() {
               </thead>
               <tbody>
                 {items.map((r) => (
-                  <tr key={r.report_id} tabIndex={0} title="Enter 打开详情" onClick={() => openDetail(r.report_id)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openDetail(r.report_id) }}>
-                    <td className="report-title" title={r.title || ''}>
-                      {r.title || '(无标题)'}
+                  <tr key={r.report_id} onClick={(event) => {
+                    event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
+                    openDetail(r.report_id, r.title)
+                  }}>
+                    <td className="report-title">
+                      <button type="button" className="report-open" aria-haspopup="dialog" title={r.title || undefined}>
+                        {r.title || `研报 #${r.report_id}`}
+                      </button>
                     </td>
                     <td className="dim">{r.org_name || '—'}</td>
                     <td>
@@ -409,12 +450,12 @@ export default function Reports() {
                         {ANALYSIS_LABEL[r.analysis_status] || '未分析'}
                       </span>
                     </td>
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td>
                       {r.analysis_status === 'done' ? (
-                        <span className="dim report-done">✓</span>
+                        <span className="report-done" aria-hidden="true">查看详情</span>
                       ) : (
                         <button className="btn ghost sm" disabled={busyId != null}
-                          onClick={() => analyze(r)}>
+                          onClick={(e) => { e.stopPropagation(); analyze(r) }}>
                           {busyId === r.report_id ? '分析中…' : 'AI 分析'}
                         </button>
                       )}
@@ -424,22 +465,23 @@ export default function Reports() {
               </tbody>
             </table>
             <div className="pager">
-              <button className="btn ghost" disabled={page <= 1} onClick={() => load(page - 1)}>上一页</button>
-              <span className="dim">{page} / {pages} · 共 {total} 篇</span>
-              <button className="btn ghost" disabled={page >= pages} onClick={() => load(page + 1)}>下一页</button>
+              <button className="btn ghost" disabled={loading || page <= 1} onClick={() => load(page - 1)}>上一页</button>
+              <span className="dim">{page} / {pages}</span>
+              <button className="btn ghost" disabled={loading || page >= pages} onClick={() => load(page + 1)}>下一页</button>
               <span className="pager-jump">
                 跳至
                 <input
                   type="number"
+                  aria-label="跳转页码"
                   min="1"
                   max={pages}
                   value={jumpInput}
                   onChange={(e) => setJumpInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && doJump()}
+                  onKeyDown={(e) => onEnter(e, doJump)}
                   placeholder={String(page)}
                 />
                 页
-                <button className="btn ghost" onClick={doJump}>跳转</button>
+                <button className="btn ghost" onClick={doJump} disabled={!canJump}>跳转</button>
               </span>
             </div>
           </>
@@ -447,29 +489,34 @@ export default function Reports() {
       </div>
 
       {detail && (
-        <div className="modal-mask" onClick={closeDetail} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeDetail() } }}>
-          <div className="modal report-modal" role="dialog" aria-modal="true" aria-label={detail.title || '研报详情'} tabIndex={-1} ref={detailDialog} onClick={(e) => e.stopPropagation()}>
+        <dialog className="modal report-modal" aria-labelledby="report-detail-heading" ref={detailDialog}>
+            <div className="modal-head">
+              <h2 id="report-detail-heading">{detail.title || `研报 #${detail.report_id}`}</h2>
+              <button className="modal-close" onClick={closeDetail} aria-label="关闭详情"><NavIcon name="close" /></button>
+            </div>
             {detail.loading ? (
-              <div className="loading"><div className="spinner" />加载研报…</div>
+              <div className="loading" role="status"><div className="spinner" />加载研报…</div>
             ) : detail.error ? (
-              <div className="error">{detail.error}</div>
+              <div className="report-message" role="alert">
+                <strong>研报详情加载失败</strong><span>{detail.error}</span>
+                <button className="btn ghost" onClick={() => openDetail(detail.report_id, detail.title)}>重试</button>
+              </div>
             ) : (
               <>
-                <div className="modal-head">
-                  <h2>{detail.title || `研报 #${detail.report_id}`}</h2>
-                  <span className="code">{detail.ts_code || detail.symbols || '未识别标的'}</span>
+                <div className="report-detail-actions">
+                  <span className="code">{detail.ts_code || (Array.isArray(detail.symbols) ? detail.symbols.join('、') : detail.symbols) || '未识别标的'}</span>
                   {detail.file_path && (
-                    <button className="btn ghost sm modal-head-action"
+                    <button className="btn ghost sm" disabled={detail.downloading}
                       onClick={() => downloadOriginal(detail)}>
-                      ⬇ 下载原文
+                      {detail.downloading ? '下载中…' : '下载原文'}
                     </button>
                   )}
-                  <button className="btn ghost" disabled={busyId != null}
+                  <button className="btn ghost sm" disabled={busyId != null}
                     onClick={() => { closeDetail(); analyze(detail) }}>
                     {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
                   </button>
-                  <button className="modal-close" onClick={closeDetail} aria-label="关闭详情">×</button>
                 </div>
+                {detail.downloadError && <div role="alert" className="ai-error">原文下载失败，点击「下载原文」重试。{detail.downloadError}</div>}
                 <div className="report-meta">
                   <span>{detail.org_name || '未知机构'}</span>
                   <span>{detail.author || '未知作者'}</span>
@@ -479,7 +526,7 @@ export default function Reports() {
                   {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}
                 </div>
                 {detail.file_name && (
-                  <div className="report-filename" title={detail.file_name}>原始文件: {detail.file_name}</div>
+                  <div className="report-filename">原始文件 · {detail.file_name}</div>
                 )}
 
                 <AnalysisOverview data={detail.analysis} />
@@ -497,19 +544,17 @@ export default function Reports() {
                 </div>
               </>
             )}
-          </div>
-        </div>
+        </dialog>
       )}
 
       {ai && (
-        <div className="modal-mask" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAi() } }}>
-          <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="AI 分析" tabIndex={-1} ref={aiDialog} onClick={(e) => e.stopPropagation()}>
+        <dialog className="modal ai-modal" aria-label="AI 分析" ref={aiDialog}>
             <div className="modal-head">
               <h2>AI 分析</h2>
               <span className="code ai-title">
                 {ai.title || `研报 #${ai.id}`}
               </span>
-              <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析">×</button>
+              <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析"><NavIcon name="close" /></button>
             </div>
 
             <div className="panel-title">Agent 流程</div>
@@ -553,7 +598,7 @@ export default function Reports() {
               </div>
             )}
 
-            {ai.error && <div className="ai-error">⚠ {ai.error}</div>}
+            {ai.error && <div className="ai-error" role="alert">{ai.error}</div>}
 
             <div className="ai-foot">
               {ai.done && !ai.error && (
@@ -563,8 +608,7 @@ export default function Reports() {
                 {ai.done || ai.error ? '关闭' : '后台运行并关闭'}
               </button>
             </div>
-          </div>
-        </div>
+        </dialog>
       )}
     </div>
   )
