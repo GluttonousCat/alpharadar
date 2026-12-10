@@ -4,6 +4,7 @@ import pytest
 
 from evals.compare_report_periods import main as compare_periods
 from skills.report.periods import parse_period, period_details
+from skills.report.table_periods import period_value, subannual_axes
 
 
 @pytest.mark.parametrize("label,expected", [
@@ -65,3 +66,47 @@ def test_comparison_reports_weighted_changes_and_signals_lost_labels(tmp_path, c
         "labels": {"same": 1, "fy_prefix": 1, "changed": 1, "gained": 1, "lost": 1},
         "facts": {"same": 1, "fy_prefix": 7, "changed": 1, "gained": 1, "lost": 1},
     }
+
+
+def test_fiscal_half_year_panel_uses_the_annual_close_but_keeps_labels_separate():
+    cells = [
+        ["Forecast", "12/25", "12/26E", "12/27E", ""],
+        ["EPS", "0.02", "0.08", "0.10", ""],
+        ["", "1 2/25", "6/26", "1 2/26E", ""],
+        ["EPS", "0.03", "0.03", "0.03", "–"],
+    ]
+    rows, periods, boundaries = subannual_axes(cells, "", [])
+    assert boundaries == [2] and rows[:2] == cells[:2]
+    assert periods == {
+        "1 2/25 [FY2025H2]": ("1 2/25", "FY2025H2"),
+        "6/26 [FY2026H1]": ("6/26", "FY2026H1"),
+        "1 2/26E [FY2026H2E]": ("1 2/26E", "FY2026H2E"),
+    }
+    assert rows[3] == cells[3]
+
+
+def test_year_matrix_preserves_all_eight_raw_cells_and_their_markers():
+    cells = [
+        ["", "2026", "2027"],
+        ["Q1", "0.35A", "0.41A"], ["Q2", "0.33A", "0.36A"],
+        ["Q3", "0.32A", "0.37E"], ["Q4", "0.28A", "0.37E"],
+    ]
+    rows, periods, boundaries = subannual_axes(cells, "Quarterly Earnings Estimates", [])
+    assert boundaries == [0]
+    assert [key for _, key in periods.values()] == [
+        "FY2026Q1A", "FY2027Q1A", "FY2026Q2A", "FY2027Q2A",
+        "FY2026Q3A", "FY2027Q3E", "FY2026Q4A", "FY2027Q4E",
+    ]
+    assert rows[1][0] == "Quarterly Earnings Estimates"
+    assert rows[1][1:] == ["0.35A", "0.41A", "0.33A", "0.36A", "0.32A", "0.37E", "0.28A", "0.37E"]
+    assert period_value("0.37E", reconstructed=True) == "0.37"
+    assert period_value("0.37E") == "0.37E"
+
+
+def test_dates_without_a_matching_fiscal_close_or_with_ambiguous_alignment_are_left_as_printed():
+    panel = [["", "10/26", "1/27E", "4/27E"], ["EPS", "", "1.04", "0.98", "1.00"]]
+    unrelated = [["Annual", "1/26", "1/27E", "1/28E"], ["Revenue", "100", "200", "300"]]
+    assert subannual_axes(panel, "", unrelated) == (panel, {}, [0])
+    annual = [unrelated[0], ["EPS", "1", "2", "3"]]
+    shifted = [panel[0], ["EPS", "", "1.04", "", "0.98", "1.00"]]
+    assert subannual_axes(shifted, "", annual) == (shifted, {}, [0])

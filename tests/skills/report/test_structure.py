@@ -127,15 +127,15 @@ def test_a_number_counts_only_where_its_metric_meets_its_period():
                          ["Net revenues", "10,628", "10,578", "0%", "10,818", "-2%", "14,583", "14,648", "0%", "15,043", "-3%"]]}
     assert structure._under(structure._head(spanning), "FY2026") == {0, 1, 2, 3, 4, 5}
     assert structure._under(structure._head(spanning), "FY2027") == {6, 7, 8, 9, 10}
-    assert structure._revised(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "10,628", "old")
-    assert structure._revised(spanning["cells"], structure._head(spanning), "Net revenues", "FY2027", "14,648", "new")
-    assert not structure._revised(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "10,628", "new")
-    assert not structure._revised(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "0%", "old")   # a change column
+    assert structure._revision_rows(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "10,628", "old")
+    assert structure._revision_rows(spanning["cells"], structure._head(spanning), "Net revenues", "FY2027", "14,648", "new")
+    assert not structure._revision_rows(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "10,628", "new")
+    assert not structure._revision_rows(spanning["cells"], structure._head(spanning), "Net revenues", "FY2026", "0%", "old")   # a change column
     flat_old_new = {"cells": [["", "FY2026E", "", "FY2027E", ""], ["EPS", "Old", "New", "Old", "New"],
                               ["Adj. EPS", "0.26", "0.39", "0.71", "1.09"]]}
-    assert structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2026E", "0.26", "old")
-    assert structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "new")
-    assert not structure._revised(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "old")
+    assert structure._revision_rows(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2026E", "0.26", "old")
+    assert structure._revision_rows(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "new")
+    assert not structure._revision_rows(flat_old_new["cells"], structure._head(flat_old_new), "Adj. EPS", "FY2027E", "1.09", "old")
     quarterly = {"cells": [["Period", "Q127", "2027 / Q2", "1H27E"], ["EPS", "10", "20", "30"]]}
     assert structure._placed(quarterly, "EPS", "2027 / Q2", "20")
     assert not structure._placed(quarterly, "EPS", "Q127", "20")
@@ -179,7 +179,7 @@ def test_only_what_the_blocks_hold_is_stored(monkeypatch, tmp_path):
         prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS)})
     assert structure.structure_report.__wrapped__(7) is True
     report_id, version, extractor, name, doc, stats, _ = saved[0]       # the document and its facts in one write
-    assert (report_id, version, extractor, name) == (7, "v1.1", "structure-v1.1", "test-model")
+    assert (report_id, version, extractor, name) == (7, "v1.1", "structure-v1.1.1", "test-model")
     assert doc["report"]["rating"] == {"current": "Overweight", "previous": None,
                                        "anchors": [{"block": "p001b002", "page": 1, "quote": "Stock Rating: Overweight."}]}
     assert doc["report"]["target_price"]["current"] == 88.0 and doc["report"]["target_price"]["currency"] == "HKD"
@@ -355,7 +355,7 @@ def test_a_document_read_from_the_current_parse_is_left_alone(monkeypatch, tmp_p
     from datetime import datetime
 
     model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={
-        "extractor": "structure-v1.1", "created_at": datetime(2026, 11, 30, 10)})
+        "extractor": "structure-v1.1.1", "created_at": datetime(2026, 11, 30, 10)})
     assert structure.structure_report.__wrapped__(7, redo=True) is True and not model.prompts and not saved
     assert structure.report_parse.load_parse.called
 
@@ -367,7 +367,7 @@ def test_any_saved_document_is_preserved_when_queued_automatically(monkeypatch, 
     assert not model.prompts and not saved and not structure.report_parse.load_parse.called
 
 
-@pytest.mark.parametrize("extractor,hour", [("structure-v1.0", 10), (structure.EXTRACTOR, 8)])
+@pytest.mark.parametrize("extractor,hour", [("structure-v1.0", 10), ("structure-v1.1", 10), (structure.EXTRACTOR, 8)])
 def test_explicit_redo_replaces_older_versions_or_a_document_older_than_the_parse(monkeypatch, tmp_path, extractor, hour):
     from datetime import datetime
 
@@ -430,6 +430,102 @@ def test_valuation_multiples_and_target_price_derivation_need_evidence(monkeypat
         ("pe", "FY2027E", 25, "x", valuation_block["id"]), ("ev_ebitda", "FY2027E", 9, "x", valuation_block["id"])]
     assert (stats["table_calls"], stats["numbers_kept"], stats["numbers_dropped"], stats["findings_dropped"]) == (1, 2, 4, 2)
     assert quote in next(prompt for prompt in model.prompts if prompt.startswith(prompts.REPORT_THESIS_PROMPT))
+
+
+def test_isolated_fiscal_quarters_are_mapped_to_values_without_moving_the_source_cells():
+    annual = {**TABLE, "id": "annual", "cells": [
+        ["Forecast", "", "1/26", "1/27E", "1/28E", "1/29E"],
+        ["EPS ($) New", "", "3.50", "3.98", "4.43", "5.13"],
+    ]}
+    dated = {**TABLE, "id": "dated", "cells": [
+        ["", "10/26", "1/27E", "4/27E", "7/27E"], ["EPS ($)", "", "1.04", "0.98", "1.00", "1.15"],
+    ]}
+    blocks, order = structure._index([{"page": 1, "blocks": [annual, dated]}])
+    plan = [{"block": "dated", "type": "forecast", "role": "primary"}]
+    data = {"items": [{"metric_raw": "EPS ($)", "metric": "eps", "series": [
+        {"period": "10/26 [FY2027Q3]", "value": "1.04"},
+        {"period": "1/27E [FY2027Q4E]", "value": "0.98"},
+        {"period": "4/27E [FY2028Q1E]", "value": "1.00"},
+        {"period": "7/27E [FY2028Q2E]", "value": "1.15"},
+        {"period": "1/27E [FY2027Q4E]", "value": "1.04"},
+        {"period": "1/27E", "value": "0.98"},
+    ]}]}
+    model = Model({prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(data)})
+    stats = {"calls": 0, "table_calls": 0, "tables_skipped": 0}
+    financial, _, _ = structure._read_tables(model, plan, blocks, order, "2026-12-02", 12, stats)
+    series = financial[0]["items"][0]["series"]
+    assert [(p["period"], p["period_key"], p["value"]) for p in series] == [
+        ("10/26", "FY2027Q3", 1.04), ("1/27E", "FY2027Q4E", 0.98),
+        ("4/27E", "FY2028Q1E", 1.00), ("7/27E", "FY2028Q2E", 1.15),
+    ]
+    assert series[0]["anchors"] == [{"block": "dated", "page": 1, "quote": "1.04"}]
+    assert "10/26 [FY2027Q3]" in model.prompts[0]
+    assert series[0]["kind"] == "actual"
+    assert dated["cells"][0][1] == "10/26"
+    assert stats["table_reads"] == [
+        {"block": "dated", "page": 1, "type": "forecast", "status": "read", "kept": 4, "dropped": 2},
+    ]
+
+
+def test_actuals_comparison_keeps_only_the_explicit_actual_column():
+    comparison = {**TABLE, "id": "comparisons", "cells": [
+        ["", "", "", "3Q27A", "", ""],
+        ["$ millions", "Actual", "Broker", "Street", "Actual vs Broker", "Actual vs Street"],
+        ["Total Revenue", "$11,630", "$11,452", "$11,464", "1.6%", "1.5%"],
+    ]}
+    data = {"items": [{"metric_raw": "Total Revenue", "metric": "revenue", "series": [
+        {"period": "3Q27A", "value": "$11,630"},
+        {"period": "3Q27A", "value": "$11,452"},
+        {"period": "3Q27A", "value": "$11,464"},
+    ]}]}
+    blocks, order = structure._index([{"page": 3, "blocks": [comparison]}])
+    stats = {"calls": 0, "table_calls": 0, "tables_skipped": 0}
+    model = Model({prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(data)})
+    financial, revisions, _ = structure._read_tables(
+        model, [{"block": "comparisons", "type": "estimates", "role": "primary"}],
+        blocks, order, "2026", 12, stats)
+    series = financial[0]["items"][0]["series"]
+    assert [(p["period_key"], p["kind"], p["value"]) for p in series] == [("FY2027Q3A", "actual", 11630)]
+    assert not revisions and stats["numbers_dropped"] == 2
+
+
+def test_revision_requires_both_values_in_the_same_metric_row():
+    block = {"id": "revision", "page": 2, "cells": [
+        ["", "FY2027E", ""], ["", "New", "Old"], ["EPS", "2.0", "1.0"], ["EPS", "3.0", "1.5"],
+    ]}
+    items = [{"metric": "eps", "metric_raw": "EPS", "series": [
+        {"period": "FY2027E", "before": "1.0", "after": "2.0"},
+        {"period": "FY2027E", "before": "1.0", "after": "3.0"},
+    ]}]
+    stats = {}
+    revision = structure._revision_table({"compares": "previous", "items": items}, block, stats)
+    assert [(p["before"]["value"], p["after"]["value"], [a["quote"] for a in p["anchors"]])
+            for p in revision["items"][0]["series"]] == [(1.0, 2.0, ["1.0", "2.0"])]
+    assert stats == {"numbers_dropped": 1, "numbers_kept": 1}
+
+
+
+def test_inline_revision_headings_are_paired_by_period_and_side():
+    block = {"id": "revision", "page": 3, "cells": [
+        ["€m", "4Q26E (new)", "4Q26E (old)", "% change", "2026E (new)", "2026E (old)"],
+        ["EPS (reported)", "-0.19", "-0.17", "16.8%", "1.79", "1.59"],
+    ]}
+    items = [{"metric": "eps", "metric_raw": "EPS (reported)", "series": [
+        {"period": "4Q26E (new)", "before": "-0.17", "after": "-0.19"},
+        {"period": "4Q26E (new)", "before": "-0.17", "after": "1.79"},
+        {"period": "4Q26E (new)", "before": "16.8%", "after": "-0.19"},
+    ]}]
+    stats = {}
+    read = structure._revision_table({"compares": "previous", "items": items}, block, stats)
+    assert [(p["period_key"], p["after"]["value"]) for p in read["items"][0]["series"]] == [("FY2026Q4E", -0.19)]
+    assert stats == {"numbers_dropped": 2, "numbers_kept": 1}
+
+
+def test_table_input_includes_complete_rows_past_the_old_row_cap():
+    rows = [["Metric", "2026E"]] + [[f"Metric {i}", str(i)] for i in range(1, 61)]
+    block = {**TABLE, "id": "table", "page": 2, "cells": rows}
+    text = structure._table_input(block, {"table": block}, {2: ["table"]})
+    assert [json.loads(row) for row in text.splitlines()[3:]] == rows
 
 
 def test_analyzed_reports_are_queued_for_structure(monkeypatch):

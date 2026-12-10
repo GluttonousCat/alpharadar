@@ -19,6 +19,7 @@ _SUBANNUAL = (
 _QUARTER_MONTHS = ("MAR", "JUN", "SEP", "DEC")
 _MONTH_NAMES = r"JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC"
 _QUARTER_END = re.compile(rf"({'|'.join(_QUARTER_MONTHS)})\s*-\s*({_SHORT_YEAR})\s*({_PERIOD_MARK})")
+_MONTH_HEADING = re.compile(rf"({_MONTH_NUMBER})\s*/\s*({_SHORT_YEAR})\s*({_PERIOD_MARK})")
 _FISCAL_END = re.compile(
     rf"(?P<year>{_FULL_YEAR})\s*/\s*{_MONTH_NUMBER}(?:\s+(?:FY|(?P<quarter>[1-4])Q))?"
     rf"\s*(?P<suffix>{_PERIOD_MARK})"
@@ -39,6 +40,22 @@ _SOURCE_MARK = "|".join(_SOURCES)
 _SOURCE = re.compile(rf"(?:\s*\((?P<parens>{_SOURCE_MARK})\.?\)|\s+(?P<bare>{_SOURCE_MARK})\.?)$")
 
 
+def _normalize_heading(label):
+    upper = " ".join(str(label or "").upper().split())
+    upper = re.sub(r"^1 ([012])(?=\s*/)", r"1\1", upper)  # OCR sometimes splits a two-digit month.
+    return upper
+
+
+def month_heading(label) -> tuple[int, int, str | None] | None:
+    """Return the year, month and marker of a bare month/year table cell."""
+    upper = _normalize_heading(label)
+    found = _MONTH_HEADING.fullmatch(upper)
+    if found is None:
+        return None
+    month, year, mark = found.groups()
+    return int("20" + year if len(year) == 2 else year), int(month), _period_kind(mark)
+
+
 def parse_period(label) -> tuple[str | None, str | None]:
     """Return the period key and its explicit estimate or actual marker."""
     key, kind, _ = period_details(label)
@@ -47,8 +64,7 @@ def parse_period(label) -> tuple[str | None, str | None]:
 
 def period_details(label) -> tuple[str | None, str | None, str | None]:
     """Return the period key, estimate/actual marker, and source printed in the heading."""
-    upper = " ".join(str(label or "").upper().split())
-    upper = re.sub(r"^1 ([012])(?=\s*/)", r"1\1", upper)  # OCR sometimes splits a two-digit month.
+    upper = _normalize_heading(label)
     source = None
     if (found := _SOURCE.search(upper)):
         source = _SOURCES[found["parens"] or found["bare"]]
