@@ -97,14 +97,18 @@ def test_a_stored_run_freezes_into_a_case():
                 "input": [{"role": "system", "content": "系统"}, {"role": "user", "content": "上一问"},
                           {"role": "assistant", "content": "上一答"}, {"role": "user", "content": QUESTION}],
                 "output": {"content": "", "tool_calls": [{"id": "c", "name": "read_report", "arguments": "{}"}]}},
-               {"kind": "tool_call", "name": "read_report", "attrs": {}, "input": {"report_id": 7},
+               {"span_id": "t1", "kind": "tool_call", "name": "read_report", "attrs": {}, "input": {"report_id": 7},
                 "output": {"ok": True, "tool": "read_report", "data": {}}},
+               # a tool that asks a model itself: replayed from the tool's result, so not kept
+               {"span_id": "x1", "parent_id": "t1", "kind": "llm_call", "name": "extract", "attrs": {},
+                "input": [], "output": {"content": '{"claims": []}'}},
            ]}
     case = case_from_run(run, "rpt-7", "report", {"must_cite": ["7"]})
     assert case["history"] == [{"role": "user", "content": "上一问"}, {"role": "assistant", "content": "上一答"}]
     assert case["recording"]["tools"] == [{"name": "read_report", "args": {"report_id": 7},
                                            "result": {"ok": True, "tool": "read_report", "data": {}}}]
     assert case["recording"]["llm"][0]["usage"]["prompt_tokens"] == 100
+    assert [item["purpose"] for item in case["recording"]["llm"]] == ["agent"]
     assert (case["source_run_id"], case["recorded_at"], case["expect"]) == ("r1", "2026-12-09 09:00:00", {"must_cite": ["7"]})
 
 
@@ -177,3 +181,20 @@ def test_a_case_score_counts_a_run_error_as_a_failure():
     row = score_case(case, {"run_id": "r", "mode": "tools", "answer": "", "tools_called": [], "tool_outputs": [],
                             "error": "Agent 执行失败: boom", "efficiency": {}})
     assert not row["hard_ok"] and any("运行错误" in f for f in row["failures"])
+
+
+def test_tool_arguments_match_regardless_of_list_order_and_padding():
+    assert args_key("q", {"stocks": ["B", "A"], "metric": " 净利润 ", "x": None}) == \
+        args_key("q", {"metric": "净利润", "stocks": ["A", "B"]})
+    assert args_key("q", {"stocks": ["A"]}) != args_key("q", {"stocks": ["B"]})
+
+
+def test_trajectory_questions_skip_evaluation_and_smoke_sessions(tmp_path, monkeypatch):
+    import evals.golden as golden
+    tdir = tmp_path / "logs" / "trajectories"
+    tdir.mkdir(parents=True)
+    for name, text in [("user-1-web-a_20261201_1.jsonl", "真问题"), ("golden-b1-q_20261202_1.jsonl", "录制的"),
+                       ("smoke-1_20261203_1.jsonl", "冒烟"), ("eval-c1_20261204_1.jsonl", "回放")]:
+        (tdir / name).write_text(json.dumps({"event": "turn_start", "text": text, "ts": name}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(golden, "ROOT", tmp_path)
+    assert golden._trajectory_sessions(0) == [("user-1-web-a", ["真问题"])]

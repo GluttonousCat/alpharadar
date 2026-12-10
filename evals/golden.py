@@ -7,6 +7,8 @@ Usage (from project root; needs the run store, i.e. PG):
     python -m evals.golden record --cases                # run evals/agent_cases.py for real, freeze every turn
     python -m evals.golden record --trajectories [--limit 36]
                                                          # re-ask the questions in logs/trajectories/ in their sessions
+                                                         # (sessions of evaluations and smoke tests are skipped)
+    python -m evals.golden refresh                       # freeze every case again from its source run
 
 record runs each question once for real (model tokens, real tools), tags the runs with an
 eval batch, then exports them. Multi-turn sessions are asked in order in one session, so
@@ -78,8 +80,30 @@ def _ask(text: str, session_id: str, batch: str) -> str:
     async def go():
         async for _ in loop.run_agent_stream(text, session_id, lambda e, d: None, fast_lane=False, trace=trace):
             pass
-    asyncio.run(go())
+    from harness import trajectory
+    open_turn = trajectory.open_turn
+    # Recorded runs live in agent.run with their batch; kept out of the users' trajectories,
+    # they are never picked up again as "real questions".
+    trajectory.open_turn = lambda *a, **k: (lambda *b: None)
+    try:
+        asyncio.run(go())
+    finally:
+        trajectory.open_turn = open_turn
     return trace.run_id
+
+
+_NOT_USERS = ("golden-", "eval-", "smoke-")   # sessions made by evaluations and smoke tests
+
+
+def refresh(directory: Path = GOLDEN) -> List[Path]:
+    """Freeze every case again from its source run, keeping its id, type, expectations and source."""
+    written = []
+    for case in load_cases(directory):
+        if not case.get("source_run_id"):
+            continue
+        written.append(export(case["source_run_id"], case["id"], case.get("type", "auto"),
+                              case.get("expect") or {}, case.get("source", "manual")))
+    return written
 
 
 def _trajectory_sessions(limit: int) -> List[Tuple[str, List[str]]]:
@@ -88,6 +112,8 @@ def _trajectory_sessions(limit: int) -> List[Tuple[str, List[str]]]:
     sessions: Dict[str, List[Tuple[str, str]]] = {}
     for path in sorted(tdir.glob("*.jsonl")):
         session = path.name.split("_")[0]
+        if session.startswith(_NOT_USERS):
+            continue
         for line in path.open(encoding="utf-8"):
             try:
                 event = json.loads(line)
@@ -132,6 +158,7 @@ def main() -> int:
     ex.add_argument("--id")
     ex.add_argument("--type", default="auto")
     ex.add_argument("--expect", default="{}", help="JSON：tools_any / contains_any / must_cite …")
+    sub.add_parser("refresh", help="按 source_run_id 重新冻结全部用例 (保留 id/类型/断言)")
     rec = sub.add_parser("record", help="真实运行一批问题并冻结")
     rec.add_argument("--cases", action="store_true", help="evals/agent_cases.py 的用例")
     rec.add_argument("--trajectories", action="store_true", help="logs/trajectories 里的真实问题")
@@ -149,6 +176,10 @@ def main() -> int:
 
     if args.cmd == "export":
         print(export(args.run, args.id, args.type, json.loads(args.expect)))
+        return 0
+    if args.cmd == "refresh":
+        paths = refresh()
+        print(f"重新冻结 {len(paths)} 条用例")
         return 0
     batch = "golden-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
     sessions: List[Tuple[str, str, List[Dict[str, Any]]]] = []

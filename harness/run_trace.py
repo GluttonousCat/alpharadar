@@ -83,6 +83,7 @@ class RunTrace:
         self._t0 = time.perf_counter()
         self._closed = False
         self._done = False
+        self.final_text: Optional[str] = None
 
     @property
     def finished(self) -> bool:
@@ -111,6 +112,7 @@ class RunTrace:
         if self._done:
             return
         self._done = True
+        self.final_text = final_text
         self.root.output({"final_text": final_text})
         self.root.set(status=status, outcome=outcome, path=path, domain=domain, escalated=escalated)
         if status != "completed":
