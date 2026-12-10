@@ -7,8 +7,9 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from storage.pg import PgClient
 
 _INSERT_RUN = """
-INSERT INTO agent.run (run_id, session_id, caller_scope, input_text, status, versions, created_at)
-VALUES (%s, %s, %s, %s, 'running', %s::jsonb, %s)
+INSERT INTO agent.run (run_id, session_id, caller_scope, input_text, status, versions, created_at,
+                       eval_batch_id, replay_of)
+VALUES (%s, %s, %s, %s, 'running', %s::jsonb, %s, %s, %s)
 ON CONFLICT (run_id) DO NOTHING
 """
 
@@ -63,7 +64,8 @@ def write_batch(runs: Iterable[Dict[str, Any]], events: Iterable[Tuple], spans: 
         if runs:
             pg.executemany(_INSERT_RUN, [
                 (r["run_id"], r["session_id"], r["caller_scope"], r["input_text"],
-                 _json(r["versions"]), r["created_at"]) for r in runs])
+                 _json(r["versions"]), r["created_at"], r.get("eval_batch_id"), r.get("replay_of"))
+                for r in runs])
         if blobs:
             pg.executemany(_UPSERT_BLOB, [
                 (sha, text, len(text.encode("utf-8"))) for sha, text in blobs.items()])
@@ -193,3 +195,41 @@ def recent_runs(caller_scope: Optional[str], limit: int = 5, keyword: str = "") 
         return pg.fetch_all(
             "SELECT session_id, input_text, final_text, status, created_at FROM agent.run "
             f"WHERE {' AND '.join(where)} ORDER BY created_at DESC LIMIT %s", (*params, int(limit)))
+
+
+def run_with_payloads(run_id: str) -> Optional[Dict[str, Any]]:
+    """One run with every span's input and output read back from agent.blob: what an
+    evaluation case is frozen from. Spans in start order; None if there is no such run."""
+    with PgClient(read_only=True) as pg:
+        run = pg.fetch_one(
+            "SELECT run_id::text, session_id, caller_scope, input_text, status, outcome, path, domain, "
+            "final_text, versions, created_at FROM agent.run WHERE run_id=%s", (run_id,))
+        if run is None:
+            return None
+        spans = pg.fetch_all(
+            "SELECT span_id::text, parent_id::text, kind, name, round_no, status, attrs, input_ref, output_ref "
+            "FROM agent.span WHERE run_id=%s ORDER BY started_at, ended_at", (run_id,))
+        shas = set()
+        for span in spans:
+            for ref in (span["input_ref"], span["output_ref"]):
+                if isinstance(ref, str):
+                    shas.add(ref)
+                elif isinstance(ref, dict):
+                    shas.update(sha for sha in ref.get("messages") or () if isinstance(sha, str))
+        blobs = {}
+        if shas:
+            blobs = {row["sha256"]: row["content"] for row in pg.fetch_all(
+                "SELECT sha256, content FROM agent.blob WHERE sha256 = ANY(%s)", (list(shas),))}
+
+    def resolve(ref: Any) -> Any:
+        if isinstance(ref, str):
+            return blobs.get(ref)
+        if isinstance(ref, dict) and "messages" in ref:
+            return [blobs.get(sha) for sha in ref["messages"]]
+        return ref
+
+    for span in spans:
+        span["input"] = resolve(span.pop("input_ref"))
+        span["output"] = resolve(span.pop("output_ref"))
+    run["spans"] = spans
+    return run

@@ -185,6 +185,12 @@ def recent_runs(caller_scope: Optional[str], limit: int = 5, keyword: str = "") 
     return recent(caller_scope, limit, keyword)
 
 
+def run_payload(run_id: str) -> Optional[Dict[str, Any]]:
+    """A stored run with its spans' inputs and outputs (for freezing evaluation cases)."""
+    from storage.repositories.agent_runs import run_with_payloads
+    return run_with_payloads(run_id)
+
+
 def run_head(run_id: str) -> Optional[Dict[str, Any]]:
     """Who owns a stored run and whether it is still open; None if there is no such run."""
     from storage.repositories.agent_runs import run_head as head
@@ -208,7 +214,8 @@ class RunRecorder:
 
     def __init__(self, sink: Callable[[tuple], None], session_id: Optional[str], text: str,
                  caller_scope: Optional[str] = None, versions: Optional[Dict[str, Any]] = None,
-                 run_id: Optional[str] = None):
+                 run_id: Optional[str] = None, tags: Optional[Dict[str, Any]] = None):
+        """`tags`: eval_batch_id / replay_of for runs an evaluation makes."""
         self.sink = sink
         self.run_id = run_id or str(uuid.uuid4())
         self._lock = threading.Lock()
@@ -219,7 +226,8 @@ class RunRecorder:
                        "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0}
         self._finished = False
         sink(("run", {"run_id": self.run_id, "session_id": session_id, "caller_scope": caller_scope,
-                      "input_text": text, "versions": versions or {}, "created_at": _now()}))
+                      "input_text": text, "versions": versions or {}, "created_at": _now(),
+                      **{k: v for k, v in (tags or {}).items() if k in ("eval_batch_id", "replay_of")}}))
 
     def event(self, kind: str, data: Any, seq: Optional[int] = None) -> None:
         """One SSE frame, in the order the client receives them; `seq` is the run's own
@@ -269,12 +277,13 @@ class RunRecorder:
 
 def new_recorder(session_id: Optional[str], text: str, caller_scope: Optional[str] = None,
                  versions: Optional[Dict[str, Any]] = None,
-                 run_id: Optional[str] = None) -> Optional[RunRecorder]:
+                 run_id: Optional[str] = None,
+                 tags: Optional[Dict[str, Any]] = None) -> Optional[RunRecorder]:
     """A recorder for one run, or None when recording is off or the store is not ready."""
     if not _ready or not get_config().get("agent.runs.enabled", True):
         return None
     try:
-        return RunRecorder(_get_writer().put, session_id, text, caller_scope, versions, run_id)
+        return RunRecorder(_get_writer().put, session_id, text, caller_scope, versions, run_id, tags)
     except Exception as error:  # noqa: BLE001
         logger.warning("Agent 运行记录不可用 (本轮不记录): %s", error)
         return None
