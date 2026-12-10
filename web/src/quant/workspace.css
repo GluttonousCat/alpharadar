@@ -55,10 +55,12 @@
 .quant-page .quant-workspace :is(input, select, textarea):not([type=checkbox]) {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  background: var(--bg-2);
+  background: var(--bg-3);
+  border-color: var(--border);
   border-radius: var(--r-sm);
   caret-color: var(--accent-strong);
 }
+.quant-page .quant-rule-group :is(input, select):not([type=checkbox]) { background: var(--bg-2); }
 .quant-workspace :is(input, textarea, select):hover:not(:disabled):not(:focus) { border-color: var(--text-faint); }
 .quant-workspace select:disabled { color: var(--text-dim); }
 .quant-composer { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center; }

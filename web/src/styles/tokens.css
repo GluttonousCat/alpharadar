@@ -5,37 +5,44 @@
   color-scheme: light;
 
   /* Page, paper, controls, hover and selection. */
-  --bg: #f5f6f8;
+  --bg: #edf1ef;
   --bg-2: #ffffff;
-  --bg-3: #f1f4f7;
-  --bg-4: #e8edf2;
-  --bg-5: #dce3ea;
-  --bg-sidebar: #ffffff;
+  --bg-3: #f3f6f4;
+  --bg-4: #e5ebe8;
+  --bg-5: #d8e1dd;
+
+  /* Dark navigation stays distinct from red/green market signals. */
+  --bg-sidebar: #192624;
+  --nav-hover: #293a36;
+  --nav-line: #354640;
+  --nav-text: #f5faf7;
+  --nav-muted: #bdcbc5;
+  --nav-selected: #c1ed9e;
 
   /* Lines. */
-  --line: #e7ebef;
-  --border: #d8dfe6;
-  --border-strong: #b6c2cd;
+  --line: #e8edea;
+  --border: #d9e2dd;
+  --border-strong: #bccac4;
 
   /* Text, strongest first. */
-  --text: #182230;
-  --text-2: #344255;
-  --text-dim: #4c5b6d;
-  --text-faint: #5b697b;
+  --text: #162420;
+  --text-2: #35433f;
+  --text-dim: #51605b;
+  --text-faint: #586862;
   --on-accent: #ffffff;
 
-  /* Muted blue for navigation, selection and actions. */
-  --accent: #315f7d;
-  --action: #315f7d;
-  --accent-hover: #254d69;
-  --accent-soft: #2a5a79;
-  --accent-strong: #1f4c6b;
-  --accent-deep: #203f56;
+  /* Evergreen for navigation, selection and actions. */
+  --accent: #24624f;
+  --action: #205a49;
+  --accent-hover: #174736;
+  --accent-soft: #215e4b;
+  --accent-strong: #194f3e;
+  --accent-deep: #193e34;
   --accent-wash: color-mix(in srgb, var(--accent) 5%, transparent);
   --accent-tint: color-mix(in srgb, var(--accent) 10%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Opaque tint, for sticky cells and overlays that must hide what scrolls beneath. */
-  --accent-tint-solid: #e6eff5;
+  --accent-tint-solid: #e1f0e6;
 
   /* Market direction: A shares rise red and fall green. */
   --up: #bd283a;
@@ -55,10 +62,10 @@
   --series-blue: #235e99;
   --series-teal: #0b6b70;
   --chart-bg: #ffffff;
-  --chart-grid: #edf0f3;
-  --chart-border: #d8dfe6;
-  --chart-text: #4c5b6d;
-  --chart-crosshair: #70889a;
+  --chart-grid: #edf1ef;
+  --chart-border: #d9e2dd;
+  --chart-text: #51605b;
+  --chart-crosshair: #738880;
   --ma-fast: #9b5b0a;
   --ma-quick: #ad377f;
   --ma-slow: #1766a1;
@@ -72,15 +79,15 @@
   --gap: 12px;
 
   /* Shape and depth. */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  --r-xs: 5px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
   --r-xl: 16px;
   --r-pill: 999px;
-  --scrim: rgba(24, 34, 48, .32);
-  --shadow: 0 16px 48px rgba(24, 34, 48, .15), 0 2px 8px rgba(24, 34, 48, .06);
-  --shadow-sm: 0 2px 6px rgba(24, 34, 48, .05), 0 8px 24px rgba(24, 34, 48, .04);
+  --scrim: rgba(25, 45, 36, .32);
+  --shadow: 0 16px 48px rgba(25, 45, 36, .15), 0 2px 8px rgba(25, 45, 36, .06);
+  --shadow-sm: 0 2px 6px rgba(25, 45, 36, .05), 0 8px 24px rgba(25, 45, 36, .04);
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-soft);
 
   /* Motion. */
@@ -88,7 +95,7 @@
   --dur-fast: 120ms;
   --dur: 160ms;
 
-  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
   font-synthesis: none;
 }

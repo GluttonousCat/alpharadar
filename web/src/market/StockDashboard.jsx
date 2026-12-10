@@ -202,7 +202,15 @@ export default function StockDashboard({ user }) {
   return <div className="trend-board page-frame">
     <header className="page-head">
       <div><h1>股票行情</h1><p>{section === 'review' ? '比较行业权重表现与个股参与度' : section === 'limits' ? '查看涨停梯队与行业分布' : section === 'tracking' ? '跟踪每次入选后的走势' : section === 'intraday' ? '按已收盘的60F轮次查看信号' : releaseMode ? '60F 底部反转与趋势回调' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会 · 低位反转 / 趋势回调 / 缺口守稳' : freshMode ? '60F低位早期反转 · 日K确认入场 · M8 / M13 / M21' : '60F确定趋势 · 日K确认入场 · M8 / M13 / M21' : dualMode ? '60F趋势筛选 · 趋势回调 · 阴跌与砸坑反弹' : '以主趋势筛选机会，让每一次关注都有依据。'}</p></div>
-      {section !== 'limits' && section !== 'review' && <div className="page-actions">{section === 'screen' && <span className="trend-offline">盘后研究</span>}<button className="btn ghost" disabled={busy} onClick={refreshSnapshot}>{busy ? '读取中…' : '刷新快照'}</button></div>}
+      {section !== 'limits' && section !== 'review' && <div className="page-actions">
+        {section === 'screen' && <span className="trend-offline">盘后研究</span>}
+        <button className="btn" disabled={busy} onClick={refreshSnapshot}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 10a8 8 0 0 0-14-3L4 10m0-5v5h5M4 14a8 8 0 0 0 14 3l2-3m0 5v-5h-5" />
+          </svg>
+          {busy ? '读取中…' : '刷新快照'}
+        </button>
+      </div>}
     </header>
     <nav className="page-tabs market-section-tabs" aria-label="股票行情功能"><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button><button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
     {section === 'review' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘后解读…</div>}><ClosingReview revision={snapshot?.run_id} /></Suspense> : section === 'limits' ? <Suspense fallback={<div className="trend-placeholder">正在打开涨停看板…</div>}><LimitBoard /></Suspense> : section === 'intraday' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘中观察…</div>}><IntradayWatch industries={industries} query={intradayQuery} onQueryChange={setIntradayQuery} /></Suspense> : section === 'tracking' ? <Suspense fallback={<div className="trend-placeholder">正在打开信号跟踪…</div>}><SignalTracking revision={`${snapshot?.run_id || ''}:${chartRevision}`} industries={industries} /></Suspense> : <>

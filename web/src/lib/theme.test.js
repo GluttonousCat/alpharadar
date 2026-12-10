@@ -46,3 +46,11 @@ test('daytime text, chart legends and actions remain readable on their surfaces'
     '--series-blue', '--series-teal', '--up', '--down']) check(color, '--chart-bg')
   for (const surface of ['--action', '--accent-hover']) check('--on-accent', surface)
 })
+
+test('navigation text and selection stay legible on the dark rail', () => {
+  for (const ink of ['--nav-text', '--nav-muted', '--nav-selected']) {
+    for (const surface of ['--bg-sidebar', '--nav-hover', '--nav-line']) {
+      assert.ok(contrast(ink, surface) >= 4.5, `${ink} on ${surface}`)
+    }
+  }
+})

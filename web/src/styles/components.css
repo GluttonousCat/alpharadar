@@ -6,7 +6,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--action); border: 1px solid transparent; color: var(--on-accent);
   min-height: 36px; padding: 8px 16px; border-radius: var(--r-md); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
-  transition: background-color var(--dur-fast), border-color var(--dur-fast), box-shadow var(--dur), transform var(--dur-fast);
+  transition: border-color var(--dur-fast), box-shadow var(--dur), transform var(--dur-fast);
 }
 .btn:hover:not(:disabled) { background: var(--accent-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
@@ -33,13 +33,13 @@ table.grid {
   background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden;
 }
 table.grid thead th {
-  text-align: right; font-size: 12px; color: var(--text-dim); font-weight: 500;
+  text-align: right; font-size: 12px; color: var(--text-dim); font-weight: 600;
   padding: 9px 12px; white-space: nowrap; user-select: none;
   background: var(--bg-3); border-bottom: 1px solid var(--border);
 }
 table.grid thead th:first-child, table.grid thead th:nth-child(2) { text-align: left; }
 table.grid tbody tr { transition: background-color var(--dur-fast); }
-table.grid tbody tr:hover { background: var(--bg-3); }
+table.grid tbody tr:hover { background: var(--accent-wash); }
 table.grid tbody td {
   padding: 8px 12px; font-size: 13px; text-align: right;
   border-bottom: 1px solid var(--line);
@@ -55,10 +55,10 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 /* ---------- Badges ---------- */
 .badge {
   --badge: var(--text-dim);
-  display: inline-block; padding: 2px 9px; border-radius: var(--r-pill);
+  display: inline-block; padding: 2px 9px; border-radius: var(--r-sm);
   font-size: 12px; font-weight: 600; line-height: 1.5;
   color: var(--badge); background: color-mix(in srgb, var(--badge) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--badge) 17%, transparent);
+  border: 1px solid transparent;
 }
 .badge.accent { --badge: var(--accent-soft); }
 .badge.violet { --badge: var(--violet); }
@@ -67,7 +67,7 @@ table.grid tbody tr:last-child td { border-bottom: 0; }
 .badge.success { --badge: var(--success); }
 
 /* Shared opportunity labels for stock charts, screeners and backtest trades. */
-.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--opportunity-color) 20%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 6%, transparent); color: var(--opportunity-color); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+.opportunity-badge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; padding: 2px 7px; border: 1px solid transparent; border-radius: var(--r-xs); background: color-mix(in srgb, var(--opportunity-color) 6%, transparent); color: var(--opportunity-color); font-size: 12px; font-weight: 500; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .opportunity-badge > span { font-size: 11px; }
 
 /* ---------- Dialogs ---------- */
@@ -219,7 +219,7 @@ dialog.modal::backdrop { background: var(--scrim); }
 .chat-table table.grid thead th {
   position: sticky; top: 0; z-index: 1;
   background: var(--bg-3); text-align: right; cursor: default;
-  font-size: 12px; color: var(--text-dim); font-weight: 500;
+  font-size: 12px; color: var(--text-dim); font-weight: 600;
   padding: 9px 12px; white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
