@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 import pytest
 
@@ -59,6 +60,86 @@ def test_unread_scope_queues_ocr_only_for_pdfs_without_their_own_text(monkeypatc
     monkeypatch.setattr(reanalyze, "enqueue", lambda kind, report_id: queued.append((kind, report_id)))
     assert reanalyze.main(["--unread", "--apply"]) == 0
     assert queued == [("report_ocr", 1)]
+
+
+@pytest.fixture
+def current_structure_row(tmp_path):
+    from skills.report.structure import EXTRACTOR
+    from tools.finance import report_parse
+    from tools.pdf.parse import PARSE_VERSION
+
+    path = tmp_path / "report.pdf"
+    path.touch()
+    return {"report_id": 8, "title": "current", "file_path": str(path),
+            "extractor": EXTRACTOR, "parser": report_parse.PARSER, "parse_version": PARSE_VERSION,
+            "parse_at": datetime(2026, 12, 10, 8), "doc_at": datetime(2026, 12, 10, 9),
+            "missing": 0, "file_size": 0, "parse_complete": True}
+
+
+def test_batch_structure_redo_skips_current_and_dispatches_upgrades(monkeypatch, tmp_path, capsys, current_structure_row):
+    from core import offpeak, offpeak_queue
+    from skills.report import structure
+    from tools.finance import report_doc
+    from workflows.reports import offpeak_jobs
+
+    current = current_structure_row
+    rows = [
+        {**current, "report_id": 9, "title": "missing PDF", "file_path": str(tmp_path / "missing.pdf")},
+        current,
+        {**current, "report_id": 7, "title": "old extractor", "extractor": "structure-v1.0"},
+        {**current, "report_id": 6, "title": "new parse", "parse_at": datetime(2026, 12, 10, 10)},
+        {**current, "report_id": 5, "title": "no document", "extractor": None, "doc_at": None},
+        {**current, "report_id": 4, "title": "file replaced", "file_size": 128},
+        {**current, "report_id": 3, "title": "partial parse", "parse_complete": False},
+        {**current, "report_id": 2, "title": "missing blocks", "missing": 1},
+        {**current, "report_id": 1, "title": "old parser", "parser": "old-parser"},
+    ]
+
+    def page(before_id, limit, *, report_id, redo):
+        assert report_id is None
+        return [row for row in rows if (before_id is None or row["report_id"] < before_id)
+                and (redo or row["extractor"] is None)][:limit]
+
+    monkeypatch.setattr(report_doc, "unstructured", page)
+    queue_root = tmp_path / "queue"
+    monkeypatch.setattr(offpeak_queue, "queue_root", lambda: queue_root)
+    monkeypatch.setattr(offpeak, "is_offpeak", lambda: True)
+    executed = []
+    monkeypatch.setattr(structure, "structure_report", lambda report_id, *, redo: executed.append((report_id, redo)))
+
+    assert reanalyze.main(["--structure", "--redo", "--limit", "1"]) == 0
+    output = capsys.readouterr().out
+    assert "候选 1 篇" in output and "--before-id 7" in output and "#8" not in output
+    assert not queue_root.exists()
+    assert reanalyze.unstructured(10, before_id=7, redo=True) == (
+        [(row["report_id"], row["title"]) for row in rows[3:]], None,
+    )
+    assert reanalyze.unstructured(10) == ([(5, "no document")], None)
+
+    assert reanalyze.main(["--structure", "--redo", "--apply", "--limit", "10"]) == 0
+    assert offpeak_jobs.process_pending() == 7
+    assert sorted(executed) == [(report_id, True) for report_id in range(1, 8)]
+
+
+def test_structure_redo_previews_and_queues_only_the_requested_report(monkeypatch, capsys, current_structure_row):
+    from tools.finance import report_doc
+
+    def page(before_id, limit, *, report_id, redo):
+        assert before_id is None and report_id == current_structure_row["report_id"] and redo
+        return [current_structure_row]
+
+    monkeypatch.setattr(report_doc, "unstructured", page)
+    queued = []
+    monkeypatch.setattr(reanalyze, "enqueue", lambda kind, **params: queued.append((kind, params)))
+    assert reanalyze.main(["--structure", "--redo", "--report-id", "8"]) == 0
+    assert not queued
+    output = capsys.readouterr().out
+    assert "候选 1 篇" in output and "#8" in output and "#7" not in output
+    assert reanalyze.main(["--structure", "--redo", "--report-id", "8", "--apply"]) == 0
+    assert queued == [("report_structure", {"report_id": 8, "redo": True})]
+    with pytest.raises(SystemExit) as error:
+        reanalyze.main(["--redo"])
+    assert error.value.code == 2
 
 
 def test_upgrade_rechecks_version_before_model_call(monkeypatch):

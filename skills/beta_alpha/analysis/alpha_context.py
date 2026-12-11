@@ -4,23 +4,12 @@ import json
 from typing import Dict, List, Optional
 import pandas as pd
 from skills.report.attribution import core_statement, lead_evidence, reported_rating
-
-_UNIT_FACTOR = {
-    "亿元": 100000000.0,
-    "万亿元": 1000000000000.0,
-    "万元": 10000.0,
-    "百万元": 1000000.0,
-    "亿元/年": 100000000.0,
-    "元": 1.0,
-    "%": 1.0,
-    "倍": 1.0,
-    "倍数": 1.0,
-}
+from tools.finance.forecast_rows import forecast_unit_scale, group_annual_forecasts
 
 
 def to_yuan(value: float, unit: Optional[str]) -> float:
-    """Normalize a forecast value to yuan by its unit (testable pure function)"""
-    return float(value) * _UNIT_FACTOR.get((unit or "").strip(), 1.0)
+    """Scale the value to the base unit of its own currency."""
+    return float(value) * forecast_unit_scale(unit)[1]
 
 
 def classify_drift(
@@ -67,25 +56,16 @@ def edge_trend(
 def forecast_divergence(rows) -> List[Dict]:
     """Quadrant 1: forecast divergence and direction (per metric per period,
     normalized by unit before statistics)"""
-    if not rows:
-        return []
-    df = pd.DataFrame(rows)
-    df["value"] = df.apply(
-        lambda r: to_yuan(r["forecast_value"], r["forecast_unit"]), axis=1
-    )
-    # Compare scaled values only when they describe the same unit and currency.
-    df["unit"] = df["forecast_unit"].fillna("").str.strip().replace({
-        "万亿元": "元", "亿元": "元", "百万元": "元", "万元": "元",
-        "亿元/年": "元/年", "倍数": "倍",
-    })
+    groups = group_annual_forecasts(rows or [])
     out = []
-    for (ftype, period, unit), g in df.groupby(["forecast_type", "forecast_period", "unit"]):
-        if not unit or len(g) < 2:
+    for (ftype, period, unit), forecasts in sorted(groups.items()):
+        if len(forecasts) < 2:
             continue
-        vals = g["value"]
+        orgs, values = zip(*forecasts)
+        vals = pd.Series(values)
         mean = float(vals.mean())
-        cv = float(vals.std(ddof=1) / abs(mean)) if mean and len(vals) >= 2 else None
-        half = max(1, len(g) // 2)
+        cv = float(vals.std(ddof=1) / abs(mean)) if mean else None
+        half = len(vals) // 2
         first, last = (float(vals.iloc[:half].mean()), float(vals.iloc[-half:].mean()))
         direction = classify_drift(first, last)
         out.append(
@@ -93,8 +73,8 @@ def forecast_divergence(rows) -> List[Dict]:
                 "forecast_type": ftype,
                 "forecast_period": str(period),
                 "unit": unit,
-                "n_forecasts": int(len(g)),
-                "n_orgs": int(g["org_name"].nunique()),
+                "n_forecasts": len(forecasts),
+                "n_orgs": int(pd.Series(orgs).nunique()),
                 "mean": mean,
                 "cv": round(cv, 3) if cv is not None else None,
                 "direction": direction,

@@ -69,6 +69,9 @@ offpeak_processing:
 pdf:
   layout_model_dir: output/models   # DocLayout-YOLO Universal checkpoint (python -m tools.pdf.layout fetches it)
 
+report_structure:
+  max_table_calls: 12          # Per report, including table retries
+
 report_digest:
   enabled: true                # Daily at 07:30 Asia/Shanghai, including weekends
 

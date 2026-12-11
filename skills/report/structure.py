@@ -1,4 +1,4 @@
-"""Report structure v1.0: the parsed blocks of a report into findings a program has checked.
+"""Report structure v1.1: the parsed blocks of a report into findings a program has checked.
 
 The model reads and names; it never carries a number of its own. It says which block holds
 the rating, which table is the forecast and which of its rows is EPS, copying every label and
@@ -11,48 +11,57 @@ import re
 import time
 from pathlib import Path
 
+from core.config import get_config
 from core.json_response import parse_json_response
 from core.logger import get_logger
 from core.observability import observed, task_progress
+from skills.report.anchors import flat_quote, matching_quote
+from skills.report.periods import month_heading, parse_period as _period, period_details
 from skills.report.prompts import (
-    REPORT_CATALYSTS_PROMPT, REPORT_FINANCIAL_TABLE_PROMPT, REPORT_PLAN_PROMPT,
-    REPORT_REVISION_TABLE_PROMPT, REPORT_THESIS_PROMPT,
+    REPORT_CATALYSTS_PROMPT, REPORT_FINANCIAL_TABLE_PROMPT, REPORT_PLAN_PROMPT, REPORT_RATING_PRICE_RETRY_PROMPT,
+    REPORT_REVISION_TABLE_PROMPT, REPORT_THESIS_PROMPT, REPORT_VALUATION_TABLE_PROMPT,
 )
+from skills.report.table_periods import period_value, subannual_axes
 from tools.finance import report_analysis, report_doc, report_parse
 
 logger = get_logger(__name__)
 
-SCHEMA_VERSION, EXTRACTOR = "v1.0", "structure-v1.0"
+SCHEMA_VERSION, EXTRACTOR = "v1.1", "structure-v1.1.2"
 MARKETS = ("A股", "H股", "TW股", "日股", "韩股", "美股", "欧洲股", "东南亚股", "宏观", "商品", "行业", "其他")
 REPORT_TYPES = ("company", "industry", "macro", "strategy", "commodity", "other")
 ROLES = ("primary", "peer", "segment")
 METRICS = ("revenue", "operating_profit", "net_profit", "eps", "bps", "roe", "ebitda", "gross_margin", "net_margin", "other")
+VALUATION_METRICS = ("pe", "ev_ebitda", "pb", "ps", "other")
 TABLE_TYPES = ("forecast", "history", "estimates", "revisions", "valuation", "rating_list", "disclosure", "other")
 FINANCIAL_TABLES = ("forecast", "history")
-# The tables read for numbers, in the order they are read, and how many are read at most.
-READ_ORDER, TABLE_READS = ("forecast", "history", "estimates", "revisions"), 4
+READ_ORDER = ("forecast", "history", "estimates", "revisions", "valuation")
 # What a row of numbers is: the firm's forecast, its earlier one, market consensus, or what happened.
 ROW_KINDS = ("estimate", "previous", "consensus", "actual")
-TABLE_ROWS, TABLE_CHARS = 40, 12000
-_FISCAL = re.compile(r"\bF[Y]?(\d{2,4})", re.I)
-_MONTH_YEAR = re.compile(r"\d{1,2}/(\d{2,4})")
-_QUARTER = re.compile(r"([1-4])\s?Q\s?(\d{2,4})", re.I)
-_HALF = re.compile(r"([12])\s?H\s?(\d{2,4})", re.I)
-_YEAR = re.compile(r"(?:19|20)\d{2}")
+TABLE_COLUMNS, TABLE_CHARS = 40, 12000
+PLAN_TABLE_CHARS = 24_000
+_COVER_TEXT = ("text", "title", "list", "aside_text")
+_COVER_CAPTIONS = ("table_caption", "image_caption")
 _NUMBER = re.compile(r"\d[\d,.]*")
 _CURRENCY = re.compile(r"[A-Z]{3}")
+_VALUATION_PASSAGE = re.compile(
+    r"\bprice target\b|\btarget price\b|\b(?:valu(?:e|ation)|based on)\b.{0,65}\d+(?:\.\d+)?\s*[x×](?!\w)"
+    r"|目标价|目标价格", re.I,
+)
 
 
 @observed("report_structure", "闲时研报结构化")
-def structure_report(report_id) -> bool:
+def structure_report(report_id, *, redo=False) -> bool:
     """Read the report's parsed blocks into its structured document and numeric facts.
 
     False when there is nothing to read: no report, or no parse and no detector to make one.
-    A document already read from the current parse by this extractor is left as it is.
+    By default, reuse any saved document. Explicit redo always reruns extraction
+    from the available parsed blocks.
     """
     from core.llm import get_extract_llm
     from skills.report.parse import kept_pages, parse_report
 
+    if not redo and report_doc.load_doc(report_id):
+        return True
     row = report_analysis.load_report(report_id)
     path = (row or {}).get("file_path") or ""
     if not row or not path.lower().endswith(".pdf") or not Path(path).is_file():
@@ -63,32 +72,25 @@ def structure_report(report_id) -> bool:
     if not pages:
         logger.info(f"研报 #{report_id} 没有版面解析结果, 未做结构化")
         return False
-    saved = report_doc.load_doc(report_id)
-    if saved and saved["extractor"] == EXTRACTOR and saved["created_at"] >= stored["created_at"]:
-        return True
     task_progress(f"研报 #{report_id} 结构化")
     blocks, order = _index(pages)
-    stats, start = {"calls": 0}, time.perf_counter()
-    published = str(row.get("publish_date") or "")[:4]
+    stats = {"calls": 0, "table_calls": 0, "tables_skipped": 0,
+             "rating_price_retry_calls": 0, "rating_price_retry_recovered": 0}
+    start = time.perf_counter()
+    published = str(row.get("publish_date") or "")
     llm = get_extract_llm(timeout=180)
     title = row.get("title") or row.get("file_name") or f"#{report_id}"
 
-    plan = _plan(_ask(llm, REPORT_PLAN_PROMPT + "\n\n" + _plan_input(title, blocks), stats), blocks, stats)
-    # The firm's own forecasts are read first, so the cap on tables never crowds them out.
-    tables = sorted((entry for entry in plan.pop("tables") if entry["type"] in READ_ORDER),
-                    key=lambda entry: READ_ORDER.index(entry["type"]))[:TABLE_READS]
-    financial, revisions = [], []
-    for entry in tables:
-        compared_table = entry["type"] in ("estimates", "revisions")
-        table = _ask(llm, (REPORT_REVISION_TABLE_PROMPT if compared_table else REPORT_FINANCIAL_TABLE_PROMPT)
-                     + "\n\n" + _table_input(blocks[entry["block"]], blocks, order), stats)
-        read = _revision_table(table, blocks[entry["block"]], stats) if compared_table \
-            else _financial_table(table, blocks[entry["block"]], stats, entry["type"], published)
-        if read["items"]:                     # a table nothing could be placed in is not stored
-            (revisions if compared_table else financial).append({**read, "role": entry["role"]})
+    plan_data = _ask(llm, REPORT_PLAN_PROMPT + "\n\n" + _plan_input(title, blocks, stats), stats)
+    plan = _plan(plan_data, blocks, stats)
+    _retry_rating_and_price(llm, plan_data, plan, blocks, stats)
+    limit = max(0, int(get_config().get("report_structure.max_table_calls", 12)))
+    financial, revisions, valuation = _read_tables(llm, plan["tables"], blocks, order, published, limit, stats)
     reading = _expand(plan["thesis"] + plan["cover"], blocks, order)
-    thesis = _thesis(_ask(llm, REPORT_THESIS_PROMPT + "\n\n" + _blocks_input(reading, blocks, 9000), stats), blocks, stats) \
-        if reading else {"summary": None, "key_points": []}
+    derivation = _expand(plan["valuation"], blocks, order)
+    thesis_data = _ask(llm, REPORT_THESIS_PROMPT + "\n\n" + _blocks_input(reading, blocks, 9000)
+                       + "\n\n目标价推导候选块:\n" + _blocks_input(derivation, blocks, 9000), stats) if reading or derivation else {}
+    thesis = _thesis(thesis_data, blocks, stats)
     catalysts, risks = _expand(plan["catalysts"], blocks, order), _expand(plan["risks"], blocks, order)
     labels = {block_id: "catalyst" for block_id in catalysts} | {block_id: "risk" for block_id in risks}
     events = _events(_ask(llm, REPORT_CATALYSTS_PROMPT + "\n\n"
@@ -101,6 +103,7 @@ def structure_report(report_id) -> bool:
         "thesis": thesis,
         "financials": financial,
         "revisions": revisions,
+        "valuation": {"tables": valuation, "findings": _findings(thesis_data.get("valuation_findings"), blocks, stats, "text")},
         "catalysts": events["catalysts"],
         "risks": events["risks"],
     }
@@ -108,6 +111,59 @@ def structure_report(report_id) -> bool:
     report_doc.save_doc(report_id, SCHEMA_VERSION, EXTRACTOR, llm.model, doc, stats, _facts(report_id, doc))
     task_progress(f"研报 #{report_id} 结构化完成", kept=stats.get("numbers_kept", 0), dropped=stats.get("numbers_dropped", 0))
     return True
+
+
+def _read_tables(llm, plan, blocks, order, published, limit, stats) -> tuple:
+    tables = sorted((entry for entry in plan if entry["type"] in READ_ORDER),
+                    key=lambda entry: READ_ORDER.index(entry["type"]))
+    financial, revisions, valuation = [], [], []
+    reads = stats.setdefault("table_reads", [])
+    seen = set()
+    for entry in tables:
+        block_id, table_type = entry["block"], entry["type"]
+        if block_id in seen:
+            continue
+        seen.add(block_id)
+        block = blocks[block_id]
+        record = {"block": block_id, "page": block["page"], "type": table_type}
+        reads.append(record)
+        remaining = limit - stats["table_calls"]
+        if remaining <= 0:
+            record["status"] = "budget"
+            stats["tables_skipped"] += 1
+            continue
+        periods, period_boundaries = {}, []
+        actual_columns = _actual_columns(_head(block)) if table_type == "estimates" else set()
+        if table_type in FINANCIAL_TABLES:
+            caption, _, previous = _table_context(block, blocks, order)
+            rows, periods, period_boundaries = subannual_axes(block["cells"], caption, previous)
+            if periods:
+                block = {**block, "cells": rows}
+        if table_type == "valuation":
+            prompt, destination = REPORT_VALUATION_TABLE_PROMPT, valuation
+        elif not actual_columns and table_type in ("estimates", "revisions"):
+            prompt, destination = REPORT_REVISION_TABLE_PROMPT, revisions
+        else:
+            prompt, destination = REPORT_FINANCIAL_TABLE_PROMPT, financial
+            if actual_columns:
+                prompt += "\n只读列标题为 Actual（实际值）的数，不读预期和差值。"
+        attempts = 1 if table_type == "valuation" else min(2, remaining)
+        data = _ask(llm, prompt + "\n\n" + _table_input(block, blocks, order), stats, table_attempts=attempts)
+        if data is None:
+            record["status"] = "invalid"
+            stats["table_answers_invalid"] = stats.get("table_answers_invalid", 0) + 1
+            continue
+        kept, dropped = stats.get("numbers_kept", 0), stats.get("numbers_dropped", 0)
+        if destination is revisions:
+            read = _revision_table(data, block, stats)
+        else:
+            read = _financial_table(data, block, stats, table_type, published, periods=periods, period_boundaries=period_boundaries,
+                                    actual_columns=actual_columns)
+        record.update(status="read", kept=stats.get("numbers_kept", 0) - kept,
+                      dropped=stats.get("numbers_dropped", 0) - dropped)
+        if read["items"]:
+            destination.append({**read, "role": entry["role"]})
+    return financial, revisions, valuation
 
 
 # ---- what the model is shown ----
@@ -118,36 +174,89 @@ def _index(pages) -> tuple:
     return blocks, {page["page"]: [block["id"] for block in page["blocks"]] for page in pages}
 
 
-def _plan_input(title, blocks) -> str:
-    order = sorted(blocks.values(), key=lambda block: block["id"])
+def _plan_input(title, blocks, stats) -> str:
+    order = sorted(blocks.values(), key=lambda block: (block["page"], block["id"]))
     cover, size = [], 0
-    for block in order:
-        if block["page"] == 1 and block["kind"] in ("text", "title", "list", "aside_text") and not block["missing"]:
-            line = _shown(block, 600)
-            if size + len(line) > 3500:
-                break
-            cover.append(line)
-            size += len(line)
+    first_page = [block for block in order if block["page"] == 1 and not block["missing"]]
+    # Keep short captions ahead of longer prose when reserving space; show them in reading order.
+    captions = [block for block in first_page if block["kind"] in _COVER_CAPTIONS and 0 < len(_space(block["text"])) <= 160]
+    prose = [block for block in first_page if block["kind"] in _COVER_TEXT]
+    for block in captions + prose:
+        line = _shown(block, 600)
+        size += len(line) + (1 if cover else 0)
+        if size > 3500:
+            break
+        cover.append(line)
     titles = [_shown(block, 80) for block in order if block["kind"] == "title" and not block["missing"]][:120]
+    valuation = []
+    for block in order:
+        if block["page"] == 1 or block["kind"] not in ("text", "list", "aside_text") or block["missing"]:
+            continue
+        text = _space(block["text"])
+        if (match := _VALUATION_PASSAGE.search(text)) and len(valuation) < 16:
+            excerpt = text[max(0, match.start() - 70):match.end() + 175]
+            valuation.append(f"[{block['id']}] {excerpt}")
     # A short table is shown whole: the rating and the price target of a summary box sit in
     # its third row, which a preview of two rows never reaches.
-    tables = [f"[{block['id']}] 第{block['page']}页 {len(block['cells'])}行 | "
-              + " / ".join(" | ".join(cell[:24] for cell in row) for row in shown)[:420]
-              for block, shown in ((block, block["cells"] if len(block["cells"]) <= 8 else block["cells"][:6])
-                                   for block in order if block["kind"] == "table" and len(block.get("cells") or []) >= 2)][:60]
-    return (f"研报标题: {title}\n\n首页文字:\n" + "\n".join(cover) + "\n\n各页的标题块:\n" + "\n".join(titles)
+    table_blocks = [block for block in order if block["kind"] == "table" and len(block.get("cells") or []) >= 2]
+    tables, size = [], 0
+    for block in table_blocks:
+        cells = block["cells"]
+        shown = cells if len(cells) <= 8 else cells[:6]
+        line = (f"[{block['id']}] 第{block['page']}页 {len(cells)}行 | "
+                + " / ".join(" | ".join(cell[:24] for cell in row) for row in shown)[:420])
+        size += len(line) + (1 if tables else 0)
+        if size > PLAN_TABLE_CHARS:
+            break
+        tables.append(line)
+    stats["plan_tables_skipped"] = len(table_blocks) - len(tables)
+    return (f"研报标题: {title}\n\n首页文字:\n" + "\n".join(sorted(cover)) + "\n\n各页的标题块:\n" + "\n".join(titles)
+            + "\n\n可能涉及目标价的段落:\n" + "\n".join(valuation)
             + "\n\n表格 (编号 页码 行数 | 各行, 行与行之间用 / 分开):\n" + "\n".join(tables))
+
+
+def _rating_price_candidates(data, blocks) -> dict:
+    """Use the two cited blocks and the cover's short text and tables."""
+    cited = set()
+    for field in ("rating", "target_price"):
+        finding = data.get(field)
+        if isinstance(finding, dict) and isinstance(block_id := finding.get("block"), str):
+            cited.add(block_id)
+    candidates = {}
+    for block_id, block in blocks.items():
+        if block["missing"]:
+            continue
+        cover = block["page"] == 1 and (block["kind"] == "table" or 0 < len(_space(block["text"])) <= 600)
+        if block_id in cited or cover:
+            candidates[block_id] = block
+    return candidates
 
 
 def _table_input(block, blocks, order) -> str:
     """A table as the model sees it: the caption above it and the notes under it, then its rows.
     The notes matter: they say what a footnote mark on a row means, as in '**' for the firm's
     own estimates and '§' for consensus numbers."""
-    ids, at = order[block["page"]], order[block["page"]].index(block["id"])
-    caption = [blocks[i]["text"] for i in ids[max(0, at - 2):at] if blocks[i]["kind"] in ("table_caption", "title")]
+    caption, notes, _ = _table_context(block, blocks, order)
+    lines = [f"表题: {caption or '无'}\n表注: {notes or '无'}\n表格行:"[:TABLE_CHARS]]
+    size = len(lines[0])
+    for row in block["cells"]:
+        line = json.dumps(row[:TABLE_COLUMNS], ensure_ascii=False)
+        size += 1 + len(line)
+        if size > TABLE_CHARS:
+            break
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _table_context(block, blocks, order):
+    ids = order[block["page"]]
+    at = ids.index(block["id"])
+    above = [blocks[i] for i in ids[max(0, at - 2):at]]
+    captions = [row["text"] for row in above if row["kind"] in ("table_caption", "title")]
     notes = [blocks[i]["text"] for i in ids[at + 1:at + 5] if blocks[i]["kind"] == "table_footnote"]
-    rows = "\n".join(json.dumps(row[:TABLE_ROWS], ensure_ascii=False) for row in block["cells"][:TABLE_ROWS])
-    return f"表题: {' / '.join(caption) or '无'}\n表注: {' / '.join(notes) or '无'}\n表格行:\n{rows}"[:TABLE_CHARS]
+    # An isolated date panel can inherit a fiscal close from the table immediately above it.
+    previous = (above[-1].get("cells") or []) if above and above[-1]["kind"] == "table" else []
+    return " / ".join(captions), " / ".join(notes), previous
 
 
 def _expand(ids, blocks, order) -> list:
@@ -202,7 +311,8 @@ def _plan(data, blocks, stats) -> dict:
     tables = [{"block": item["block"], "role": item.get("role") if item.get("role") in ROLES else "primary",
                "type": item["type"] if item.get("type") in TABLE_TYPES else "other"}
               for item in data.get("tables") or []
-              if isinstance(item, dict) and blocks.get(item.get("block"), {}).get("kind") == "table"]
+              if isinstance(item, dict) and isinstance(item.get("block"), str)
+              and blocks.get(item["block"], {}).get("kind") == "table" and blocks[item["block"]].get("cells")]
     return {
         "type": data.get("report_type") if data.get("report_type") in REPORT_TYPES else "other",
         "language": data.get("language") if data.get("language") in ("zh", "en") else None,
@@ -211,6 +321,7 @@ def _plan(data, blocks, stats) -> dict:
         "target_price": _target_price(data.get("target_price"), blocks, stats),
         "tables": tables,
         "thesis": [i for i in ids(data.get("thesis_blocks")) if i in blocks][:8],
+        "valuation": [i for i in ids(data.get("valuation_blocks")) if i in blocks][:8],
         "cover": [block["id"] for block in sorted(blocks.values(), key=lambda b: b["id"])
                   if block["page"] == 1 and block["kind"] in ("text", "title") and not block["missing"]][:12],
         "catalysts": [i for i in ids(data.get("catalyst_blocks")) if i in blocks][:6],
@@ -219,15 +330,15 @@ def _plan(data, blocks, stats) -> dict:
 
 
 def _rating(finding, blocks, stats):
-    if not isinstance(finding, dict) or not _text(finding.get("current")):
+    current = _text(finding.get("current")) if isinstance(finding, dict) else None
+    if not current:
         stats["rating_unread"] = stats.get("rating_unread", 0) + 1
         return None
-    anchor = _anchored(finding, blocks, _text(finding["current"]))
+    anchor = _anchored(finding, blocks, current, whole_rating=True)
     if anchor is None:
         stats["rating_dropped"] = stats.get("rating_dropped", 0) + 1
         return None
-    previous = _text(finding.get("previous"))
-    return {"current": _text(finding["current"]), "previous": previous or None, "anchors": [anchor]}
+    return {"current": current, "previous": _text(finding.get("previous")), "anchors": [anchor]}
 
 
 def _target_price(finding, blocks, stats):
@@ -244,19 +355,54 @@ def _target_price(finding, blocks, stats):
             "anchors": [anchor]}
 
 
-def _anchored(finding, blocks, must_hold) -> dict | None:
+def _retry_rating_and_price(llm, data, plan, blocks, stats):
+    """Ask once for rejected findings, using the same checks as the plan."""
+    readers = {}
+    if stats.get("rating_dropped"):
+        readers["rating"] = _rating
+    if stats.get("price_dropped"):
+        readers["target_price"] = _target_price
+    if not readers:
+        return
+
+    from openai import APIError
+
+    candidates = _rating_price_candidates(data, blocks)
+    excerpts = "\n\n".join(f"[{block_id}]\n{block['text'][:1200]}" for block_id, block in candidates.items())
+    prompt = REPORT_RATING_PRICE_RETRY_PROMPT.format(fields="、".join(readers), blocks=excerpts)
+    stats["calls"] += 1
+    stats["rating_price_retry_calls"] += 1
+    try:
+        answer = parse_json_response(llm.invoke(prompt))
+    except APIError as error:
+        logger.warning("研报评级与目标价补问失败（%s）", type(error).__name__)
+        return
+    if not isinstance(answer, dict):
+        return
+
+    for field, read in readers.items():
+        finding = read(answer.get(field), candidates, {})
+        if finding is not None:
+            plan[field] = finding
+            stats["rating_price_retry_recovered"] += 1
+
+
+def _anchored(finding, blocks, must_hold, *, whole_rating=False) -> dict | None:
     """The anchor of a finding once its quote is found in its block and the quote holds what the
     finding claims. The model sees a table as rows of cells and does not know how they are
     joined, so the search passes over whitespace and cell separators."""
-    block, quote = blocks.get(finding.get("block")), _space(finding.get("quote") or "")
-    if not block or len(_flat(quote)) < 6 or _flat(quote) not in _flat(block["text"]):
+    block_id, quote = finding.get("block"), finding.get("quote")
+    if not isinstance(block_id, str) or not isinstance(quote, str):
         return None
-    if must_hold and _flat(must_hold).casefold() not in _flat(quote).casefold():
+    block = blocks.get(block_id)
+    quote = matching_quote(quote, block, rating=must_hold if whole_rating else None)
+    if quote is None or (must_hold and flat_quote(must_hold).casefold() not in flat_quote(quote).casefold()):
         return None
     return {"block": block["id"], "page": block["page"], "quote": quote}
 
 
-def _financial_table(data, block, stats, table_type, published="") -> dict:
+def _financial_table(data, block, stats, table_type, published="", *, periods=None, period_boundaries=(),
+                     actual_columns=()) -> dict:
     """Forecast rows whose every number sits where the table has that metric meet that period.
 
     A row can be marked as consensus numbers or as the firm's earlier forecast, which the
@@ -265,19 +411,26 @@ def _financial_table(data, block, stats, table_type, published="") -> dict:
     report came out is over and done, from that year on it is still a forecast.
     """
     fallback = "estimate" if table_type == "forecast" else "actual"
+    valuation = table_type == "valuation"
+    metrics = VALUATION_METRICS if valuation else METRICS
 
-    def unmarked(key):
+    def unmarked(key, printed):
+        if (month := month_heading(printed)) and re.match(r"\d{4}-\d{2}", published):
+            report_month = int(published[:4]), int(published[5:7])
+            return "actual" if month[:2] < report_month else "estimate"
         year = re.search(r"(?:19|20)\d{2}", key or "")
-        if not year or not published.isdigit():
+        if not year or not published[:4].isdigit():
             return fallback
-        return "actual" if int(year.group()) < int(published) else "estimate"
+        return "actual" if int(year.group()) < int(published[:4]) else "estimate"
 
+    sections = _period_sections(block["cells"], periods or {}, period_boundaries)
     items = {}
     for item in data.get("items") or []:
         if not isinstance(item, dict):
             continue
         row = item.get("kind") if item.get("kind") in ROW_KINDS else None
-        series = _series(item, block, stats, row, unmarked)
+        series = _series(item, block, stats, row, unmarked, sections, exact_column=valuation,
+                         actual_columns=actual_columns)
         if not series:
             continue
         # One entry per table row: the model may list the years already reported apart from
@@ -286,26 +439,60 @@ def _financial_table(data, block, stats, table_type, published="") -> dict:
         if key in items:
             items[key]["series"].extend(series)
             continue
-        items[key] = {"metric": item.get("metric") if item.get("metric") in METRICS else "other",
+        items[key] = {"metric": item.get("metric") if item.get("metric") in metrics else "other",
                       "metric_raw": _text(item.get("metric_raw")), "basis": _text(item.get("basis")), "series": series}
     return {"table": block["id"], "page": block["page"], "currency": _code(data.get("currency")), "unit": _text(data.get("unit")),
             "items": list(items.values())}
 
 
-def _series(item, block, stats, row, unmarked) -> list:
+def _period_sections(cells, periods, period_boundaries):
+    annual = cells[:period_boundaries[0]] if period_boundaries else cells
+    if not periods:
+        return annual, {}
+    sections = {}
+    for start, end in zip(period_boundaries, [*period_boundaries[1:], len(cells)]):
+        for label in cells[start]:
+            if label in periods:
+                raw, key = periods[label]
+                sections.setdefault(_squash(label), (raw, key, []))[2].append(cells[start:end])
+    return annual, sections
+
+
+def _series(item, block, stats, row, unmarked, sections, *, exact_column=False, actual_columns=()) -> list:
     """The numbers of one row; a dash is a cell with nothing to read, so it is passed over."""
-    cells, series = block["cells"], []
+    series = []
     for point in item.get("series") or []:
-        if not isinstance(point, dict) or not _placed(block, item.get("metric_raw"), point.get("period"), point.get("value")):
+        if not isinstance(point, dict):
+            continue
+        label = point.get("period")
+        annual, subannual = sections
+        recovered = subannual.get(_squash(label))
+        printed, normalized, regions = recovered if recovered else (label, label, [annual])
+        key, kind, source = period_details(normalized)
+        if not key or (actual_columns and kind == "estimate") or not any(
+            _placed({"cells": cells, "reconstructed_header": bool(recovered)}, item.get("metric_raw"), label,
+                    point.get("value"), exact_column=exact_column or bool(recovered), actual_columns=actual_columns)
+            for cells in regions
+        ):
             stats["numbers_dropped"] = stats.get("numbers_dropped", 0) + 1
             continue
         raw = _space(point["value"])
-        if _value(raw) is None:
+        value = _value(period_value(raw, reconstructed=bool(recovered)))
+        if value is None:
             continue
-        key, kind = _period(point.get("period"))
-        series.append({"period": _text(point.get("period")), "period_key": key,
-                       "kind": row if row in ("consensus", "previous") else kind or unmarked(key),
-                       "value": _value(raw), "value_raw": raw, "unit": _unit(raw),
+        if actual_columns:
+            if source in ("consensus", "broker_previous", "broker_estimate", "company_guidance"):
+                stats["numbers_dropped"] = stats.get("numbers_dropped", 0) + 1
+                continue
+            kind = "actual"
+        elif source in ("consensus", "broker_previous"):
+            kind = "consensus" if source == "consensus" else "previous"
+        elif row in ("consensus", "previous"):
+            kind = row
+        series.append({"period": _text(printed), "period_key": key,
+                       "kind": kind or unmarked(key, printed if recovered else None),
+                       **({"period_source": source} if source else {}),
+                       "value": value, "value_raw": raw, "unit": _unit(raw),
                        "anchors": [{"block": block["id"], "page": block["page"], "quote": raw}]})
     stats["numbers_kept"] = stats.get("numbers_kept", 0) + len(series)
     return series
@@ -321,20 +508,26 @@ def _revision_table(data, block, stats) -> dict:
             continue
         series = []
         for point in item.get("series") or []:
-            before, after = (_space(point.get("before")), _space(point.get("after"))) if isinstance(point, dict) else ("", "")
+            if not isinstance(point, dict):
+                continue
+            before, after = _space(point.get("before")), _space(point.get("after"))
             label, period = item.get("metric_raw"), point.get("period")
-            if not (_revised(cells, head, label, period, before, "old") and _revised(cells, head, label, period, after, "new")):
+            before_rows = _revision_rows(cells, head, label, period, before, "old")
+            after_rows = _revision_rows(cells, head, label, period, after, "new")
+            if not before_rows & after_rows:
                 stats["numbers_dropped"] = stats.get("numbers_dropped", 0) + 1
                 continue
-            key, _ = _period(period)
+            key, _, source = period_details(period)
             change = _space(point.get("change"))
             if change and not _in_row(cells, label, change):
                 change = ""
             series.append({"period": _text(period), "period_key": key,
+                           **({"period_source": source} if source else {}),
                            "before": {"value": _value(before), "value_raw": before, "kind": before_kind},
                            "after": {"value": _value(after), "value_raw": after, "kind": "estimate"},
                            "change": change or None,
-                           "anchors": [{"block": block["id"], "page": block["page"], "quote": f"{before} | {after}"}]})
+                           "anchors": [{"block": block["id"], "page": block["page"], "quote": value}
+                                       for value in dict.fromkeys((before, after))]})
         stats["numbers_kept"] = stats.get("numbers_kept", 0) + len(series)
         if series:
             items.setdefault(item.get("metric_raw"), {
@@ -344,15 +537,13 @@ def _revision_table(data, block, stats) -> dict:
             "currency": _code(data.get("currency")), "unit": _text(data.get("unit")), "items": list(items.values())}
 
 
-def _revised(cells, head, metric, period, value, side) -> bool:
-    """Whether ``value`` is printed in the row labelled ``metric``, under ``period``, in a column
-    the header marks as the earlier number (``old``) or the current one (``new``)."""
-    metric, period, value = _squash(metric), _squash(period), _squash(value)
+def _revision_rows(cells, head, metric, period, value, side) -> set:
+    metric, value = _squash(metric), _squash(value)
     if not metric or not period or not value:
-        return False
-    columns = [column for column in _under(head, period) if _side(head, column) == side]
-    return any(column < len(row) and _squash(row[column]) == value
-               for row, own in zip(cells, _labelled(cells)) if metric in own for column in columns)
+        return set()
+    columns = [column for column in _under(head, period, comparison=True) if _side(head, column) == side]
+    return {index for index, (row, own) in enumerate(zip(cells, _labelled(cells))) if metric in own
+            and any(column < len(row) and _squash(row[column]) == value for column in columns)}
 
 
 def _labelled(cells) -> list:
@@ -373,45 +564,69 @@ def _in_row(cells, metric, value) -> bool:
                for row, own in zip(cells, _labelled(cells)) if _squash(metric) in own)
 
 
-def _placed(block, metric, period, value) -> bool:
+def _placed(block, metric, period, value, *, exact_column=False, actual_columns=()) -> bool:
     """Whether the table prints ``value`` where the row (or column) labelled ``metric`` meets the one labelled ``period``."""
-    cells, head = block["cells"], _head(block)
+    cells = block["cells"]
+    head = cells[:1] if block.get("reconstructed_header") else _head(block, quantities=1 if exact_column else 2)
     metric, period, value = _squash(metric), _squash(period), _squash(value)
-    if not metric or not period or not value or not cells:
+    if not metric or not period or not value or not cells or (exact_column and _value(metric) is not None):
         return False
     labels = _labelled(cells)
-    across = any(metric in labels[index] for index in range(len(head)))   # laid out sideways: metrics head the columns
-    body = range(len(head), len(cells)) if across else range(len(cells))
+    across = not (exact_column or actual_columns) and any(metric in labels[index] for index in range(len(head)))
+    body = range(len(head), len(cells)) if across or exact_column or actual_columns else range(len(cells))
     if across:
         columns = [c for row in head for c, cell in enumerate(row) if _squash(cell) == metric]
         return any(cells[index] and _squash(cells[index][0]) == period
                    and any(c < len(cells[index]) and _squash(cells[index][c]) == value for c in columns) for index in body)
-    columns = _under(head, period)
+    columns = {c for row in head for c, cell in enumerate(row) if _squash(cell) == period} if exact_column else _under(head, period)
+    if actual_columns:
+        columns &= actual_columns
     return any(c < len(cells[index]) and _squash(cells[index][c]) == value
                for index in body if metric in labels[index] for c in columns)
 
 
-def _head(block) -> list:
+def _head(block, quantities=2) -> list:
     """The label rows above the table's first row of quantities, at most five."""
     head = []
     for row in block["cells"][:5]:
-        if sum(_quantity(cell) for cell in row) >= 2:
+        if sum(_quantity(cell) for cell in row) >= quantities:
             break
         head.append(row)
     return head or block["cells"][:1]
 
 
-def _under(head, period) -> set:
+def _under(head, period, *, comparison=False) -> set:
     """The columns under a period label. A flat header prints the label right above its column;
     a label spanning several columns is printed once, in the middle of them, so every column
     takes the nearest label of that header row."""
-    period, columns = _squash(period), set()
+    raw = _squash(period)
+    columns = set()
+    if not raw or not head:
+        return columns
+    key = _period(period)[0] if comparison else raw
+    if comparison and (not key or not any(_squash(cell) == raw for row in head for cell in row)):
+        return columns
+    width = max(len(line) for line in head)
     for row in head:
-        labels = [column for column, cell in enumerate(row) if _period(cell)[0] is not None]
-        for column in range(max(len(line) for line in head)):
-            if labels and _squash(row[min(labels, key=lambda c: (abs(c - column), c))]) == period:
+        labels = {}
+        for column, cell in enumerate(row):
+            parsed = _period(cell)[0]
+            if parsed:
+                labels[column] = parsed if comparison else _squash(cell)
+        if not labels:
+            continue
+        for column in range(width):
+            nearest = min(labels, key=lambda c: (abs(c - column), c))
+            if labels[nearest] == key:
                 columns.add(column)
     return columns
+
+
+def _actual_columns(head) -> set:
+    """An explicitly labelled actual in an actuals-versus-estimates comparison."""
+    if any(_marker(cell) for line in head for cell in line):
+        return set()
+    return {column for line in head for column, cell in enumerate(line) if _squash(cell).casefold() == "actual"}
 
 
 # How a comparison table names its two columns of numbers.
@@ -420,12 +635,16 @@ _NEW = ("new", "cur", "current", "updated", "revised", "after", "调整后", "�
 
 
 def _side(head, column) -> str | None:
-    """'old' or 'new' for a column of a comparison table: the nearest marker a header row
-    prints at or left of it."""
+    """Read a side from its period cell or a separate header row."""
+    for row in head:
+        if any(_period(cell)[0] and _marker(cell) for cell in row):
+            return _marker(row[column]) if column < len(row) else None
     for row in head:
         if not any(_marker(cell) for cell in row):
             continue
         for cell in reversed(row[:column + 1]):
+            if _squash(cell).casefold() in ("%change", "%diff.", "%diff", "change", "difference", "变动"):
+                break
             if _marker(cell):
                 return _marker(cell)
     return None
@@ -433,6 +652,13 @@ def _side(head, column) -> str | None:
 
 def _marker(cell) -> str | None:
     text = _squash(cell).casefold()
+    key, _, source = period_details(cell)
+    if source in ("broker_previous", "consensus"):
+        return "old"
+    if source == "broker_estimate":
+        return "new"
+    if (qualifier := re.search(r"\(([^()]+)\)$", text)) and key:
+        text = qualifier[1]
     return "old" if text in _OLD else "new" if text in _NEW else None
 
 
@@ -465,36 +691,11 @@ def _findings(items, blocks, stats, text_key, extra=()) -> list:
     return kept
 
 
-# ---- labels into keys ----
-
-def _period(label) -> tuple:
-    """(period key, estimate or actual) from a period label as printed; None where the label says neither."""
-    label, upper = _space(label), _space(label).upper()
-    kind = "estimate" if re.search(r"[0-9]E$|EST$|预测$|预计$", upper) else "actual" if re.search(r"[0-9]A$|ACTUAL$|实际$", upper) else None
-    year = None
-    for pattern, group in ((_YEAR, 0), (_FISCAL, 1), (_MONTH_YEAR, 1), (_QUARTER, 2), (_HALF, 2)):
-        found = pattern.search(upper)
-        if found:
-            digits = found.group(group)                 # the year the label carries, in two or four digits
-            year = digits if len(digits) == 4 else "20" + digits
-            break
-    if year is None:
-        return None, None          # no year in the label: neither the period nor whether it is an estimate is known
-    for pattern, mark in ((_QUARTER, "Q"), (_HALF, "H")):
-        found = pattern.search(upper)
-        if found:
-            key = f"{year}{mark}{found.group(1)}"
-            break
-    else:
-        key = f"CY{year}" if "CY" in upper else f"FY{year}"
-    return key + ("E" if kind == "estimate" else "A" if kind == "actual" else ""), kind
-
-
 def _value(text):
     """The number a cell prints, negative in parentheses; None unless the cell is a number,
     so a period such as FY2026E or 2024A is never taken for one."""
     text = _space(text)
-    found = re.fullmatch(r"(?:US|HK|Rmb|CNY)?\s*[$€£¥]?\s*([+-]?\d[\d,]*(?:\.\d+)?)\s*[%xX]?", text.strip("()"))
+    found = re.fullmatch(r"(?:US|HK|Rmb|CNY)?\s*[$€£¥]?\s*([+-]?\d[\d,]*(?:\.\d+)?)\s*[%xX×]?", text.strip("()"))
     if not found:
         return None
     value = float(found.group(1).replace(",", ""))
@@ -516,7 +717,8 @@ def _facts(report_id, doc) -> list:
             facts.append({"report_id": report_id, "fact_type": "target_price", "subject": subject, "metric": "target_price",
                           "period": "NA", "value": price[which], "currency": price.get("currency"), "kind": kind,
                           "dims": {}, "anchor": price["anchors"][0]["block"]})
-    for group, fact_type in ((doc["financials"], "financial"), (doc["revisions"], "revision")):
+    for group, fact_type in ((doc["financials"], "financial"), (doc["revisions"], "revision"),
+                             (doc.get("valuation", {}).get("tables", []), "valuation")):
         for table in group:
             for item in table["items"]:
                 for point in item["series"]:
@@ -527,6 +729,8 @@ def _facts(report_id, doc) -> list:
                             continue
                         dims = {"basis": item.get("basis"), "metric_raw": item["metric_raw"], "period_raw": point["period"],
                                 "value_raw": side["value_raw"], "unit": side.get("unit") or table.get("unit"), "role": table.get("role")}
+                        if source := point.get("period_source"):
+                            dims["period_source"] = source
                         facts.append({"report_id": report_id, "fact_type": fact_type, "subject": subject, "metric": item["metric"],
                                       "period": point.get("period_key") or point["period"], "value": side["value"],
                                       "unit": dims["unit"], "currency": table.get("currency"), "kind": side["kind"], "dims": dims,
@@ -534,16 +738,19 @@ def _facts(report_id, doc) -> list:
     return facts
 
 
-def _ask(llm, prompt, stats) -> dict:
+def _ask(llm, prompt, stats, *, table_attempts=None) -> dict | None:
     """One JSON answer from the model, asked for plainly once more when it came back in another shape."""
-    stats["calls"] += 1
-    data = parse_json_response(llm.invoke(prompt))
-    if not isinstance(data, dict):
+    for _ in range(2 if table_attempts is None else table_attempts):
         stats["calls"] += 1
-        data = parse_json_response(llm.invoke(prompt + "\n\n上一次回答不是合法的 JSON 对象。重新输出，只输出一个 JSON 对象。"))
-    if not isinstance(data, dict):
-        raise RuntimeError("结构化模型没有返回 JSON 对象")
-    return data
+        if table_attempts is not None:
+            stats["table_calls"] += 1
+        data = parse_json_response(llm.invoke(prompt))
+        if isinstance(data, dict):
+            return data
+        prompt += "\n\n上一次回答不是合法的 JSON 对象。重新输出，只输出一个 JSON 对象。"
+    if table_attempts is not None:
+        return None
+    raise RuntimeError("结构化模型没有返回 JSON 对象")
 
 
 def _text(value, limit=300):
@@ -556,11 +763,6 @@ def _space(value) -> str:
 
 def _squash(value) -> str:
     return "".join(str(value or "").split())
-
-
-def _flat(value) -> str:
-    """Text as the anchor check compares it: whitespace and the separators between cells dropped."""
-    return _squash(value).replace("|", "").replace(":", "")
 
 
 def _digits(value) -> str:
@@ -578,4 +780,4 @@ def _ticker(value):
 
 
 def _unit(raw) -> str | None:
-    return "%" if raw.endswith("%") else "x" if raw.lower().endswith("x") else None
+    return "%" if raw.endswith("%") else "x" if raw.lower().endswith(("x", "×")) else None

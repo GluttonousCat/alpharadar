@@ -1,6 +1,6 @@
 """Preview or upgrade a bounded set of previously analyzed report attachments,
-send back to OCR the ones that were saved without a readable body, or queue the
-reports that have no structured document yet."""
+send back to OCR the ones that were saved without a readable body, or queue
+structure backfills and explicit upgrades."""
 
 import argparse
 from pathlib import Path
@@ -52,18 +52,32 @@ def unread(limit):
     return selected
 
 
-def unstructured(limit, before_id=None):
-    """Reports whose PDF is on disk and that have no structured document yet, newest first."""
-    from tools.finance import report_doc
+def unstructured(limit, before_id=None, report_id=None, *, redo=False):
+    """Find local PDFs for backfill, skipping up-to-date results in batch redo."""
+    from skills.report.structure import EXTRACTOR
+    from tools.finance import report_doc, report_parse
+    from tools.pdf.parse import PARSE_VERSION
 
+    batch_redo = redo and report_id is None
     selected, cursor = [], before_id
-    for row in report_doc.unstructured(before_id):
-        cursor = row["report_id"]
-        if (row["file_path"] or "").lower().endswith(".pdf") and Path(row["file_path"]).is_file():
-            selected.append((row["report_id"], row["title"]))
+    page_size = 200
+    while True:
+        page = report_doc.unstructured(cursor, page_size, report_id=report_id, redo=redo)
+        for row in page:
+            cursor = row["report_id"]
+            path = Path(row["file_path"] or "")
+            if path.suffix.lower() != ".pdf" or not path.is_file():
+                continue
+            if (batch_redo and row["extractor"] == EXTRACTOR and row["parser"] == report_parse.PARSER
+                    and row["parse_version"] == PARSE_VERSION and row["parse_complete"] and row["missing"] == 0
+                    and row["doc_at"] is not None and row["parse_at"] is not None and row["doc_at"] >= row["parse_at"]
+                    and row["file_size"] == path.stat().st_size):
+                continue
+            selected.append((cursor, row["title"]))
             if len(selected) == limit:
-                return selected, cursor
-    return selected, None
+                return selected, None if report_id else cursor
+        if report_id or len(page) < page_size:
+            return selected, None
 
 
 def upgrade(report_id):
@@ -91,16 +105,24 @@ def main(argv=None):
     scope.add_argument("--unread", action="store_true",
                        help="改选正文没有可读文本却已保存分析结果的研报，先重新识别正文")
     parser.add_argument("--structure", action="store_true",
-                        help="改选尚未结构化、原件在盘的研报，排队版面解析与结构化（可用 --before-id 续查）")
+                        help="改选尚未结构化、原件在盘的研报（可用 --report-id 指定或 --before-id 续查）")
+    parser.add_argument("--redo", action="store_true",
+                        help="配合 --structure 批量补跑缺少文档、提取器版本不同或解析有变的研报。"
+                             "配合 --report-id 强制重跑指定研报")
     parser.add_argument("--apply", action="store_true", help="逐篇提交闲时任务")
     args = parser.parse_args(argv)
     if not 1 <= args.limit <= 50 or any(x is not None and x <= 0 for x in (args.report_id, args.before_id)):
         parser.error("limit 须为 1–50，ID 须为正整数")
+    if args.redo and (not args.structure or args.unread):
+        parser.error("--redo 只用于 --structure")
     get_config()
     if args.structure:
         job = "report_structure"
-        selected, cursor = unstructured(args.limit, args.before_id)
-        selected = [(rid, title, "尚未结构化") for rid, title in selected]
+        selected, cursor = unstructured(args.limit, args.before_id, args.report_id, redo=args.redo)
+        note = "尚未结构化"
+        if args.redo:
+            note = "强制重跑结构化" if args.report_id is not None else "补读或升级结构化文档"
+        selected = [(rid, title, note) for rid, title in selected]
     elif args.unread:
         job, cursor = "report_ocr", None
         selected = [(rid, title, "正文不可读") for rid, title in unread(args.limit)]
@@ -115,11 +137,17 @@ def main(argv=None):
         print(f"#{rid} · {note} · {title}", flush=True)
         if args.apply:
             try:
-                enqueue(job, report_id=rid)
+                parameters = {"report_id": rid}
+                if args.redo:
+                    parameters["redo"] = True
+                enqueue(job, **parameters)
                 print(f"#{rid} 已排队", flush=True)
             except Exception as exc:
                 logger.exception("历史研报 #%s 提交失败", rid)
-                retry = "--structure" if args.structure else "--unread" if args.unread else f"--report-id {rid}"
+                if args.structure:
+                    retry = f"--structure --report-id {rid}" + (" --redo" if args.redo else "")
+                else:
+                    retry = "--unread" if args.unread else f"--report-id {rid}"
                 print(f"#{rid} 提交失败 · {exc} · 可用 {retry} --apply 重试", flush=True)
                 failed.append(rid)
     if cursor:

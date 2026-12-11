@@ -66,6 +66,43 @@
 }
 .forecast-box { margin-bottom: 16px; overflow-x: auto; }
 .forecast-box .grid td:last-child { min-width: 24ch; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.structured-forecast { min-width: 0; margin: 18px 0 16px; border-top: 1px solid var(--border); }
+.structured-forecast h3 { margin: 14px 0 4px; font-size: 15px; }
+.structure-note { margin: 0 0 10px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.structure-signals {
+  display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 12px 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--bg); font-size: 13px;
+}
+.structure-signals > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.structure-signals dt { font-weight: 600; }
+.structure-signals dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.structure-page { font-size: 12px; }
+.structure-table { border-bottom: 1px solid var(--line); }
+.structure-table summary { padding: 9px 6px; border-radius: var(--r-sm); cursor: pointer; overflow-wrap: anywhere; }
+.structure-table summary:hover { background: var(--bg-3); }
+.structure-table-name { font-size: 13px; font-weight: 600; }
+.structure-table-meta { margin-inline-start: 10px; font-size: 12px; }
+.structure-table-scroll { max-width: 100%; margin: 0 0 8px; }
+.structure-table-scroll:focus-visible { outline-offset: -2px; }
+table.grid.structure-grid thead th:nth-child(n+2) { text-align: right; }
+.structure-period { display: block; font-size: 11px; }
+.structure-period.structure-estimate { color: var(--accent-soft); }
+table.grid.structure-grid tbody th {
+  max-width: 240px; min-width: 112px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+  text-align: left; font-weight: 500; font-size: 13px; overflow-wrap: anywhere;
+}
+table.grid.structure-grid tbody th span { display: block; font-size: 12px; }
+table.grid.structure-grid tbody tr:last-child th { border-bottom: none; }
+@media (max-width: 700px) {
+  /* Keep the wrapper as the scroll container for the sticky column. */
+  table.grid.structure-grid { overflow: clip; }
+  table.grid.structure-grid tr > th:first-child { position: sticky; left: 0; z-index: 1; }
+  table.grid.structure-grid tbody th { max-width: min(240px, 40vw); background: var(--bg-2); }
+  table.grid.structure-grid tbody tr:hover th { background: var(--bg-3); }
+}
+.structured-forecast .research-insights h4 { margin: 0 0 6px; font-size: 13px; }
+.structure-legacy { margin-top: 8px; font-size: 13px; }
 .report-text pre {
   white-space: pre-wrap; word-break: break-word;
   background: var(--bg); border: 1px solid var(--border); border-radius: 12px;

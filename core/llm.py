@@ -193,10 +193,14 @@ class LLMClient:
         span.end(first_token_ms=first, reasoning_chars=reasoning, finish_reason=finish,
                  **_usage_attrs(usage))
 
-    def invoke(self, input_data: Union[str, MessageList], **kwargs) -> str:
-        """Synchronous call, returns text."""
+    def invoke(self, input_data: Union[str, MessageList], *, on_usage: Optional[Callable[[Any], None]] = None,
+               **kwargs) -> str:
+        """Synchronous call, returns text and optionally reports the provider's token usage."""
         messages = self._normalize(input_data)
         response = self._tracked(stream=False, messages=messages, **kwargs)
+        usage = getattr(response, "usage", None)
+        if on_usage is not None and usage is not None:
+            on_usage(usage)
         return response.choices[0].message.content or ""
 
     def stream_with_tools(self, messages: MessageList, tools: List[Dict],

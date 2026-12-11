@@ -1,5 +1,6 @@
 import json
-from unittest.mock import Mock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -20,7 +21,8 @@ def _body():
     return Parsed([_page(1), _page(2)], 2).text
 
 
-def _arrange(monkeypatch, tmp_path, *, kept=None, body="old body", outcome="parsed", suffix=".pdf", pages=None):
+def _arrange(monkeypatch, tmp_path, *, kept=None, body="old body", outcome="parsed", suffix=".pdf", pages=None,
+             read_page=None, stats=None):
     """A report whose PDF parse is a stand-in: it reports two pages and ends as ``outcome``
     says. ``kept`` is what an earlier run left in fin.report_parse."""
     path = tmp_path / f"note{suffix}"
@@ -34,6 +36,8 @@ def _arrange(monkeypatch, tmp_path, *, kept=None, body="old body", outcome="pars
         spy(path=path, detect=detect, readers=readers, done=done)
         for page in spy.parsed.pages if outcome != "nothing" else []:
             if page["page"] not in done:
+                if read_page:
+                    read_page(readers, page["page"])
                 on_page(page)
         if outcome == "cutoff":
             raise OffPeakEnded()
@@ -44,10 +48,13 @@ def _arrange(monkeypatch, tmp_path, *, kept=None, body="old body", outcome="pars
         return Parsed([], 2) if outcome == "nothing" else spy.parsed
 
     monkeypatch.setattr(parse.report_analysis, "load_report", lambda _: row)
-    stored = _stored(path, kept) if kept else None
+    stored = {**_stored(path, kept), "stats": stats} if kept else None
     monkeypatch.setattr(parse.report_parse, "load_parse", Mock(return_value=stored))
-    def save_parse(report_id, parser, version, file_size, page_count, pages, missing):
+    spy.stats = []
+
+    def save_parse(report_id, parser, version, file_size, page_count, pages, missing, *, stats):
         commits.append((parser, version, file_size, page_count, [page["page"] for page in pages], missing))
+        spy.stats.append(json.loads(json.dumps(stats)))
         return 1
 
     monkeypatch.setattr(parse.report_parse, "save_parse", save_parse)
@@ -96,9 +103,59 @@ def test_pages_kept_from_an_interrupted_run_are_not_parsed_again(monkeypatch, tm
 
 
 def test_every_page_is_committed_as_it_completes(monkeypatch, tmp_path):
-    _path, _spy, commits = _arrange(monkeypatch, tmp_path)
+    _path, spy, commits = _arrange(monkeypatch, tmp_path)
     parse.parse_report(7)
     assert [commit[4] for commit in commits] == [[1], [1, 2]]
+    assert spy.stats[-1] == {"pages": 2, "vision_pages": 0, "calls": 0, "by_page": {"1": {"calls": 0}, "2": {"calls": 0}}}
+
+
+def test_vision_usage_is_saved_with_the_page_and_accumulates_after_resume(monkeypatch, tmp_path):
+    answers = iter(["【1】正文", "Unseparated 1 2\nAnother 3 4", "Year | Multiple\n2026 | 2x"])
+    model = Mock()
+
+    def invoke(messages, *, on_usage):
+        answer = next(answers)
+        if "Multiple" not in answer:
+            on_usage(SimpleNamespace(prompt_tokens=10, completion_tokens=3))
+        return answer
+
+    model.invoke.side_effect = invoke
+    monkeypatch.setattr("core.llm.get_vision_llm", lambda: model)
+
+    def read_page(readers, number):
+        assert number == 2
+        assert readers["page"]([("text", "image", [1])]) == {1: "正文"}
+        assert readers["table"]("table") == "Year | Multiple\n2026 | 2x"
+
+    previous = {"by_page": {"1": {"calls": 2, "prompt_tokens": 50, "completion_tokens": 9}, "2": {"calls": 1}}}
+    _path, spy, commits = _arrange(monkeypatch, tmp_path, kept=[_page(1), _unread(2)], read_page=read_page, stats=previous)
+    assert parse.parse_report(7)
+    assert model.invoke.call_count == 3 and commits[-1][4] == [1, 2]
+    assert spy.stats[-1] == {"pages": 2, "vision_pages": 2, "calls": 6, "prompt_tokens": 70, "completion_tokens": 15,
+                            "by_page": {"1": {"calls": 2, "prompt_tokens": 50, "completion_tokens": 9},
+                                        "2": {"calls": 4, "prompt_tokens": 20, "completion_tokens": 6}}}
+
+
+def test_parse_repository_binds_pages_and_usage_in_the_same_upsert(monkeypatch):
+    from storage.repositories import report_parse as repository
+
+    connection = MagicMock()
+    pg = connection.__enter__.return_value
+    pg.execute.return_value = 1
+    ensure_schema = Mock()
+    monkeypatch.setattr(repository, "PgClient", Mock(return_value=connection))
+    monkeypatch.setattr(repository, "ensure_report_parse_schema", ensure_schema)
+    pages = [_page(1)]
+    stats = {"pages": 1, "vision_pages": 1, "calls": 1, "by_page": {"1": {"calls": 1}}}
+    assert repository.save_parse(7, PARSER, PARSE_VERSION, 10, 1, pages, 0, stats=stats) == 1
+    ensure_schema.assert_called_once_with()
+    sql, params = pg.execute.call_args.args
+    assert "stats=EXCLUDED.stats" in sql
+    assert params[5].adapted == pages and params[7].adapted == stats
+
+    pg.fetch_one.return_value = {"parse_json": pages, "stats": stats}
+    assert repository.load_parse(7) == pg.fetch_one.return_value
+    assert "stats" in pg.fetch_one.call_args.args[0]
 
 
 @pytest.mark.parametrize("outcome", ("unavailable", "crash", "nothing"))

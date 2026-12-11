@@ -31,12 +31,12 @@ def test_domain_reads_share_read_only_transactions_and_bound_stock_parameters(
         (repo.dupont_history, ("600000.SH", 5)),
         (repo.share_history, ("600000.SH", 5)),
         (repo.risk_inputs, ("600000.SH",)),
-        (repo.sell_side_forecasts, ("600000.SH", 365)),
+        (repo.sell_side_candidates, ("600000.SH", "测试", 365)),
         (repo.top_holders, ("600000.SH", "测试", 1)),
         (repo.industry_members, ("600000.SH", "测试")),
         (repo.industry_financials, ("600000.SH", "测试")),
-        (repo.alpha_inputs, ("600000.SH", "测试")),
-        (repo.forecast_context, ("600000.SH", "测试")),
+        (repo.alpha_input_candidates, ("600000.SH", "测试")),
+        (repo.forecast_context_candidates, ("600000.SH", "测试")),
     ]
     for function, args in functions:
         function(*args)

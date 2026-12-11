@@ -1,6 +1,6 @@
 # -*- encoding: utf-8 -*-
 """
-Report structure evaluator (v1.0)
+Report structure evaluator (v1.1)
 
 Scores the structured documents stored in fin.report_doc against a golden set of facts read
 by hand from the reports (evals/datasets/report_structure_golden.json), and scores what the
@@ -22,15 +22,18 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from skills.report.anchors import flat_quote, matching_quote
+
 GOLDEN = ROOT / "evals" / "datasets" / "report_structure_golden.json"
-# Period keys are compared by the year alone: the earlier extraction writes its own spellings.
 _YEAR = re.compile(r"FY\s?(\d{4}|\d{2})|(?:19|20)\d{2}")
+_SUBANNUAL = re.compile(r"(?:FY|CY)?((?:19|20)\d{2})\s*[-/]?\s*(Q[1-4]|H[12])([EA])?")
 
 
 def _year(period) -> int | None:
@@ -42,61 +45,124 @@ def _year(period) -> int | None:
 
 
 def _key(metric, period, value):
-    return metric, _year(period), round(float(value), 4)
+    label = str(period or "").strip().upper()
+    subannual = _SUBANNUAL.fullmatch(label)
+    if subannual:
+        year, span, suffix = subannual.groups()
+        period_key = f"FY{year}{span}{'E' if suffix == 'E' else ''}"
+    else:
+        period_key = _year(label)
+    return metric, period_key, round(float(value), 4)
 
 
-def _flat(text) -> str:
-    """Text as an anchor is checked against a block: whitespace and cell separators dropped."""
-    return "".join(str(text or "").split()).replace("|", "").replace(":", "")
+def _golden_keys(items) -> Counter:
+    return Counter(_key(f["metric"], f["period"], f["value"]) for f in items
+                   if f.get("period") and f.get("value") is not None)
 
 
-def anchors_hold(doc, blocks) -> tuple:
-    """(anchors checked, anchors whose quote is in the block it names)."""
-    checked = held = 0
-    for finding in _anchored(doc):
+def _by_period(want, matched) -> dict:
+    return {
+        name: {"golden_facts": sum(count for key, count in want.items() if isinstance(key[1], period_type)),
+               "found": sum(count for key, count in matched.items() if isinstance(key[1], period_type))}
+        for name, period_type in (("annual", int), ("quarterly_half_year", str))
+    }
+
+
+def _recall(found, total):
+    return round(found / total, 3) if total else None
+
+
+def anchors_hold(doc, blocks) -> tuple[int, int]:
+    """Return the number of checked and supported anchors."""
+    checked, failed = _audit_anchors(doc, blocks)
+    return checked, checked - len(failed)
+
+
+def _audit_anchors(doc, blocks) -> tuple[int, list]:
+    checked, failed = 0, []
+    for field, finding in _anchored(doc):
         for anchor in finding.get("anchors") or []:
-            block = blocks.get(anchor.get("block"))
+            block_id, quote = anchor.get("block"), anchor.get("quote")
             checked += 1
-            held += bool(block and _flat(anchor.get("quote")) in _flat(block.get("text")))
-    return checked, held
+            rating = finding.get("current") if field == "report.rating" else None
+            if matching_quote(quote, blocks.get(block_id), rating=rating,
+                              table_values=_anchor_values(field, finding, quote)) is None:
+                failed.append({"block": block_id, "quote": quote, "field": field})
+    return checked, failed
 
 
-def _anchored(node):
-    """Every finding of a document that carries anchors."""
+def _anchor_values(field, finding, quote) -> tuple:
+    if field.startswith(("financials[", "valuation.tables[")) and "value_raw" in finding:
+        return (finding["value_raw"],)
+    if field.startswith("revisions[") and "before" in finding and "after" in finding:
+        before, after = finding["before"]["value_raw"], finding["after"]["value_raw"]
+        # Earlier extractors stored both cells as one quote, in before/after order.
+        if quote == f"{before} | {after}":
+            return before, after
+        return (before if quote == before else after,)
+    return ()
+
+
+def _anchored(node, field=""):
+    """Yield findings with their document paths, including list indices."""
     if isinstance(node, dict):
         if "anchors" in node:
-            yield node
-        for value in node.values():
-            yield from _anchored(value)
+            yield field, node
+        for key, value in node.items():
+            if key != "anchors":
+                path = f"{field}.{key}" if field else key
+                yield from _anchored(value, path)
     elif isinstance(node, list):
-        for item in node:
-            yield from _anchored(item)
+        for index, item in enumerate(node):
+            yield from _anchored(item, f"{field}[{index}]")
 
 
 def _same_rating(found, wanted) -> bool:
     wanted = wanted if isinstance(wanted, list) else [wanted]
-    return _flat(found).casefold() in [_flat(name).casefold() for name in wanted]
+    return flat_quote(found).casefold() in [flat_quote(name).casefold() for name in wanted]
+
+
+def _missing_facts(gold, matched) -> list:
+    # Equal keys consume matches in golden order, just as the aggregate counts each key.
+    remaining = matched.copy()
+    missing = []
+    for fact in gold:
+        if not fact.get("period") or fact.get("value") is None:
+            continue
+        key = _key(fact["metric"], fact["period"], fact["value"])
+        if remaining[key]:
+            remaining[key] -= 1
+        else:
+            missing.append({**{field: fact.get(field) for field in ("metric", "period", "value", "page", "table")},
+                            **{field: fact[field] for field in ("label", "note") if field in fact}})
+    return missing
 
 
 def score(golden: dict, stored: dict | None, facts: list, earlier: list) -> dict:
-    """One report against the golden set. A number counts by metric, year and value; the firm's
-    own forecasts and what it reported as actuals count, its consensus rows and earlier
-    forecasts do not. A golden variant is an answer the reader may give instead without
-    counting as a mistake."""
-    metrics = {fact["metric"] for fact in golden["facts"]}
+    """Score each gold fact once. Annual figures compare by year, quarterly and half-year
+    figures by their full period. Variants and excluded figures do not affect recall."""
+    gold = [fact for fact in golden["facts"] if not fact.get("excluded")]
+    excluded = [fact for fact in golden["facts"] if fact.get("excluded")] + (golden.get("excluded") or [])
+    want = _golden_keys(gold)
+    metrics = {key[0] for key in want}
     mine = [fact for fact in facts if fact["fact_type"] in ("financial", "revision")
-            and fact["metric"] in metrics and fact["kind"] in ("estimate", "actual")]
+            and fact["metric"] in metrics and fact["kind"] in ("estimate", "actual") and fact["value"] is not None]
     old = [row for row in earlier if row["forecast_type"] in metrics and row["forecast_value"] is not None]
-    want = {_key(f["metric"], f["period"], f["value"]) for f in golden["facts"]}
-    allowed = want | {_key(f["metric"], f["period"], f["value"]) for f in golden.get("variants") or []}
-    result = {"report_id": golden["report_id"], "golden_facts": len(want)}
+    allowed = want.keys() | _golden_keys(golden.get("variants") or []).keys() | _golden_keys(excluded).keys()
+    result = {"report_id": golden["report_id"], "golden_facts": want.total(), "by_period": {}}
     for name, rows, metric, period, value in (("structure", mine, "metric", "period", "value"),
                                               ("v4", old, "forecast_type", "forecast_period", "forecast_value")):
-        keys = {_key(row[metric], row[period], row[value]) for row in rows}
-        found = len(keys & want)
-        result[name] = {"found": found, "extra": len(keys - allowed),
-                        "recall": round(found / len(want), 3) if want else None,
-                        "precision": round(found / (found + len(keys - allowed)), 3) if keys & allowed else None}
+        keys = Counter(_key(row[metric], row[period], row[value]) for row in rows)
+        matched = keys & want
+        if name == "structure":
+            result["missing_facts"] = _missing_facts(gold, matched)
+        found, extra = matched.total(), len(keys.keys() - allowed)
+        result[name] = {"found": found, "extra": extra, "recall": _recall(found, want.total()),
+                        "precision": _recall(found, found + extra) if keys.keys() & allowed else None}
+        result["by_period"][name] = {
+            period_name: {**counts, "recall": _recall(counts["found"], counts["golden_facts"])}
+            for period_name, counts in _by_period(want, matched).items()
+        }
     doc = (stored or {}).get("doc") or {}
     rating = ((doc.get("report") or {}).get("rating") or {}).get("current")
     wanted_rating = golden.get("rating")
@@ -108,51 +174,70 @@ def score(golden: dict, stored: dict | None, facts: list, earlier: list) -> dict
     result["catalysts"] = len(doc.get("catalysts") or [])
     result["risks"] = len(doc.get("risks") or [])
     result["calls"] = ((stored or {}).get("stats") or {}).get("calls")
-    result["seconds"] = ((stored or {}).get("stats") or {}).get("seconds")
+    stats = (stored or {}).get("stats") or {}
+    result["seconds"] = stats.get("seconds")
+    result["table_reads"] = stats.get("table_reads") or []
     return result
 
 
-def main(argv=None):
-    from core.config import get_config
+def _aggregate(scores):
+    facts_found = sum(row["found"] for row in scores)
+    facts_total = sum(row["golden_facts"] for row in scores)
+    reports_hit = sum(row["found"] > 0 for row in scores)
+    reports_total = sum(row["golden_facts"] > 0 for row in scores)
+    return {"found": facts_found, "golden_facts": facts_total,
+            "fact_recall": _recall(facts_found, facts_total),
+            "reports_hit": reports_hit, "golden_reports": reports_total,
+            "report_recall": _recall(reports_hit, reports_total)}
 
-    get_config()
-    from storage.pg import PgClient
-    from tools.finance import report_doc, report_parse
 
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--ids", nargs="*", type=int, help="only these reports")
-    args = parser.parse_args(argv)
-    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
-    results, anchors = [], [0, 0]
-    with PgClient(read_only=True) as pg:
-        for entry in golden:
-            if args.ids and entry["report_id"] not in args.ids:
-                continue
-            stored = report_doc.load_doc(entry["report_id"])
-            facts = report_doc.load_facts(entry["report_id"])
-            earlier = pg.fetch_all(
-                "SELECT forecast_type, forecast_period, forecast_value FROM fin.report_forecast WHERE report_id=%s",
-                (entry["report_id"],))
-            parse = report_parse.load_parse(entry["report_id"])
-            if stored and parse:
-                checked, held = anchors_hold(stored["doc"], {b["id"]: b for p in parse["parse_json"] for b in p["blocks"]})
-                anchors = [anchors[0] + checked, anchors[1] + held]
-            results.append(score(entry, stored, facts, earlier))
-    scored = [r for r in results if r["structure"]["recall"] is not None]
+def _summarize(results, anchors):
+    scored = [r for r in results if r["golden_facts"]]
     total = {
         "reports": len(results), "structured": sum(1 for r in results if r["calls"]),
         "golden_facts": sum(r["golden_facts"] for r in scored),
         "anchors": {"checked": anchors[0], "holding": anchors[1]},
     }
     for name in ("structure", "v4"):
-        found = sum(r[name]["found"] for r in scored)
+        counts = _aggregate([{**r[name], "golden_facts": r["golden_facts"]} for r in scored])
         extra = sum(r[name]["extra"] for r in scored)
-        total[name] = {"found": found, "extra": extra,
-                       "recall": round(found / total["golden_facts"], 3) if total["golden_facts"] else None,
-                       "precision": round(found / (found + extra), 3) if found + extra else None}
+        by_period = {period: _aggregate([r["by_period"][name][period] for r in scored])
+                     for period in ("annual", "quarterly_half_year")}
+        total[name] = {**counts, "extra": extra, "recall": counts["fact_recall"],
+                       "precision": _recall(counts["found"], counts["found"] + extra), "by_period": by_period}
     for field in ("rating", "target_price"):
         judged = [r[field] for r in results if r[field] is not None]
         total[field] = {"ok": sum(judged), "judged": len(judged)}
+    return total
+
+
+def main(argv=None):
+    from core.config import get_config
+
+    get_config()
+    from tools.finance import report_catalog, report_doc, report_parse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--ids", nargs="*", type=int, help="only these reports")
+    args = parser.parse_args(argv)
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    results, anchors = [], [0, 0]
+    for entry in golden:
+        report_id = entry["report_id"]
+        if args.ids and report_id not in args.ids:
+            continue
+        stored = report_doc.load_doc(report_id)
+        facts = report_doc.load_facts(report_id)
+        earlier = report_catalog.forecasts_of([report_id])
+        parse = report_parse.load_parse(report_id)
+        result = score(entry, stored, facts, earlier)
+        blocks = {b["id"]: b for p in (parse or {}).get("parse_json") or [] for b in p["blocks"]}
+        checked, failed = _audit_anchors((stored or {}).get("doc"), blocks)
+        result["failed_anchors"] = failed
+        anchors[0] += checked
+        anchors[1] += checked - len(failed)
+        results.append(result)
+    total = _summarize(results, anchors)
     print(f"{'report':>8} {'rating':>7} {'price':>6} {'v1 found':>9} {'extra':>6} {'v4 found':>9} {'extra':>6} {'gold':>5} "
           f"{'calls':>5} {'sec':>5}  points/catalysts/risks")
     for r in results:

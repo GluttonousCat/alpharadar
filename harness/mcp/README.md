@@ -48,7 +48,8 @@ harness/mcp/
 | 6 | financial | `valuation_percentile` | PE/PB 近 N 年分位 | `stock.daily_basic` | ✓ |
 | 7 | report | `search_reports` | 研报检索 (关键词/标的/标签/评级) | `fin.report_meta` | ✓ |
 | 8 | report | `read_report` | 读研报 (元数据+正文节选; 带 question 走 LLM 单篇问答) | `ReportSkill(qa)` | ✓ |
-| 9 | report | `get_forecasts` | 盈利预测+分歧度 CV+上修/下修方向 | `report_forecast` + alpha 统计 | ✓ |
+| 9 | report | `get_forecasts` | 年度盈利预测分歧度 CV、方向与各期间预测明细 | `report_fact`，无结构化文档的研报回退 `report_forecast` | ✓ |
+| 9a | report | `summarize_sell_side` | 盈利预测汇总、分币种目标价及结构化评级 | 同上，评级读取 `report_doc` | ✓ |
 | 10 | report | `extract_document` | 本地文档→文本 (扫描件自动视觉 OCR) | `report_extractor` + `tools/pdf` | ✓ |
 | 10e | report | `extract_pdf_tables` | PDF 线框表格→结构化行列 (pdfplumber, 不调模型, 数字精确) | `tools/pdf/tables` | ✓ |
 | 10b | report | `fetch_annual_report` | 巨潮定期报告拉取 (元数据入库+PDF下载) | `tools/cninfo` 爬虫 | ✗ |
@@ -59,13 +60,15 @@ harness/mcp/
 | 11 | chain | `list_chains` | 种子链清单 | `beta_alpha/analysis/chain_analysis` | ✓ |
 | 12 | chain | `analyze_chain` | 环节→标的映射+环节指数超额收益 | 同上 (`map_chain_members`) | ✓ |
 | 13 | chain | `forge_chain` | LLM 生成新链模板 (YAML 草稿, 不落盘) | `beta_alpha/forge` | ✗ |
-| 14 | chain | `analyze_alpha` | 预期差四象限 (纯量化) | `beta_alpha/skills/alpha` | ✓ |
+| 14 | chain | `analyze_alpha` | 预期差四象限 (纯量化) | `beta_alpha/skills/alpha`，预测与 `get_forecasts` 同源 | ✓ |
 | 15 | risk | `detect_financial_risk` | 8 规则财务排雷 (毛利率连降/背离/商誉/杠杆…) | **全新** (fina_indicator+三表) | ✓ |
 | 16 | risk | `verify_forecasts` | 券商预测兑现校验 (历史预测 vs 实际, 命中率/偏向) | **全新** (report_forecast+income) | ✓ |
 
 > 注: 上表仅列代表性工具 (非全部 35 个), 完整清单见 `tools/` 各域实现与 REGISTRY 注册表。
 
 年报工具支持 `ndbg`、`bndbg`。先用 `get_annual_document` 取目录，或用 `search_annual_sections` 找到小节锚点，再按锚点分页读取正文和表格。表格的 `table_no`、`col_no` 从 1 起，`row_no=0` 指表头，数据行从 1 起。公告版本与导入方式见[年报与半年报存储](../../docs/agents/annual_storage.md)。
+
+`get_forecasts` 和 `summarize_sell_side` 的 `n_forecasts` 按每组贡献的研报篇数计算。同币种金额换算到基本单位后聚合，预测明细保留量级。
 
 ## 三、ToolSpec 设计格式 (审核重点)
 

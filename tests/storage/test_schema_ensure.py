@@ -1,5 +1,7 @@
 """Schema is created on the dedicated DDL connection, and only where something is missing."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from threading import Barrier, Event
 from unittest.mock import Mock
 
 import pytest
@@ -28,7 +30,7 @@ class Cursor:
     def fetchone(self):
         if "information_schema.columns" in self.sql:                 # the stock_basic column probe
             return (self.columns,)
-        if "pg_class" in self.sql:                                    # objects that already exist
+        if "pg_class" in self.sql and self.params:                                    # objects that already exist
             names = self.params[1]
             return (len([n for n in names if self.present and n not in self.missing]),)
         return None if self.empty else (1,)                         # the alias table has rows
@@ -132,13 +134,13 @@ def test_report_structure_schema_runs_no_ddl_when_everything_is_present(ddl):
     cursor = ddl(present=True, fact_widths=[("subject", 300), ("period", 300), ("unit", 300), ("value", None)])
     reports.ensure_report_structure_schema()
     reports.ensure_report_structure_schema()
-    assert len(cursor.statements) == 3 and ddl.opened == [True]     # two creates and the width probe
+    assert len(cursor.statements) == 2 and ddl.opened == [True]     # object and width probes
 
 
 def test_a_database_predating_the_wide_fact_columns_gets_only_the_alters(ddl):
     cursor = ddl(present=True, fact_widths=[("subject", 128), ("period", 300), ("unit", 32), ("value", None)])
     reports.ensure_report_structure_schema()
-    assert cursor.statements[3:] == [
+    assert cursor.statements[2:] == [
         "ALTER TABLE fin.report_fact ALTER COLUMN subject TYPE VARCHAR(300)",
         "ALTER TABLE fin.report_fact ALTER COLUMN unit TYPE VARCHAR(300)",
     ]
@@ -147,6 +149,60 @@ def test_a_database_predating_the_wide_fact_columns_gets_only_the_alters(ddl):
 def test_a_new_database_gets_fact_columns_as_wide_as_the_upgrade_makes_them():
     for column, limit in reports.DDL_REPORT_FACT_UPGRADES:
         assert f"{column} VARCHAR({limit})" in " ".join(reports.DDL_REPORT_FACT.split())
+
+
+@pytest.mark.parametrize(("ensure", "flag"), [
+    (reports.ensure_report_schema, "_report_schema_ensured"),
+    (reports.ensure_report_parse_schema, "_report_parse_ensured"),
+    (reports.ensure_report_structure_schema, "_report_structure_ensured"),
+    (reports.ensure_report_analysis_columns, "_report_analysis_cols_ensured"),
+])
+def test_report_schema_opens_one_ddl_connection_on_concurrent_first_use(monkeypatch, ensure, flag):
+    monkeypatch.setattr(reports, flag, False)
+    opened, duplicate = [], Event()
+    cursor = Cursor(present=True, fact_widths=[("unit", 32)])
+    workers = 6
+    ready = Barrier(workers + 1)
+
+    @contextmanager
+    def ddl_cursor():
+        opened.append(True)
+        if len(opened) > 1:
+            duplicate.set()
+        duplicate.wait(timeout=0.1)
+        yield cursor
+
+    def run():
+        ready.wait(timeout=5)
+        ensure()
+
+    monkeypatch.setattr(reports, "ddl_cursor", ddl_cursor)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        tasks = [pool.submit(run) for _ in range(workers)]
+        ready.wait(timeout=5)
+        for task in tasks:
+            task.result(timeout=5)
+    assert opened == [True]
+
+
+def test_failed_report_schema_upgrade_can_retry(monkeypatch):
+    monkeypatch.setattr(reports, "_report_parse_ensured", False)
+    calls = []
+    cursor = Cursor(present=True)
+
+    @contextmanager
+    def ddl_cursor():
+        calls.append(True)
+        yield cursor
+        if len(calls) == 1:
+            raise RuntimeError("connection close failed")
+
+    monkeypatch.setattr(reports, "ddl_cursor", ddl_cursor)
+    with pytest.raises(RuntimeError, match="connection close failed"):
+        reports.ensure_report_parse_schema()
+    assert not reports._report_parse_ensured
+    reports.ensure_report_parse_schema()
+    assert reports._report_parse_ensured and calls == [True, True]
 
 
 def test_industry_tables_are_checked_once_per_process(ddl):
