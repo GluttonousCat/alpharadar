@@ -4,7 +4,13 @@
 from __future__ import annotations
 
 from tools.finance import data as finance_data, report_catalog
+from tools.finance.forecast_rows import (
+    forecast_source_counts,
+    group_annual_forecasts,
+    normalize_forecast_unit,
+)
 import json
+from decimal import Decimal
 from typing import Any, Dict
 
 from harness.mcp.registry import REGISTRY
@@ -203,6 +209,7 @@ def get_forecasts(stock: str, limit: int = 6) -> Dict[str, Any]:
     forecasts = [{k: _jsonable(v) for k, v in r.items()} for r in raw]
     return {
         "stock": hit,
+        "source_counts": forecast_source_counts(stats_rows),
         "divergence_stats": stats[: int(limit)],
         "recent_forecasts": forecasts,
         "recent_views": views,
@@ -423,7 +430,7 @@ def extract_pdf_tables(
     domain="report",
     description=(
         "卖方观点汇总: 近一年覆盖该股的券商数量、各家盈利预测/目标价聚合(均值与区间)、"
-        "最新预测明细。用户问 '券商怎么看XX'/'XX的目标价是多少'/'卖方一致预期' 时调用。"
+        "结构化研报评级与最新预测明细。用户问 '券商怎么看XX'/'XX的目标价是多少'/'卖方一致预期' 时调用。"
     ),
     params_schema=obj_schema(
         {
@@ -436,54 +443,83 @@ def extract_pdf_tables(
 )
 def summarize_sell_side(stock: str, days: int = 365) -> Dict[str, Any]:
     hit = resolve_one(stock)
-    rows = finance_data.sell_side_forecasts(hit["ts_code"], days)
-    if not rows:
+    rows, ratings = finance_data.sell_side_forecasts(hit["ts_code"], days, name=hit["name"])
+    if not rows and not ratings:
         raise ToolError(f"{hit['name']} 近{days}天无卖方盈利预测")
 
-    def _f(v):
-        return float(v) if v is not None and hasattr(v, "quantize") else v
-
-    orgs = sorted({r["org_name"] for r in rows if r["org_name"]})
-    groups = {}
+    orgs = sorted({r["org_name"] for r in rows + ratings if r["org_name"]})
+    prices = {}
     for r in rows:
-        if not r["forecast_period"] or not r["forecast_type"]:
-            continue
-        unit = (r["forecast_unit"] or "").strip()
-        value = _f(r["forecast_value"])
-        if unit and isinstance(value, (int, float)):
-            key = (f"{r['forecast_period']}.{r['forecast_type']}", unit)
-            groups.setdefault(key, []).append(value)
+        if r["forecast_type"] == "target_price" and isinstance(_forecast_value(r), (int, float)):
+            currency = normalize_forecast_unit(r["forecast_unit"], None, "target_price")
+            if currency:
+                prices.setdefault(currency, {}).setdefault(r["report_id"], r)
     summary = []
-    for (key, unit), vals in groups.items():
+    for (metric, period, unit), forecasts in group_annual_forecasts(rows).items():
+        vals = [value for _, value in forecasts]
         summary.append(
             {
-                "period_type": key,
+                "period_type": f"{period}.{metric}",
                 "n_forecasts": len(vals),
-                "mean": round(sum(vals) / len(vals), 2),
-                "min": round(min(vals), 2),
-                "max": round(max(vals), 2),
+                **_forecast_range(vals),
                 "unit": unit,
             }
         )
     summary.sort(key=lambda s: (-s["n_forecasts"], s["period_type"], s["unit"]))
-    detail = []
-    for r in rows[:12]:
-        detail.append(
-            {
-                "org": r["org_name"],
-                "date": r["publish_date"].isoformat()
-                if hasattr(r["publish_date"], "isoformat")
-                else r["publish_date"],
-                "title": (r["title"] or "")[:40],
-                "forecast": f"{r['forecast_period']} {r['forecast_type']} "
-                f"{_f(r['forecast_value'])} {r['forecast_unit'] or ''}".strip(),
-            }
-        )
+    target_prices = {}
+    for currency, by_report in sorted(prices.items()):
+        latest = next(iter(by_report.values()))
+        target_prices[currency] = {
+            "report_count": len(by_report),
+            **_forecast_range([_forecast_value(r) for r in by_report.values()]),
+            "latest": {**_forecast_reference(latest), "value": _forecast_value(latest)},
+        }
+    rating_counts = {}
+    for r in ratings:
+        rating_counts[r["rating"]] = rating_counts.get(r["rating"], 0) + 1
     return {
         "stock": hit,
         "days": days,
         "org_count": len(orgs),
         "orgs": orgs[:20],
+        "source_counts": forecast_source_counts(rows + ratings),
+        "target_price_summary": target_prices,
+        "ratings": {
+            "counts": rating_counts,
+            "latest": [{**_forecast_reference(r), "rating": r["rating"]} for r in ratings[:5]],
+        },
         "forecast_summary": summary,
-        "latest_detail": detail,
+        "latest_detail": [
+            {
+                **_forecast_reference(r),
+                "forecast": (
+                    f"{r['forecast_period']} {r['forecast_type']} "
+                    f"{_forecast_value(r)} {r['forecast_unit'] or ''}"
+                ).strip(),
+            }
+            for r in rows[:12]
+        ],
+    }
+
+
+def _forecast_value(row):
+    value = row["forecast_value"]
+    return float(value) if isinstance(value, Decimal) else value
+
+
+def _forecast_range(values):
+    return {
+        "mean": round(sum(values) / len(values), 2),
+        "min": round(min(values), 2),
+        "max": round(max(values), 2),
+    }
+
+
+def _forecast_reference(row):
+    return {
+        "org": row["org_name"],
+        "date": _jsonable(row["publish_date"]),
+        "title": (row["title"] or "")[:40],
+        "source": row["source"],
+        **({"page": row["page"]} if "page" in row else {}),
     }

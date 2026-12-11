@@ -24,14 +24,30 @@ def test_to_yuan_strips_whitespace():
 
 def test_divergence_compares_scaled_rmb_separately_from_foreign_currency():
     rows = [
-        {"forecast_type": "revenue", "forecast_period": "2027", "org_name": org,
+        {"report_id": report_id, "forecast_type": "revenue", "forecast_period": "2027", "org_name": org,
          "forecast_unit": unit, "forecast_value": value}
-        for org, unit, value in [("A", "亿元", 1), ("B", "万元", 10_000),
-                                 ("C", "亿美元", 3), ("D", "亿美元", 4)]
+        for report_id, org, unit, value in [
+            (1, "A", "亿元", 1), (2, "B", "万元", 10_000), (1, "A", "百万元", 999),
+            (3, "C", "百万美元", 300), (4, "D", "亿美元", 4), (5, "C", "十亿美元", 0.5),
+            (6, "A", "亿港元", 3), (7, "D", "港元", 5e8),
+        ]
     ]
     stats = {s["unit"]: s for s in forecast_divergence(rows)}
-    assert stats["元"]["mean"] == 1e8 and stats["元"]["cv"] == 0
-    assert stats["亿美元"]["mean"] == 3.5 and stats["亿美元"]["n_forecasts"] == 2
+    assert set(stats) == {"元", "美元", "港元"}
+    assert stats["元"]["mean"] == 1e8 and stats["元"]["cv"] == 0 and stats["元"]["n_forecasts"] == 2
+    assert stats["美元"]["mean"] == 4e8 and stats["美元"]["n_forecasts"] == 3 and stats["美元"]["n_orgs"] == 2
+    assert stats["港元"]["mean"] == 4e8 and stats["港元"]["n_forecasts"] == 2
+
+
+def test_divergence_keeps_unknown_legacy_ratio_units_in_their_own_groups():
+    rows = [
+        {"forecast_type": "roe", "forecast_period": "2027E", "org_name": org,
+         "forecast_unit": unit, "forecast_value": value}
+        for unit, value in [("%", 6), ("%同比", 10), ("% CAGR", 20), ("点", 30)]
+        for org in ("甲", "乙")
+    ]
+    stats = {s["unit"]: (s["mean"], s["n_forecasts"]) for s in forecast_divergence(rows)}
+    assert stats == {"%": (6, 2), "%同比": (10, 2), "% CAGR": (20, 2), "点": (30, 2)}
 
 
 def test_classify_drift_direction():
