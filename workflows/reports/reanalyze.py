@@ -53,11 +53,12 @@ def unread(limit):
 
 
 def unstructured(limit, before_id=None, report_id=None, *, redo=False):
-    """Local PDFs that need a structured document, newest first."""
+    """Find local PDFs for backfill, skipping up-to-date results in batch redo."""
     from skills.report.structure import EXTRACTOR
     from tools.finance import report_doc, report_parse
     from tools.pdf.parse import PARSE_VERSION
 
+    batch_redo = redo and report_id is None
     selected, cursor = [], before_id
     page_size = 200
     while True:
@@ -67,8 +68,8 @@ def unstructured(limit, before_id=None, report_id=None, *, redo=False):
             path = Path(row["file_path"] or "")
             if path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
-            if (redo and row["extractor"] == EXTRACTOR and row["parser"] == report_parse.PARSER
-                    and row["parse_version"] == PARSE_VERSION and row["parse_complete"] and not row["missing"]
+            if (batch_redo and row["extractor"] == EXTRACTOR and row["parser"] == report_parse.PARSER
+                    and row["parse_version"] == PARSE_VERSION and row["parse_complete"] and row["missing"] == 0
                     and row["doc_at"] is not None and row["parse_at"] is not None and row["doc_at"] >= row["parse_at"]
                     and row["file_size"] == path.stat().st_size):
                 continue
@@ -106,7 +107,8 @@ def main(argv=None):
     parser.add_argument("--structure", action="store_true",
                         help="改选尚未结构化、原件在盘的研报（可用 --report-id 指定或 --before-id 续查）")
     parser.add_argument("--redo", action="store_true",
-                        help="配合 --structure 重读旧版本或解析有变的文档，跳过基于当前解析的当前版本")
+                        help="配合 --structure 批量补跑缺少文档、提取器版本不同或解析有变的研报。"
+                             "配合 --report-id 强制重跑指定研报")
     parser.add_argument("--apply", action="store_true", help="逐篇提交闲时任务")
     args = parser.parse_args(argv)
     if not 1 <= args.limit <= 50 or any(x is not None and x <= 0 for x in (args.report_id, args.before_id)):
@@ -117,7 +119,10 @@ def main(argv=None):
     if args.structure:
         job = "report_structure"
         selected, cursor = unstructured(args.limit, args.before_id, args.report_id, redo=args.redo)
-        selected = [(rid, title, "补读或升级结构化文档" if args.redo else "尚未结构化") for rid, title in selected]
+        note = "尚未结构化"
+        if args.redo:
+            note = "强制重跑结构化" if args.report_id is not None else "补读或升级结构化文档"
+        selected = [(rid, title, note) for rid, title in selected]
     elif args.unread:
         job, cursor = "report_ocr", None
         selected = [(rid, title, "正文不可读") for rid, title in unread(args.limit)]
