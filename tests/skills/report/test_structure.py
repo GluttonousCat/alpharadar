@@ -2,6 +2,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from openai import APIConnectionError
 
 from skills.report import prompts, structure
 from skills.report.skill import ReportSkill
@@ -77,7 +78,10 @@ class Model:
         self.prompts.append(prompt)
         for opening, answer in self.answers.items():
             if prompt.startswith(opening):
-                return answer.pop(0) if isinstance(answer, list) else answer     # a list: one answer per ask
+                answer = answer.pop(0) if isinstance(answer, list) else answer  # a list: one answer per ask
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
         raise AssertionError("unexpected prompt")
 
 
@@ -179,7 +183,7 @@ def test_only_what_the_blocks_hold_is_stored(monkeypatch, tmp_path):
         prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS)})
     assert structure.structure_report.__wrapped__(7) is True
     report_id, version, extractor, name, doc, stats, _ = saved[0]       # the document and its facts in one write
-    assert (report_id, version, extractor, name) == (7, "v1.1", "structure-v1.1.1", "test-model")
+    assert (report_id, version, extractor, name) == (7, "v1.1", "structure-v1.1.2", "test-model")
     assert doc["report"]["rating"] == {"current": "Overweight", "previous": None,
                                        "anchors": [{"block": "p001b002", "page": 1, "quote": "Stock Rating: Overweight."}]}
     assert doc["report"]["target_price"]["current"] == 88.0 and doc["report"]["target_price"]["currency"] == "HKD"
@@ -232,16 +236,106 @@ def test_a_title_picked_for_its_subject_is_read_with_the_blocks_under_it():
     assert structure._expand(["p002b001", "p001b003"], blocks, order) == ["p002b001", "p002b002", "p001b003"]
 
 
-def test_a_rating_or_price_without_a_quote_in_its_block_is_left_out(monkeypatch, tmp_path):
+RETRY_PROMPT_START = prompts.REPORT_RATING_PRICE_RETRY_PROMPT.split("{fields}", 1)[0]
+
+
+def test_rejected_rating_and_price_are_recovered_in_one_request(monkeypatch, tmp_path):
+    cover_caption = {**PAGES[0]["blocks"][0], "id": "p001b005", "kind": "table_caption", "text": "BUY"}
+    cells = [["Stock price", "HK$68.00"], ["Price target", "HK$88.00"], ["Remains"]]
+    summary = {**TABLE, "id": "p001b006", "text": "\n".join(" | ".join(row) for row in cells), "cells": cells}
+    long_cover = {**PAGES[0]["blocks"][1], "id": "p001b007", "text": "Long cover discussion. " * 50}
+    cited = {**PAGES[0]["blocks"][2], "id": "p002b001"}
+    unrelated = {**TABLE, "id": "p002b002"}
+    pages = [{**PAGES[0], "blocks": [*PAGES[0]["blocks"], cover_caption, summary, long_cover]},
+             {**PAGES[0], "page": 2, "blocks": [cited, unrelated]}]
+    plan = {**PLAN, "rating": {**PLAN["rating"], "block": cited["id"]},
+            "target_price": {**PLAN["target_price"], "block": "p999b001"}}
+    answer = {
+        "rating": {"current": "BUY", "block": cover_caption["id"], "quote": "BUY"},
+        "target_price": {**PLAN["target_price"], "block": summary["id"], "quote": "Price target | HK$88.00 / Remains"},
+    }
+    model, saved, facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), RETRY_PROMPT_START: [json.dumps(answer)],
+        prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
+        prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS),
+    }, pages=pages)
+    assert structure.structure_report.__wrapped__(7)
+    doc, stats = saved[0][4], saved[0][5]
+    assert doc["report"]["rating"]["anchors"] == [{"block": "p001b005", "page": 1, "quote": "BUY"}]
+    assert doc["report"]["target_price"]["anchors"] == [
+        {"block": "p001b006", "page": 1, "quote": "Price target | HK$88.00\nRemains"}]
+    assert [(f["value"], f["anchor"]) for f in facts if f["fact_type"] == "target_price"] == [(88.0, "p001b006")]
+    [retry] = [prompt for prompt in model.prompts if prompt.startswith(RETRY_PROMPT_START)]
+    assert "需要补读的字段：rating、target_price" in retry
+    assert all(f"[{block['id']}]" in retry for block in (cover_caption, summary, cited))
+    assert all(f"[{block_id}]" not in retry for block_id in (long_cover["id"], unrelated["id"], "p999b001"))
+    assert summary["text"] in retry
+    assert (stats["rating_dropped"], stats["price_dropped"]) == (1, 1)
+    assert (stats["calls"], stats["table_calls"]) == (5, 1)
+    assert (stats["rating_price_retry_calls"], stats["rating_price_retry_recovered"]) == (1, 2)
+
+
+@pytest.mark.parametrize("answer", [
+    json.dumps({"rating": {**PLAN["rating"], "block": "p002b001"},
+                "target_price": {**PLAN["target_price"], "quote": "Price target HK$99.00."}}),
+    "invalid JSON",
+    APIConnectionError(request=Mock()),
+], ids=["unshown-block-and-wrong-quote", "invalid-json", "connection-error"])
+def test_a_failed_retry_keeps_unverified_rating_and_price_out(monkeypatch, tmp_path, answer):
     plan = {**PLAN, "rating": {**PLAN["rating"], "quote": "Rating: Buy"},
-            "target_price": {**PLAN["target_price"], "block": "p001b003", "quote": "Price target HK$88.00."}}
-    model, saved, _facts = _arrange(monkeypatch, tmp_path, {
-        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
-        prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS)})
-    structure.structure_report.__wrapped__(7)
+            "target_price": {**PLAN["target_price"], "block": "p001b003"}}
+    outside = {**PAGES[0]["blocks"][1], "id": "p002b001"}
+    model, saved, facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), RETRY_PROMPT_START: [answer],
+        prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
+        prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS),
+    }, pages=[*PAGES, {**PAGES[0], "page": 2, "blocks": [outside]}])
+    assert structure.structure_report.__wrapped__(7)
     doc, stats = saved[0][4], saved[0][5]
     assert doc["report"]["rating"] is None and doc["report"]["target_price"] is None
+    assert all(f["fact_type"] != "target_price" for f in facts)
+    assert sum(prompt.startswith(RETRY_PROMPT_START) for prompt in model.prompts) == 1
     assert (stats["rating_dropped"], stats["price_dropped"]) == (1, 1)
+    assert (stats["rating_price_retry_calls"], stats["rating_price_retry_recovered"]) == (1, 0)
+
+
+def test_unread_rating_and_price_do_not_trigger_a_retry(monkeypatch, tmp_path):
+    plan = {**PLAN, "rating": None, "target_price": None}
+    model, saved, _facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
+        prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS),
+    })
+    assert structure.structure_report.__wrapped__(7)
+    doc, stats = saved[0][4], saved[0][5]
+    assert doc["report"]["rating"] is None and doc["report"]["target_price"] is None
+    assert len(model.prompts) == stats["calls"] == 4
+    assert (stats["rating_unread"], stats["price_unread"]) == (1, 1)
+    assert (stats["rating_price_retry_calls"], stats["rating_price_retry_recovered"]) == (0, 0)
+
+
+@pytest.mark.parametrize("price_read", [True, False], ids=["verified-price", "unread-price"])
+def test_retry_only_changes_the_rejected_field(monkeypatch, tmp_path, price_read):
+    plan = {**PLAN, "rating": {**PLAN["rating"], "quote": "Rating: Buy"},
+            "target_price": PLAN["target_price"] if price_read else None}
+    other_price = {**PAGES[0]["blocks"][2], "kind": "table",
+                   "text": "Price target | HK$89.00", "cells": [["Price target", "HK$89.00"]]}
+    pages = [{**PAGES[0], "blocks": [*PAGES[0]["blocks"][:2], other_price, TABLE]}]
+    answer = {"rating": PLAN["rating"], "target_price": {
+        **PLAN["target_price"], "current": "89.00", "block": other_price["id"], "quote": other_price["text"],
+    }}
+    model, saved, _facts = _arrange(monkeypatch, tmp_path, {
+        prompts.REPORT_PLAN_PROMPT: json.dumps(plan), RETRY_PROMPT_START: [json.dumps(answer)],
+        prompts.REPORT_FINANCIAL_TABLE_PROMPT: json.dumps(FINANCIALS),
+        prompts.REPORT_THESIS_PROMPT: json.dumps(THESIS), prompts.REPORT_CATALYSTS_PROMPT: json.dumps(EVENTS),
+    }, pages=pages)
+    assert structure.structure_report.__wrapped__(7)
+    doc, stats = saved[0][4], saved[0][5]
+    assert doc["report"]["rating"]["current"] == "Overweight"
+    price = doc["report"]["target_price"]
+    assert (price and price["current"]) == (88.0 if price_read else None)
+    [retry] = [prompt for prompt in model.prompts if prompt.startswith(RETRY_PROMPT_START)]
+    assert "需要补读的字段：rating。\n" in retry
+    assert (stats["rating_price_retry_calls"], stats["rating_price_retry_recovered"]) == (1, 1)
 
 
 def test_table_preview_slashes_must_match_real_row_breaks():
@@ -351,31 +445,26 @@ def test_without_a_parse_and_a_detector_nothing_is_read(monkeypatch, tmp_path):
     assert not model.prompts and not saved and not facts
 
 
-def test_a_document_read_from_the_current_parse_is_left_alone(monkeypatch, tmp_path):
-    from datetime import datetime
-
-    model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={
-        "extractor": "structure-v1.1.1", "created_at": datetime(2026, 11, 30, 10)})
-    assert structure.structure_report.__wrapped__(7, redo=True) is True and not model.prompts and not saved
-    assert structure.report_parse.load_parse.called
-
-
 @pytest.mark.parametrize("extractor", ["structure-v1.0", structure.EXTRACTOR, "other-version"])
 def test_any_saved_document_is_preserved_when_queued_automatically(monkeypatch, tmp_path, extractor):
     model, saved, _facts = _arrange(monkeypatch, tmp_path, {}, doc={"extractor": extractor})
-    assert structure.structure_report.__wrapped__(7) is True
+    assert structure.structure_report.__wrapped__(7, redo=False) is True
     assert not model.prompts and not saved and not structure.report_parse.load_parse.called
 
 
-@pytest.mark.parametrize("extractor,hour", [("structure-v1.0", 10), ("structure-v1.1", 10), (structure.EXTRACTOR, 8)])
-def test_explicit_redo_replaces_older_versions_or_a_document_older_than_the_parse(monkeypatch, tmp_path, extractor, hour):
+@pytest.mark.parametrize("extractor,hour", [
+    ("structure-v1.0", 10), ("structure-v1.1.1", 10), (structure.EXTRACTOR, 8), (structure.EXTRACTOR, 10),
+])
+def test_explicit_redo_replaces_any_saved_document(monkeypatch, tmp_path, extractor, hour):
     from datetime import datetime
 
     model, saved, _facts = _arrange(monkeypatch, tmp_path, {
         prompts.REPORT_PLAN_PROMPT: "{}", prompts.REPORT_THESIS_PROMPT: "{}",
     }, doc={"extractor": extractor, "created_at": datetime(2026, 11, 30, hour)})
     assert structure.structure_report.__wrapped__(7, redo=True) is True
-    assert model.prompts and saved[0][1:3] == (structure.SCHEMA_VERSION, structure.EXTRACTOR)
+    assert len(model.prompts) == 2
+    [replacement] = saved
+    assert replacement[1:3] == (structure.SCHEMA_VERSION, structure.EXTRACTOR)
 
 
 def test_table_budget_counts_retries_and_prioritizes_forecasts(monkeypatch, tmp_path):

@@ -18,7 +18,7 @@ from core.observability import observed, task_progress
 from skills.report.anchors import flat_quote, matching_quote
 from skills.report.periods import month_heading, parse_period as _period, period_details
 from skills.report.prompts import (
-    REPORT_CATALYSTS_PROMPT, REPORT_FINANCIAL_TABLE_PROMPT, REPORT_PLAN_PROMPT,
+    REPORT_CATALYSTS_PROMPT, REPORT_FINANCIAL_TABLE_PROMPT, REPORT_PLAN_PROMPT, REPORT_RATING_PRICE_RETRY_PROMPT,
     REPORT_REVISION_TABLE_PROMPT, REPORT_THESIS_PROMPT, REPORT_VALUATION_TABLE_PROMPT,
 )
 from skills.report.table_periods import period_value, subannual_axes
@@ -26,7 +26,7 @@ from tools.finance import report_analysis, report_doc, report_parse
 
 logger = get_logger(__name__)
 
-SCHEMA_VERSION, EXTRACTOR = "v1.1", "structure-v1.1.1"
+SCHEMA_VERSION, EXTRACTOR = "v1.1", "structure-v1.1.2"
 MARKETS = ("A股", "H股", "TW股", "日股", "韩股", "美股", "欧洲股", "东南亚股", "宏观", "商品", "行业", "其他")
 REPORT_TYPES = ("company", "industry", "macro", "strategy", "commodity", "other")
 ROLES = ("primary", "peer", "segment")
@@ -54,14 +54,13 @@ def structure_report(report_id, *, redo=False) -> bool:
     """Read the report's parsed blocks into its structured document and numeric facts.
 
     False when there is nothing to read: no report, or no parse and no detector to make one.
-    Queued work reuses any saved document. Explicit redo reuses it only if this extractor
-    read it from the current parse.
+    By default, reuse any saved document. Explicit redo always reruns extraction
+    from the available parsed blocks.
     """
     from core.llm import get_extract_llm
     from skills.report.parse import kept_pages, parse_report
 
-    saved = report_doc.load_doc(report_id)
-    if saved and not redo:
+    if not redo and report_doc.load_doc(report_id):
         return True
     row = report_analysis.load_report(report_id)
     path = (row or {}).get("file_path") or ""
@@ -73,16 +72,18 @@ def structure_report(report_id, *, redo=False) -> bool:
     if not pages:
         logger.info(f"研报 #{report_id} 没有版面解析结果, 未做结构化")
         return False
-    if saved and saved["extractor"] == EXTRACTOR and saved["created_at"] >= stored["created_at"]:
-        return True
     task_progress(f"研报 #{report_id} 结构化")
     blocks, order = _index(pages)
-    stats, start = {"calls": 0, "table_calls": 0, "tables_skipped": 0}, time.perf_counter()
+    stats = {"calls": 0, "table_calls": 0, "tables_skipped": 0,
+             "rating_price_retry_calls": 0, "rating_price_retry_recovered": 0}
+    start = time.perf_counter()
     published = str(row.get("publish_date") or "")
     llm = get_extract_llm(timeout=180)
     title = row.get("title") or row.get("file_name") or f"#{report_id}"
 
-    plan = _plan(_ask(llm, REPORT_PLAN_PROMPT + "\n\n" + _plan_input(title, blocks, stats), stats), blocks, stats)
+    plan_data = _ask(llm, REPORT_PLAN_PROMPT + "\n\n" + _plan_input(title, blocks, stats), stats)
+    plan = _plan(plan_data, blocks, stats)
+    _retry_rating_and_price(llm, plan_data, plan, blocks, stats)
     limit = max(0, int(get_config().get("report_structure.max_table_calls", 12)))
     financial, revisions, valuation = _read_tables(llm, plan["tables"], blocks, order, published, limit, stats)
     reading = _expand(plan["thesis"] + plan["cover"], blocks, order)
@@ -214,6 +215,23 @@ def _plan_input(title, blocks, stats) -> str:
             + "\n\n表格 (编号 页码 行数 | 各行, 行与行之间用 / 分开):\n" + "\n".join(tables))
 
 
+def _rating_price_candidates(data, blocks) -> dict:
+    """Use the two cited blocks and the cover's short text and tables."""
+    cited = set()
+    for field in ("rating", "target_price"):
+        finding = data.get(field)
+        if isinstance(finding, dict) and isinstance(block_id := finding.get("block"), str):
+            cited.add(block_id)
+    candidates = {}
+    for block_id, block in blocks.items():
+        if block["missing"]:
+            continue
+        cover = block["page"] == 1 and (block["kind"] == "table" or 0 < len(_space(block["text"])) <= 600)
+        if block_id in cited or cover:
+            candidates[block_id] = block
+    return candidates
+
+
 def _table_input(block, blocks, order) -> str:
     """A table as the model sees it: the caption above it and the notes under it, then its rows.
     The notes matter: they say what a footnote mark on a row means, as in '**' for the firm's
@@ -335,6 +353,38 @@ def _target_price(finding, blocks, stats):
     return {"current": _value(finding["current"]), "previous": _value(finding.get("previous")),
             "currency": currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency.upper()) else None,
             "anchors": [anchor]}
+
+
+def _retry_rating_and_price(llm, data, plan, blocks, stats):
+    """Ask once for rejected findings, using the same checks as the plan."""
+    readers = {}
+    if stats.get("rating_dropped"):
+        readers["rating"] = _rating
+    if stats.get("price_dropped"):
+        readers["target_price"] = _target_price
+    if not readers:
+        return
+
+    from openai import APIError
+
+    candidates = _rating_price_candidates(data, blocks)
+    excerpts = "\n\n".join(f"[{block_id}]\n{block['text'][:1200]}" for block_id, block in candidates.items())
+    prompt = REPORT_RATING_PRICE_RETRY_PROMPT.format(fields="、".join(readers), blocks=excerpts)
+    stats["calls"] += 1
+    stats["rating_price_retry_calls"] += 1
+    try:
+        answer = parse_json_response(llm.invoke(prompt))
+    except APIError as error:
+        logger.warning("研报评级与目标价补问失败（%s）", type(error).__name__)
+        return
+    if not isinstance(answer, dict):
+        return
+
+    for field, read in readers.items():
+        finding = read(answer.get(field), candidates, {})
+        if finding is not None:
+            plan[field] = finding
+            stats["rating_price_retry_recovered"] += 1
 
 
 def _anchored(finding, blocks, must_hold, *, whole_rating=False) -> dict | None:
