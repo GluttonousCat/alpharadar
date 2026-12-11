@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 
+from psycopg2.errors import UndefinedTable
 import pytest
 
 from storage.repositories import annual as repository
@@ -62,10 +63,17 @@ def test_ensure_uses_ddl_connection_once(monkeypatch, present):
     ({"parse_id": 8, "is_current": True}, "unchanged"),
     ({"parse_id": 8, "is_current": False}, "reactivated"),
 ])
-def test_save_retains_previously_current_version(monkeypatch, existing, expected):
+@pytest.mark.parametrize("legacy", [None, {"doc_id": 4, "items_sha256": "a" * 64},
+                                     {"doc_id": 4, "items_sha256": "d" * 64}])
+def test_save_retains_previously_current_version(monkeypatch, existing, expected, legacy):
     calls = []
-    replies = iter([{"doc_id": 7}, existing, *([{"parse_id": 10}] if existing is None else []),
-                    {"parse_id": 9}])
+    replies = [{"doc_id": 7}, existing]
+    if existing is None:
+        replies.append({"parse_id": 10})
+    if expected != "unchanged":
+        replies.append({"parse_id": 9})
+    replies.append(legacy)
+    replies = iter(replies)
 
     class Client:
         def __enter__(self):
@@ -99,10 +107,17 @@ def test_save_retains_previously_current_version(monkeypatch, existing, expected
         "section_id": "b" * 16, "section_key": "mdna", "sub_idx": 1, "title": "经营讨论",
         "body_text": "", "tables": [], "content_sha256": "c" * 64, "text_chars": 0,
     }
-    assert repository.save_snapshot(doc, snapshot, [section]) == expected
+    retired = legacy is not None and legacy["items_sha256"] == snapshot["items_sha256"]
+    kept = legacy is not None and not retired
+    assert repository.save_snapshot(doc, snapshot, [section]) == repository.SnapshotResult(expected, retired, kept)
     assert "pg_advisory_xact_lock" in calls[0][0]
     assert calls[0][1] == ("annual:688008.SH:2025:ndbg",)
     assert "is_latest = false" in calls[1][0]
+    if retired:
+        assert calls.pop() == ("DELETE FROM fin.annual_doc WHERE doc_id = %s", (4,))
+    legacy_sql, legacy_params = calls.pop()
+    assert "d.source_key = 'legacy'" in legacy_sql and "p.is_current" in legacy_sql
+    assert legacy_params == ("688008.SH", 2025, "ndbg")
     if expected == "unchanged":
         assert len(calls) == 4
         return
@@ -115,6 +130,32 @@ def test_save_retains_previously_current_version(monkeypatch, existing, expected
     assert calls[-2][1] == (parse_id,)
     assert "DELETE FROM fin.annual_parse" in calls[-1][0]
     assert calls[-1][1] == (7, parse_id, 9)
+
+
+@pytest.mark.parametrize("missing_table", [False, True])
+def test_list_period_announcements_binds_read_only_parameters(monkeypatch, missing_table):
+    rows = [{"announcement_id": "123", "title": "2025年年度报告"}]
+
+    class Reader:
+        def __init__(self, *, read_only):
+            assert read_only
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def fetch_all(self, sql, params):
+            assert "FROM fin.cninfo_announcement" in sql
+            assert "ts_code = %s AND report_year = %s AND category = %s" in sql
+            assert params == ("688008.SH", 2025, "ndbg")
+            if missing_table:
+                raise UndefinedTable()
+            return rows
+
+    monkeypatch.setattr(repository, "PgClient", Reader)
+    assert repository.list_period_announcements("688008.SH", 2025, "ndbg") == ([] if missing_table else rows)
 
 
 def test_search_binds_escaped_text_and_limits_transaction(monkeypatch):

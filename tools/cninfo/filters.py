@@ -12,12 +12,15 @@ EXCLUDE_WORDS = (
 
 _EN_REPORT_MARK = re.compile(r"(ANNUAL|QUARTERLY|INTERIM)\s+REPORT", re.IGNORECASE)
 _YEAR_RE = re.compile(r"(19[89]\d|20\d{2})")
+_HK_REPORT_MARK = re.compile(
+    r"(?:H\s*股|港股)\s*(?:公告|(?:半?年度|中期)报告|年报|中报)", re.IGNORECASE
+)
 
 
 _CATEGORY_PATTERNS = (
     ("yjdbg", ("第一季度报告", "一季度报告", "一季报")),
     ("sjdbg", ("第三季度报告", "三季度报告", "三季报")),
-    ("bndbg", ("半年度报告", "中报")),
+    ("bndbg", ("半年度报告", "中期报告", "中报")),
     ("ndbg", ("年度报告", "年报")),
 )
 
@@ -50,16 +53,31 @@ def is_full_periodic_report(title: str) -> bool:
     return True
 
 
-def pick_full_report(announcements: List[Dict]) -> Optional[Dict]:
+def is_hk_report(title: str) -> bool:
+    """Whether the title explicitly identifies the HK edition."""
+    return bool(_HK_REPORT_MARK.search(title or ""))
+
+
+def preferred_full_reports(announcements: List[Dict]) -> List[Dict]:
+    """Best category, A-share edition if available, then latest time (including ties)."""
     full = [a for a in announcements
-            if is_full_periodic_report(a.get("announcementTitle", ""))]
+            if is_full_periodic_report(a.get("announcementTitle") or "")]
     if not full:
-        return None
+        return []
     order = {"ndbg": 0, "bndbg": 1, "yjdbg": 2, "sjdbg": 3, "other": 9}
-    full.sort(key=lambda a: (
-        order.get(classify_category(a.get("announcementTitle", "")), 9),
-        -(a.get("announcementTime") or 0)))
-    return full[0]
+
+    def priority(announcement):
+        title = announcement["announcementTitle"]
+        return order[classify_category(title)], is_hk_report(title), -(announcement.get("announcementTime") or 0)
+
+    ranked = [(priority(a), a) for a in full]
+    best = min(rank for rank, _ in ranked)
+    return [a for rank, a in ranked if rank == best]
+
+
+def pick_full_report(announcements: List[Dict]) -> Optional[Dict]:
+    preferred = preferred_full_reports(announcements)
+    return preferred[0] if preferred else None
 
 
 # 6-digit code prefixes -> exchange suffixes (SH/SZ/BJ market rules; SH-B
