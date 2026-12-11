@@ -7,7 +7,7 @@ import pytest
 
 from evals import judge as judge_module
 from evals.replay import RecordedModel, ReplayDrift, args_key, case_from_run, run_case
-from evals.run_replay import compare, score_case, summarize
+from evals.run_replay import compare, merge_repeats, score_case, summarize
 from evals.scoring import answer_numbers, hard_checks, provenance
 
 QUESTION = "看看第7号研报说了什么"
@@ -174,6 +174,37 @@ def test_the_gate_blocks_lower_pass_rate_provenance_and_token_bloat():
     assert not compare(base, _report([_row("a", rate=0.9), _row("b", rate=0.9)]))["pass"]
     bloat = compare(base, _report([_row("a", tokens=1200), _row("b", tokens=1200)]))
     assert not bloat["pass"] and "token" in bloat["reasons"][0]
+
+
+def test_repeated_runs_merge_into_a_pass_share_pooled_provenance_and_median_tokens():
+    runs = [{**_row("a", ok=ok, rate=rate, tokens=tokens), "run_id": f"r{i}", "failures": failures,
+             "provenance": {"numbers": n, "supported": s, "rate": rate, "unsupported": []}}
+            for i, (ok, rate, tokens, failures, n, s) in enumerate([
+                (True, 1.0, 900, [], 4, 4),
+                (False, 0.5, 1500, ["缺少工具 x"], 2, 1),
+                (True, 0.75, 1000, [], 4, 3)])]
+    row = merge_repeats(runs)
+    assert row["runs"] == 3 and row["run_ids"] == ["r0", "r1", "r2"]
+    assert row["hard_pass"] == pytest.approx(2 / 3, abs=1e-3) and row["hard_ok"]
+    assert row["provenance"]["numbers"] == 10 and row["provenance"]["supported"] == 8
+    assert row["provenance"]["rate"] == 0.8
+    assert row["tokens"] == 1000 and row["failures"] == ["缺少工具 x"]
+    assert not merge_repeats(runs[1:2])["hard_ok"] and merge_repeats(runs[1:2])["hard_pass"] == 0.0
+
+
+def test_the_gate_reads_pass_shares_and_warns_about_single_runs():
+    base = _report([{**_row("a"), "hard_pass": 1.0}, {**_row("b"), "hard_pass": 2 / 3}])
+    base["repeat"] = 3
+    same = _report([{**_row("a"), "hard_pass": 2 / 3}, {**_row("b"), "hard_pass": 1.0}])
+    same["repeat"] = 3
+    result = compare(base, same)    # one run in three flipping each way is noise, not a change
+    assert result["pass"] and result["notes"] == [] and len(result["changes"]["same"]) == 2
+    drop = _report([{**_row("a"), "hard_pass": 1 / 3, "hard_ok": False}, {**_row("b"), "hard_pass": 2 / 3}])
+    drop["repeat"] = 3
+    verdict = compare(base, drop)
+    assert not verdict["pass"] and verdict["changes"]["worse"] == ["a"]
+    single = compare(base, _report([_row("a"), _row("b")]))
+    assert len(single["notes"]) == 2
 
 
 def test_a_case_score_counts_a_run_error_as_a_failure():
