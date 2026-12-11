@@ -46,7 +46,7 @@ here).
 
 Usage:
     python -m tools.cninfo.parse 300308 [--year 2025] [--audit]
-    python -m tools.cninfo.parse --index 000300.SH --year 2025   # index-constituent batch
+    python -m tools.cninfo.parse --index 000300.SH --year 2026 --category bndbg --workers 8
 """
 
 from __future__ import annotations
@@ -55,12 +55,14 @@ import argparse
 import json
 import re
 import sys
-import time
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 from difflib import SequenceMatcher
+from multiprocessing import get_context
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from tempfile import NamedTemporaryFile
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 from core.logger import get_logger
 from tools.pdf.markdown import to_markdown as pdf_to_markdown
 
@@ -70,6 +72,7 @@ from .filters import normalize_ts_code
 logger = get_logger(__name__)
 
 MD_ROOT = Path("output/cninfo/md")
+_PARSE_CATEGORIES = ("ndbg", "bndbg")
 
 # ---------------- PDF → MD ----------------
 
@@ -465,7 +468,9 @@ SECTION_RULES: Dict[str, Dict] = {
 # ---------------- orchestration ----------------
 
 
-def _locate_report_pdfs(ts_code: str, year: Optional[int] = None) -> list:
+def _locate_report_pdfs(
+    ts_code: str, year: Optional[int] = None, category: Optional[str] = None
+) -> list:
     """AR+H1 candidates (report period new→old, same-period AR preferred).
     The semi-annual report is isomorphic with the annual one (management
     discussion & analysis / risk chapters); when the AR is an image-only PDF
@@ -478,7 +483,9 @@ def _locate_report_pdfs(ts_code: str, year: Optional[int] = None) -> list:
     root = DOWNLOAD_ROOT / ts_code
     if not root.is_dir():
         return []
-    cands = list(root.glob("*_ndbg.pdf")) + list(root.glob("*_bndbg.pdf"))
+    categories = (category,) if category else _PARSE_CATEGORIES
+    period = year if year is not None else "*"
+    cands = [path for cat in categories for path in root.glob(f"{period}_{cat}.pdf")]
     out = [
         {
             "report_year": int(p.stem.split("_")[0]),
@@ -487,13 +494,13 @@ def _locate_report_pdfs(ts_code: str, year: Optional[int] = None) -> list:
         }
         for p in cands
     ]
-    out = [c for c in out if year is None or c["report_year"] == year]
     out.sort(key=lambda c: (c["report_year"], c["category"]), reverse=True)
     return out
 
 
 def build_items(
-    stock: str, year: Optional[int] = None, want_audit: bool = False
+    stock: str, year: Optional[int] = None, want_audit: bool = False,
+    *, category: Optional[str] = None, skip_existing: bool = False,
 ) -> Dict:
     """Single stock: locate the report PDF (annual→semi-annual fallback
     chain) → MD → items+sections → JSON written to disk.
@@ -508,17 +515,27 @@ def build_items(
             f"(只认 6 位代码或 ts_code, 名称解析归调用方)",
         }
 
-    cands = _locate_report_pdfs(ts_code, year)
+    if category is not None and category not in _PARSE_CATEGORIES:
+        raise ValueError(f"不支持的报告类别: {category}")
+    cands = _locate_report_pdfs(ts_code, year, category)
     if not cands:
+        label = f" {category} " if category else "年报/半年报 "
         return {
             "ok": False,
-            "error": f"{ts_code} 无已下载年报/半年报 PDF (先跑 tools.cninfo.downloader)",
+            "error": f"{ts_code} 无已下载{label}PDF (先跑 tools.cninfo.downloader)",
         }
 
+    out_dir = MD_ROOT / ts_code
     loc, md = None, ""
     for row in cands:
-        if not Path(row["file_path"]).exists():
+        pdf_path = Path(row["file_path"])
+        if not pdf_path.is_file():
             continue
+        stem = f"{row['report_year']}_{row['category']}"
+        json_path = out_dir / f"{stem}_items.json"
+        if (skip_existing and json_path.is_file()
+                and json_path.stat().st_mtime_ns > pdf_path.stat().st_mtime_ns):
+            return {"ok": True, "skipped": True, "json": str(json_path)}
         md = to_markdown(row["file_path"])
         if len(md.strip()) >= 2000:
             loc = row
@@ -526,11 +543,8 @@ def build_items(
     if loc is None:
         return {"ok": False, "error": f"{ts_code} 全部候选报告无文本层"}
 
-    out_dir = MD_ROOT / ts_code
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{loc['report_year']}_{loc['category']}.md").write_text(
-        md, encoding="utf-8"
-    )
+    (out_dir / f"{stem}.md").write_text(md, encoding="utf-8")
 
     audit: Dict = {}
     # L0 generic processing (single dialect) — exceptional violations fall
@@ -538,21 +552,23 @@ def build_items(
     from .generic import extract as _generic_extract
 
     items, sections = _generic_extract(md, audit=audit if want_audit else None)
-    json_path = out_dir / f"{loc['report_year']}_{loc['category']}_items.json"
-    json_path.write_text(
-        json.dumps(
-            {
-                "ts_code": ts_code,
-                "report_year": loc["report_year"],
-                "category": loc["category"],
-                "items": items,
-                "sections": sections,
-            },
-            ensure_ascii=False,
-            indent=1,
-        ),
-        encoding="utf-8",
-    )
+    # Publish atomically so a failed worker cannot leave a fresh partial cache entry.
+    payload = {
+        "ts_code": ts_code,
+        "report_year": loc["report_year"],
+        "category": loc["category"],
+        "items": items,
+        "sections": sections,
+    }
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=out_dir, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=1)
+        temporary.replace(json_path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     sec_stat = {k: len(v["subsections"]) for k, v in sections.items()}
     logger.info(
         f"披露项提取: {ts_code} {loc['report_year']} "
@@ -571,24 +587,59 @@ def build_items(
     return r
 
 
-def build_for_index(index_code: str, year: Optional[int] = None) -> Dict[str, int]:
-    """Index-constituent batch → items.json per stock (latest tushare
-    constituents, re-extracted stock by stock)."""
+class IndexParseResult(TypedDict):
+    ok: int
+    skipped: int
+    err: int
+    failures: Dict[str, str]
+
+
+def _index_results(codes, workers, **options):
+    if workers == 1:
+        for code in codes:
+            try:
+                result = build_items(code, **options)
+            except Exception as exc:
+                result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            yield code, result
+        return
+
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+        pending = {pool.submit(build_items, code, **options): code for code in codes}
+        for future in as_completed(pending):
+            try:
+                result = future.result()
+            except Exception as exc:
+                result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            yield pending[future], result
+
+
+def build_for_index(
+    index_code: str, year: Optional[int] = None, *, category: Optional[str] = None,
+    workers: int = 1, skip_existing: bool = True,
+) -> IndexParseResult:
+    """Load the latest index membership once, then parse local PDFs per stock."""
     from .downloader import _load_index_universe
 
-    codes = [s["ts_code"] for s in _load_index_universe(index_code)]
-    logger.info(f"披露项批量: {index_code} {len(codes)} 只")
-    stats = {"ok": 0, "err": 0}
-    for i, code in enumerate(codes, 1):
-        r = build_items(code, year=year)
-        stats["ok" if r["ok"] else "err"] += 1
+    if workers < 1:
+        raise ValueError("workers 必须大于 0")
+    codes = list(dict.fromkeys(s["ts_code"] for s in _load_index_universe(index_code)))
+    logger.info("披露项批量 %s，%d 只，%d 个进程", index_code, len(codes), workers)
+    stats: IndexParseResult = {"ok": 0, "skipped": 0, "err": 0, "failures": {}}
+    results = _index_results(codes, workers, year=year, category=category, skip_existing=skip_existing)
+    for i, (code, r) in enumerate(results, 1):
         if not r["ok"]:
-            logger.warning(f"[{i}/{len(codes)}] {code} 失败: {r['error']}")
+            stats["err"] += 1
+            stats["failures"][code] = r["error"]
+            logger.warning("[%d/%d] %s 失败: %s", i, len(codes), code, r["error"])
+        elif r.get("skipped"):
+            stats["skipped"] += 1
+            logger.info("[%d/%d] %s 跳过 %s", i, len(codes), code, r["json"])
         else:
+            stats["ok"] += 1
             logger.info(
-                f"[{i}/{len(codes)}] {code} {len(r['items'])}项 {r.get('sections', {})}"
+                "[%d/%d] %s %d 项 %s", i, len(codes), code, len(r["items"]), r["sections"]
             )
-        time.sleep(1)
     return stats
 
 
@@ -923,16 +974,32 @@ def main() -> int:
     p.add_argument(
         "--index", default="", help="指数成分批量 (如 000300.SH, 需 TUSHARE_TOKEN)"
     )
+    p.add_argument("--category", choices=_PARSE_CATEGORIES, help="只解析所选类别")
+    p.add_argument("--workers", type=int, default=1,
+                   help="指数批量进程数，默认 1，16 核可从 8 起试")
+    cache = p.add_mutually_exclusive_group()
+    cache.add_argument("--skip-existing", dest="skip_existing", action="store_true",
+                       help="指数批量跳过早于产物的 PDF（默认开启）")
+    cache.add_argument("--force", dest="skip_existing", action="store_false",
+                       help="指数批量重新解析已生成产物的 PDF")
+    p.set_defaults(skip_existing=True)
     args = p.parse_args()
 
+    if args.workers < 1:
+        p.error("--workers 必须大于 0")
     if args.index:
-        stats = build_for_index(args.index, year=args.year or None)
-        print(f"[INDEX] {stats}")
-        return 0
+        stats = build_for_index(
+            args.index, year=args.year or None, category=args.category,
+            workers=args.workers, skip_existing=args.skip_existing,
+        )
+        print(f"[INDEX] ok={stats['ok']} skipped={stats['skipped']} err={stats['err']}")
+        for code, error in sorted(stats["failures"].items()):
+            print(f"[ERR] {code} {error}")
+        return int(stats["err"] > 0)
 
     if not args.stock:
         p.error("需提供证券代码或 --index")
-    r = build_items(args.stock, year=args.year or None, want_audit=args.audit)
+    r = build_items(args.stock, year=args.year or None, want_audit=args.audit, category=args.category)
     if not r["ok"]:
         print(f"[ERR] {r['error']}")
         return 1

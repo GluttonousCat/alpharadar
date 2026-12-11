@@ -1,5 +1,7 @@
 """Persistence and read-only queries for parsed annual and interim reports."""
 
+from typing import NamedTuple
+
 from psycopg2.errors import UndefinedTable
 from psycopg2.extras import Json
 
@@ -11,7 +13,27 @@ _VERSION_ORDER = """
 """
 
 
-def save_snapshot(doc, snapshot, sections) -> str:
+class SnapshotResult(NamedTuple):
+    status: str
+    retired_legacy: int = 0
+    legacy_kept: int = 0
+
+
+def list_period_announcements(ts_code, year, category):
+    """Read candidates from the historical CNINFO table when it is present."""
+    try:
+        with PgClient(read_only=True) as pg:
+            return pg.fetch_all(
+                """SELECT announcement_id, title, announce_date, adjunct_url
+                   FROM fin.cninfo_announcement
+                   WHERE ts_code = %s AND report_year = %s AND category = %s""",
+                (ts_code, year, category),
+            )
+    except UndefinedTable:
+        return []
+
+
+def save_snapshot(doc, snapshot, sections) -> SnapshotResult:
     """Publish one file atomically, retaining the previously current snapshot."""
     ensure_annual_schema()
     period = (doc["ts_code"], doc["report_year"], doc["category"])
@@ -45,27 +67,51 @@ def save_snapshot(doc, snapshot, sections) -> str:
                WHERE doc_id = %s AND items_sha256 = %s""",
             (doc_id, snapshot["items_sha256"]),
         )
-        if existing and existing["is_current"]:
-            return "unchanged"
-        if existing:
-            parse_id = existing["parse_id"]
-            status = "reactivated"
-        else:
-            parse_id = _insert_snapshot(pg, doc_id, snapshot, sections)
-            status = "inserted"
+        status = "unchanged" if existing and existing["is_current"] else _publish_snapshot(
+            pg, doc_id, snapshot, sections, existing
+        )
+        if doc["announcement_id"] is None:
+            return SnapshotResult(status)
+        return _retire_legacy(pg, period, snapshot["items_sha256"], status)
 
-        previous = pg.fetch_one(
-            """UPDATE fin.annual_parse SET is_current = false
-               WHERE doc_id = %s AND is_current RETURNING parse_id""",
-            (doc_id,),
-        )
-        pg.execute("UPDATE fin.annual_parse SET is_current = true WHERE parse_id = %s", (parse_id,))
-        pg.execute(
-            """DELETE FROM fin.annual_parse
-               WHERE doc_id = %s AND parse_id <> %s AND parse_id IS DISTINCT FROM %s""",
-            (doc_id, parse_id, previous["parse_id"] if previous else None),
-        )
-        return status
+
+def _publish_snapshot(pg, doc_id, snapshot, sections, existing):
+    if existing:
+        parse_id = existing["parse_id"]
+        status = "reactivated"
+    else:
+        parse_id = _insert_snapshot(pg, doc_id, snapshot, sections)
+        status = "inserted"
+
+    previous = pg.fetch_one(
+        """UPDATE fin.annual_parse SET is_current = false
+           WHERE doc_id = %s AND is_current RETURNING parse_id""",
+        (doc_id,),
+    )
+    pg.execute("UPDATE fin.annual_parse SET is_current = true WHERE parse_id = %s", (parse_id,))
+    pg.execute(
+        """DELETE FROM fin.annual_parse
+           WHERE doc_id = %s AND parse_id <> %s AND parse_id IS DISTINCT FROM %s""",
+        (doc_id, parse_id, previous["parse_id"] if previous else None),
+    )
+    return status
+
+
+def _retire_legacy(pg, period, items_sha256, status):
+    legacy = pg.fetch_one(
+        """SELECT d.doc_id, p.items_sha256
+           FROM fin.annual_doc d
+           LEFT JOIN fin.annual_parse p ON p.doc_id = d.doc_id AND p.is_current
+           WHERE d.ts_code = %s AND d.report_year = %s AND d.category = %s
+             AND d.source_key = 'legacy'""",
+        period,
+    )
+    if legacy is None:
+        return SnapshotResult(status)
+    if legacy["items_sha256"] != items_sha256:
+        return SnapshotResult(status, legacy_kept=1)
+    pg.execute("DELETE FROM fin.annual_doc WHERE doc_id = %s", (legacy["doc_id"],))
+    return SnapshotResult(status, retired_legacy=1)
 
 
 def _insert_snapshot(pg, doc_id, snapshot, sections):

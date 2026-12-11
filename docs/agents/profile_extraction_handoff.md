@@ -1,9 +1,11 @@
 # 年报披露项提取 · 模块文档（Profile Extraction）
 
 > 写给零上下文的接手智能体。自包含：读完本文即可继续开发，无需翻对话历史。
-> 更新：2026-09-13（v2 · sections 结构落地）· 项目：Alpha Finance Radar（Windows + Git Bash + .venv）
+> 更新于 2026-12-11。Alpha Finance Radar 年报与半年报阶段二。
 
-## 0. 一句话现状
+## 一、系统设计
+
+### 0. 一句话现状
 
 **任务已完成**：年报 MD → `{items, sections}` JSON。items = 第二章精确两项
 （kpi3y / nonrecurring，分季度项经查 Tushare `fin.income` 季度期全覆盖，用户拍板忽略）；
@@ -13,14 +15,14 @@ items 范围内命中 100%（94 exact + 2 miss 均为财报主体版变体，范
 
 下载、PDF 转 Markdown 和规则抽取可全天执行。需要模型修复的披露项通过 `python -m tools.cninfo.repair --stock 600036` 提交，也可用 `--all --limit 10` 指定批量。命令登记任务后退出，在线后端于北京时间 22:00 至次日 08:00 消费，每完成一个披露项原子保存修复结果。
 
-## 1. 全局背景（30 秒）
+### 1. 全局背景（30 秒）
 
 - 平台的上市公司画像 = **A 层 Tushare 财务十板块 ⊕ B 层研报观点 ⊕ C 层年报披露项**。
   A+B 已完成且稳定（`skills/content/profile.py`，勿动）；本文全部关于 **C 层**。
 - 数据源：巨潮定期报告 PDF 已在盘（`output/cninfo/downloads/<代码>/<年>_<类>.pdf`），
   上证50 五年四类 1000+ 份已下载完成。
 
-## 2. 当前代码实态（从这里出发）
+### 2. 当前代码实态（从这里出发）
 
 ```
 tools/cninfo/parse.py   单模块两层 (本任务全部落点):
@@ -35,10 +37,12 @@ tools/cninfo/parse.py   单模块两层 (本任务全部落点):
   编排   build_items(--audit 出审计) / build_for_index / main
 skills/content/article.py        interpret 成文语料块已接 items+sections
 样例产物: output/cninfo/md/{688008,600028,601166}.SH/2025_ndbg_items.json
-此前交接记录提到 16 个 cninfo 解析用例，当前仓库可执行的 PDF 回归位于 tests/tools/pdf。
+CNINFO 筛选与批量编排回归位于 tests/tools/cninfo，PDF 回归位于 tests/tools/pdf。
 ```
 
-## 3. 提取规则（用户已拍板，勿改）
+## 二、需求优化
+
+### 3. 提取规则（用户已拍板，勿改）
 
 | 节 | 规则 | 澜起实测 |
 | --- | --- | --- |
@@ -52,7 +56,7 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 **结构不符的节跳过、不产整节兜底大块**（用户决策「不和规范的先跳过去」）：
 节内无编号小节（B 方言）/ keyword 零命中（兴业式 ESG 治理节）→ 跳过原因进审计。
 
-## 4. 产物 JSON 结构
+### 4. 产物 JSON 结构
 
 ```json
 {
@@ -75,9 +79,9 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 含前五名客户叙述 421,428.43 万元、产销量表 40,107.73、收入结构表）；
 营收 `5,456,316,783.63` 在 kpi3y 表内逐位一致。
 
-## 5. 硬规则清单（全部实证换来，缺一条漏一片）
+### 5. 硬规则清单（全部实证换来，缺一条漏一片）
 
-### 5.1 四种排版方言与节定位
+#### 5.1 四种排版方言与节定位
 
 | 方言 | 形态 | 代表 | 处理 |
 | --- | --- | --- | --- |
@@ -90,7 +94,7 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 - 空标题两行式（华泰 `## 第一节`+下一行 `## 释义`；中建 #####/### 混级）→ 节名取节内首个标题行
 - 节名统一剥 \*\*/反引号/勾选框（工行 `` ## **5.** `财务概要` `` 实证）
 
-### 5.2 小节切分规则
+#### 5.2 小节切分规则
 
 1. **编号种类判兄弟，# 层数不行**：`#### 六、`(L1) 与 `#### (一)`(L2) 同为 ####；
    兴业 L1 混用 ####/#####/######。秩：一、=2.5 / N.M=3.0 / N.M.K=3.0+0.1·多段数 /
@@ -105,7 +109,7 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 5. **标题尾勾选框** `√适用□不适用` 先剥（万华600309/中铝601600 实证，曾挤爆
    非标记行守卫致 miss；独立成行时是纯噪声）
 
-### 5.3 第二章相似度兜底
+#### 5.3 第二章相似度兜底
 
 精确别名包含 → 未中时 difflib 归一化比率兜底：标记行 ≥0.75 / 纯文本行 ≥0.85
 （长行叙述被结构守卫拦下）。归一化剥空白/标点/数字/**/_/反引号
@@ -114,7 +118,7 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 48 份实测词表：kpi3y 8 别名 + nonrecurring 5 别名。
 注意：不收「主要财务指标」短别名 — 会把 kpi3y 锚到第二节节标题（澜起实证）。
 
-### 5.4 清洗规则（tools/cninfo/parse.py，items/sections 共用管线）
+#### 5.4 清洗规则（tools/cninfo/parse.py，items/sections 共用管线）
 
 - 标题：去 #/编号/装饰符（`<u>(3)</u>` 的编号在装饰符**之内**，装饰先剥）/勾选框
 - text：剥表格行/页码行（`**14**` 装饰先剥；兴业裸数字页码 `15` 单列守卫）/
@@ -124,7 +128,39 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
 - 已知未修：纵向指标表破碎（staff 表头 `['母公司在职员工的数量','','784']` 式），
   纵表解析规则与横表不同，值得单独处理
 
-## 6. 48 份上证50 审计快照（2026-09-13，修复后终态）
+## 三、问题
+
+| 问题 | 根因与样本 |
+| --- | --- |
+| 下载到 HK 股全年报。 | 同一报告期原来按披露时间选全文。2025 年建设银行（601939.SH）、中国银行（601988.SH）、中芯国际（688981.SH）实际下载记录指向 HK 版。兖矿能源（600188.SH）的已下载项是「兖矿能源2025年年度报告全文」。 |
+| 旧解析产物归为 `legacy`。 | 阶段一本地 meta 缺少旧公告时无法绑定 ID，历史 `fin.cninfo_announcement` 可能仍有该期记录。已有 HK 股文件也可能和本期 A 股公告相冲突。 |
+| 大量 PDF 转换耗时。 | PDF 转 Markdown 主要消耗 CPU。批量原来串行，且每股固定多等一秒。 |
+
+## 四、处理方案
+
+同一年度和类别优先选 A 股全文，同类取最新披露。`H股公告`、`H股年度报告`、`H股中期报告`、`港股公告` 等标题标记用于识别 HK 版。只有 HK 股全文可用时选 HK 版。已有错误 PDF 可用下载器的单股 `--force` 重下，再更新解析产物。
+
+```powershell
+python -m tools.cninfo.downloader --stock 601939.SH,601988.SH,688981.SH --years 2025 --force
+python -m tools.cninfo.parse --index 000300.SH --year 2025 --category ndbg --workers 8
+python -m tools.cninfo.parse --index 000300.SH --year 2026 --category bndbg --workers 8
+```
+
+批量先获取 Tushare 最新指数成分，再由 Windows `spawn` 进程池解析本地 PDF。默认 1 个进程，16 核可从 8 个进程起试。指定 `--category` 后只处理该类 PDF。省略时同年度年报优先，半年报兜底。默认启用 `--skip-existing`，对应 `items.json` 比 PDF 更新时跳过，`--force` 重新解析。终端汇总 `ok`、`skipped`、`err` 和失败股票。
+
+解析产物由 `workflows.annual.ingest` 入库。归属依次核对本地 meta、历史表全文和 `legacy`，两处全文候选均优先 A 股。同名且披露时间无法区分时取最大公告 ID。有 HK 下载记录的旧产物需要等 A 股 PDF 重下和重解析后才能归到 A 股公告。`aid` 发布后按当前快照指纹一致性退役对应 `legacy`。详见 [年报与半年报存储](annual_storage.md)。
+
+### 7. 工作方式约定（用户偏好，重要）
+
+- **小步走，先讨论后动手**：用户会逐步确认设计，勿自行扩大范围
+- 用户逐行审代码：每个函数带实证注释（哪只股票哪一行踩的坑）
+- 提交规范：`feat/fix/refactor(日期): 模块 — 一句话`，用户审完才 push
+- 全部产物先文件后 SQL；LLM 定性层保持封存（等用户定用法）
+- 测试先行：改完跑 `pytest tests/tools/pdf`
+
+## 五、验证记录
+
+### 6. 48 份上证50 审计快照（2026-09-13，修复后终态）
 
 | 维度 | 结果 |
 | --- | --- |
@@ -140,27 +176,19 @@ skills/content/article.py        interpret 成文语料块已接 items+sections
    粗体小节，编号形态未入秩体系；LLM 策展层是候选方案（用户已否掉入提取层）
 2. **ESG 式治理节零关键词命中**（6 只银行）——董监高在 N.M.K 深层，关键词按
    L1 标题匹配覆盖不到
-3. **财报主体版公告变体**（国寿/中行）——(年,类) 候选优选是独立议题，不在本任务范围
+3. **财报主体版公告变体**（国寿/中行）——这是当时审计样本中的变体。阶段二的同报告期版本选择见「处理方案」
 4. 中建601668 治理/股东节无独立标题（mdna/matters 已由混合式补齐）
 
-## 7. 工作方式约定（用户偏好，重要）
-
-- **小步走，先讨论后动手**：用户会逐步确认设计，勿自行扩大范围
-- 用户逐行审代码：每个函数带实证注释（哪只股票哪一行踩的坑）
-- 提交规范：`feat/fix/refactor(日期): 模块 — 一句话`，用户审完才 push
-- 全部产物先文件后 SQL；LLM 定性层保持封存（等用户定用法）
-- 测试先行：改完跑 `pytest tests/tools/pdf`
-
-## 8. 入口与验证
+### 8. 单股入口与离线验证
 
 ```bash
-# 单股提取 (MD 已在盘时秒级; 会重新转 PDF)
+# 单股提取
 .venv/Scripts/python.exe -m tools.cninfo.parse 300308 [--audit]
-# 指数批量
-.venv/Scripts/python.exe -m tools.cninfo.parse --index 000016.SH
-# 测试
-.venv/Scripts/python.exe -m pytest tests/tools/pdf -q
+# 离线回归
+python -m pytest tests/tools/cninfo tests/workflows/annual tests/storage/test_annual_schema.py -q
 ```
 
 三方言样本（PDF 与 MD 均在盘）：澜起 688008.SH 准则式 / 中石化 600028.SH 主题式 /
 兴业 601166.SH 章式+数字编号。数字精确性锚点：澜起 2025 营收 `5,456,316,783.63`。
+
+2026-12-11。离线回归用转换桩覆盖类别限定、年报回退、对应 PDF 修改时间与单股失败汇总。Windows `spawn` 冒烟用两个无效代码验证子进程和失败列表。四只股票的版本测试使用本地记录中的标题。实际批量耗时待实测，仓储和入库回归结果见 [年报与半年报存储](annual_storage.md)。

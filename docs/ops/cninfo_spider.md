@@ -1,7 +1,7 @@
 # 巨潮资讯爬虫（定期报告 PDF）设计文档
 
 > Alpha Finance Radar · 数据获取子系统（tools/cninfo，自包含模块）
-> 更新：2026-10-11（解耦重构 + batch 并入 downloader + parse/evidence 迁入）
+> 更新：2026-12-10（沪深300 五类定期报告补齐；类别词表与按元数据下载两处修复）
 
 ## 一、系统设计
 
@@ -31,7 +31,7 @@ tools/cninfo/
                  annual_corpus 语料提炼; 证据抽取内核 (四类原子提示词+清洗,
                  LLM 调用方注入; 2026-10-11 evidence.py 并入)
                  (LLM 客户端由调用方注入; 编排与 EvidenceShard 契约在 research 侧)
-  tests/         纯函数/文件存储/解析方言单测 (无网络)
+  (单测在 tests/tools/cninfo/：filters、downloader，无网络)
 ```
 
 **存储语义（2026-10-11 与 PG 解耦）**：元数据/进度/orgId 全部为文件产物
@@ -113,6 +113,10 @@ meta 已 done 仅缺 PDF 的股票走 **meta 直读下载**（`download_from_met
 | Windows 原子写抛 FileExistsError | `Path.rename` 目标已存在时 Win 报错（POSIX 才是替换） | store 统一 `os.replace` |
 | 系统 Python 跑解析 items/sections 全空 | 缺 pymupdf4llm，降级链产出无结构纯文本 | 正式解析用 `.venv/Scripts/python.exe`（已装 pymupdf4llm） |
 | PG 服务端重启杀整场批量任务（历史） | 数小时批任务握单连接 | 2026-10 与 PG 解耦后此问题类别整体消失（无库可断） |
+| 半年报标题写作「中期报告」时归为其他、不下载 | 类别词表只有「半年度报告/中报」 | `bndbg` 词表补「中期报告」（2026-12-10，沪深300 仅中国平安一例）；`tests/tools/cninfo/test_filters.py` 防回归 |
+| 按元数据直读下载真下载即崩 `KeyError: 'adjunctUrl'` | `download_from_meta` 的候选取自 meta（键 `adjunct_url`），`_download_one` 读的是查询结果的键 `adjunctUrl`；文件已在盘被跳过时不暴露 | 候选补 `adjunctUrl` 映射（2026-12-10）；`tests/tools/cninfo/test_downloader.py` 防回归。`--download-index` 与断点续传的「直读下载」分支此前实际不可用 |
+| 正文在巨潮未打类目标签，按类别查不到（沪深300 2025 年报 300 只中 1 只：东方证券） | 巨潮侧类目标签偶有缺失，`category_*` 过滤只返回摘要；新披露公告的标签还会延迟（2026-10-30 三季报按类别查为空，12-10 恢复） | 未改代码：用不带类别、带关键词的查询补登记到 meta，再走同一 `download_from_meta`。批量按类别查询发现不了这类缺口，只能靠「缺文件清单」事后核 |
+| cninfo 单测（filters/parse/store）整体消失 | 2026-10-11 提交 4ae07e0 顺带删除，此后未恢复 | 2026-12-10 重建 filters 与 downloader 两处回归测试于 `tests/tools/cninfo/`；parse/store/generic/repair 仍无测试 |
 
 ## 四、验证记录
 
@@ -123,6 +127,7 @@ meta 已 done 仅缺 PDF 的股票走 **meta 直读下载**（`download_from_met
 | 2026-10-11 | 解耦重构：单股查询落盘 meta、幂等跳过自愈（300308 存量 6.97MB 回填）、cninfo 23 测 + 全仓 285 测绿 | ✅ |
 | 2026-10-11 | parse/evidence 迁入：venv 实跑 300308 2024 年报 items 两项全中 + sections 四节（mdna20/治理2/事项7/股东4）；annual_corpus 2734 字；248 测绿 | ✅ |
 | 2026-10-11 | batch 并入 downloader：CLI 单入口冒烟（单股/批量旗标/指数模式 help 正常） | ✅ |
+| 2026-12-10 | 沪深300 定期报告补齐（查询后下载，2~5s 随机延迟）：2026 一季报/半年报/三季报 300 只 117 分钟（新增 770、跳过 129、失败 0）；2025 年报 300 只 42.5 分钟（新增 244、跳过 55、失败 0），另补 2 只缺口；2026 三类 1.28 GB、2025 年报 1.88 GB；`tests/tools/cninfo` 回归 | ✅ |
 
 ## 五、使用
 

@@ -135,7 +135,8 @@ class CninfoDownloader:
             for cat in categories:
                 cands = [dict(e, announcementId=aid,
                               announcementTitle=e.get("title") or "",
-                              announcementTime=e.get("announce_ts"))
+                              announcementTime=e.get("announce_ts"),
+                              adjunctUrl=e.get("adjunct_url"))
                          for aid, e in meta["announcements"].items()
                          if e.get("category") == cat
                          and e.get("report_year") == year

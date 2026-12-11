@@ -2,15 +2,18 @@
 
 from hashlib import sha256
 import json
+import os
 
 import pytest
 
+from storage.repositories import annual as repository
 from workflows.annual import ingest
 
 
 @pytest.fixture
 def product(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "load_stock_meta", lambda ts_code: {"announcements": {}})
+    monkeypatch.setattr(repository, "list_period_announcements", lambda *period: [])
     path = tmp_path / "output/cninfo/md/688008.SH/2025_ndbg_items.json"
     path.parent.mkdir(parents=True)
 
@@ -62,10 +65,10 @@ def test_identity_mismatch_fails(product, tmp_path, payload):
 
 
 @pytest.mark.parametrize(("ids", "expected_source"), [
-    ([], "legacy"), (["123"], "aid:123"), (["123", "456"], "legacy"),
+    ([], "legacy"), (["123"], "aid:123"), (["99", "123"], "aid:123"),
     (["finalpage/doc.pdf"], "legacy"),
 ])
-def test_announcement_requires_one_full_match_with_id(product, tmp_path, monkeypatch, ids, expected_source):
+def test_announcement_uses_full_matches_with_ids(product, tmp_path, monkeypatch, ids, expected_source):
     entry = {"report_year": 2025, "category": "ndbg", "title": "2025年年度报告",
              "announce_date": "2026-04-01", "adjunct_url": "finalpage/doc.pdf"}
     entries = {aid: entry for aid in ids}
@@ -73,6 +76,8 @@ def test_announcement_requires_one_full_match_with_id(product, tmp_path, monkeyp
                     "earlier": {**entry, "report_year": 2024},
                     "interim": {**entry, "category": "bndbg", "title": "2025年半年度报告"}})
     monkeypatch.setattr(ingest, "load_stock_meta", lambda ts_code: {"announcements": entries})
+    logged = []
+    monkeypatch.setattr(ingest.logger, "info", lambda message, *args: logged.append(message % args))
     doc, _, _ = ingest.prepare_file(product(), tmp_path)
     assert doc["source_key"] == expected_source
     assert doc["is_latest"] == (expected_source != "legacy")
@@ -81,6 +86,56 @@ def test_announcement_requires_one_full_match_with_id(product, tmp_path, monkeyp
     else:
         assert doc["announcement_id"] == "123"
         assert doc["edition"] == "original" and doc["announce_date"] == "2026-04-01"
+    if len(ids) > 1:
+        assert "最大公告 ID 123" in logged[0]
+    else:
+        assert not logged
+
+
+@pytest.mark.parametrize("source", ["meta", "db", "legacy"])
+def test_attribution_tries_meta_then_db_and_prefers_a_share(product, tmp_path, monkeypatch, source):
+    a_share = {"title": "2025年年度报告", "announce_date": "2026-03-28"}
+    hk = {"title": "H股公告-2025年年度报告", "announce_date": "2026-04-09"}
+    summary = {"title": "2025年年度报告摘要", "announce_date": "2026-04-09"}
+    meta = {"report_year": 2025, "category": "ndbg"}
+    entries = {"999": {**meta, **summary}}
+    if source == "meta":
+        entries.update({"101": {**meta, **a_share}, "102": {**meta, **hk}})
+    monkeypatch.setattr(ingest, "load_stock_meta", lambda code: {"announcements": entries})
+    queries = []
+
+    def historical(*period):
+        queries.append(period)
+        if source == "db":
+            return [dict(hk, announcement_id=202), dict(a_share, announcement_id=201)]
+        # Different full titles at the same date are ambiguous in the historical table.
+        return [dict(summary, announcement_id=203), dict(a_share, announcement_id=201),
+                dict(a_share, title="公司2025年年度报告全文", announcement_id=204)]
+
+    monkeypatch.setattr(repository, "list_period_announcements", historical)
+    doc, _, _ = ingest.prepare_file(product(), tmp_path)
+    expected_key = {"meta": "aid:101", "db": "aid:201", "legacy": "legacy"}
+    assert doc["source_key"] == expected_key[source]
+    assert queries == ([] if source == "meta" else [("688008.SH", 2025, "ndbg")])
+    if source != "legacy":
+        assert doc["attribution_source"] == source
+        assert doc["title"] == a_share["title"] and doc["announce_date"] == a_share["announce_date"]
+
+
+def test_existing_hk_product_waits_for_a_share_redownload_and_reparse(product, tmp_path, monkeypatch):
+    meta = {"report_year": 2025, "category": "ndbg"}
+    a_share = dict(meta, title="中国银行股份有限公司2025年年度报告")
+    hk = dict(meta, title="H股公告-2025年年度报告", download_status="done",
+              downloaded_at="2026-04-01T08:00:00")
+    entries = {"101": a_share, "102": hk}
+    monkeypatch.setattr(ingest, "load_stock_meta", lambda code: {"announcements": entries})
+    path = product()
+    assert ingest.prepare_file(path, tmp_path)[0]["source_key"] == "legacy"
+    a_share.update(download_status="done", downloaded_at="2026-04-02T08:00:00")
+    os.utime(path, (1_700_000_000, 1_700_000_000))
+    assert ingest.prepare_file(path, tmp_path)[0]["source_key"] == "legacy"
+    os.utime(path, (1_800_000_000, 1_800_000_000))
+    assert ingest.prepare_file(path, tmp_path)[0]["source_key"] == "aid:101"
 
 
 def test_check_status_and_snapshot_fields(product, tmp_path):
@@ -121,7 +176,7 @@ def test_batch_isolates_file_failures_and_dry_run_does_not_save(product, tmp_pat
     def save(doc, snapshot, sections):
         assert doc["source_key"] == "legacy" and snapshot["check_status"] == "empty" and not sections
         calls.append(snapshot)
-        return "inserted"
+        return repository.SnapshotResult("inserted")
 
     monkeypatch.setattr("storage.repositories.annual.save_snapshot", save)
     assert ingest.ingest_files([invalid, path], tmp_path, dry_run=True) == {
@@ -129,6 +184,38 @@ def test_batch_isolates_file_failures_and_dry_run_does_not_save(product, tmp_pat
     }
     assert calls == []
     assert ingest.ingest_files([invalid, path], tmp_path) == {
-        "failed": 1, "inserted": 1, "legacy": 1,
+        "failed": 1, "inserted": 1, "legacy": 1, "retired_legacy": 0, "legacy_kept": 0,
     }
     assert len(calls) == 1
+
+
+def test_batch_reports_sources_and_legacy_retirement(product, tmp_path, monkeypatch):
+    one = product()
+    two = one.with_name("2026_bndbg_items.json")
+    two.write_text(json.dumps({"ts_code": "688008.SH", "report_year": 2026, "category": "bndbg"}),
+                   encoding="utf-8")
+    entries = {"101": {"report_year": 2025, "category": "ndbg", "title": "2025年年度报告"}}
+    queries = []
+
+    def historical(*period):
+        queries.append(period)
+        return [{"announcement_id": "202", "title": "2026年半年度报告"}]
+
+    def save(doc, snapshot, sections):
+        if doc["source_key"] == "aid:101":
+            return repository.SnapshotResult("inserted", retired_legacy=1)
+        assert doc["source_key"] == "aid:202"
+        return repository.SnapshotResult("unchanged", legacy_kept=1)
+
+    monkeypatch.setattr(ingest, "load_stock_meta", lambda code: {"announcements": entries})
+    monkeypatch.setattr(repository, "list_period_announcements", historical)
+    monkeypatch.setattr(repository, "save_snapshot", save)
+    assert ingest.ingest_files([one, two], tmp_path, dry_run=True) == {
+        "prepared": 2, "source_meta": 1, "legacy": 1,
+    }
+    assert not queries
+    assert ingest.ingest_files([one, two], tmp_path) == {
+        "inserted": 1, "unchanged": 1, "source_meta": 1, "source_db": 1,
+        "retired_legacy": 1, "legacy_kept": 1,
+    }
+    assert queries == [("688008.SH", 2026, "bndbg")]
