@@ -2,8 +2,12 @@
 """Replay evaluation over the golden set, and the comparison that gates a change.
 
 Usage (from project root):
-    python -m evals.run_replay run [--mode tools|full|live] [--judge] [--strict] [--only type,id]
+    python -m evals.run_replay run [--mode tools|full|live] [--repeat 3] [--judge] [--strict] [--only type,id]
     python -m evals.run_replay compare <baseline.json> <candidate.json>
+
+A real model answers differently from one run to the next: one run per case is enough
+to look at, but a gate decision should compare batches run with --repeat 3, where each
+case's pass rate, provenance and tokens are taken over its runs.
 
 run writes evals/results/replay_<batch>.json. compare lists the cases that got better,
 worse or stayed the same and exits 1 when the candidate fails the gate:
@@ -64,7 +68,9 @@ def summarize(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         stat["hard_ok"] += int(r["hard_ok"])
     return {
         "cases": len(rows),
-        "hard_pass_rate": round(sum(r["hard_ok"] for r in rows) / len(rows), 4) if rows else None,
+        # the share of passing runs, averaged over cases (a case run once counts 1 or 0)
+        "hard_pass_rate": round(sum(r.get("hard_pass", float(r["hard_ok"])) for r in rows) / len(rows), 4)
+        if rows else None,
         "provenance_rate": round(supported / numbers, 4) if numbers else None,
         "provenance_case_mean": round(sum(rates) / len(rates), 4) if rates else None,
         "judge_mean": round(sum(judged) / len(judged), 3) if judged else None,
@@ -111,12 +117,19 @@ def compare(baseline: Dict[str, Any], candidate: Dict[str, Any]) -> Dict[str, An
         reasons.append(f"数字溯源率下降超过 2 个百分点 {a['provenance_rate']:.1%} → {b['provenance_rate']:.1%}")
     if a["tokens_median"] and b["tokens_median"] and b["tokens_median"] > a["tokens_median"] * (1 + GATE_TOKEN_RISE):
         reasons.append(f"token 中位数上涨超过 15% {a['tokens_median']:.0f} → {b['tokens_median']:.0f}")
-    return {"pass": not reasons, "reasons": reasons, "changes": changes}
+    notes = []
+    if baseline.get("repeat", 1) != candidate.get("repeat", 1):
+        notes.append(f"两批每条用例的次数不同 ({baseline.get('repeat', 1)} 对 {candidate.get('repeat', 1)})")
+    if min(baseline.get("repeat", 1), candidate.get("repeat", 1)) < 3:
+        notes.append("单次运行波动较大，门禁结论请用 --repeat 3 的两批")
+    return {"pass": not reasons, "reasons": reasons, "changes": changes, "notes": notes}
 
 
 def _case_delta(old: Dict[str, Any], new: Dict[str, Any]) -> float:
-    if old["hard_ok"] != new["hard_ok"]:
-        return 1 if new["hard_ok"] else -1
+    old_pass = old.get("hard_pass", float(old["hard_ok"]))
+    new_pass = new.get("hard_pass", float(new["hard_ok"]))
+    if abs(new_pass - old_pass) >= 0.34:      # more than one run in three: a single flip is noise
+        return new_pass - old_pass
     old_judge = (old.get("judge") or {}).get("mean")
     new_judge = (new.get("judge") or {}).get("mean")
     if old_judge is not None and new_judge is not None and abs(new_judge - old_judge) >= 0.5:
@@ -127,26 +140,59 @@ def _case_delta(old: Dict[str, Any], new: Dict[str, Any]) -> float:
     return 0
 
 
+def merge_repeats(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """One case answered several times -> one row: hard_pass is the share of passing runs
+    (hard_ok when at least half pass), provenance pools the figures of all runs, tokens and
+    efficiency are medians, the first run supplies the answer and its judge score."""
+    if len(rows) == 1:
+        return {**rows[0], "hard_pass": 1.0 if rows[0]["hard_ok"] else 0.0, "runs": 1}
+    first = rows[0]
+    passed = sum(r["hard_ok"] for r in rows) / len(rows)
+    numbers = sum(r["provenance"]["numbers"] for r in rows)
+    supported = sum(r["provenance"]["supported"] for r in rows)
+    efficiency = {key: median([r["efficiency"].get(key) for r in rows])
+                  for key in ("rounds", "llm_calls", "tool_calls", "tool_failures", "prompt_tokens",
+                              "completion_tokens", "total_ms")}
+    failures = sorted({f for r in rows for f in r["failures"]})
+    return {
+        **first, "runs": len(rows), "run_ids": [r["run_id"] for r in rows],
+        "hard_pass": round(passed, 4), "hard_ok": passed >= 0.5, "failures": failures,
+        "provenance": {"numbers": numbers, "supported": supported,
+                       "rate": round(supported / numbers, 4) if numbers else None,
+                       "unsupported": first["provenance"]["unsupported"]},
+        "tokens": median([r["tokens"] for r in rows]),
+        "efficiency": efficiency,
+        "partial_live": any(r["partial_live"] for r in rows),
+        "drift": any(r["drift"] for r in rows),
+    }
+
+
 def run_batch(cases: List[Dict[str, Any]], mode: str, judge=None, strict: bool = False,
-              batch: Optional[str] = None, log=print) -> Dict[str, Any]:
+              batch: Optional[str] = None, log=print, repeat: int = 1) -> Dict[str, Any]:
     from evals.replay import run_case
     batch = batch or f"{mode}-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
+    repeat = max(1, int(repeat))
     rows = []
     for case in cases:
         tags = {"eval_batch_id": batch}
         if case.get("source_run_id"):
             tags["replay_of"] = case["source_run_id"]
-        result = run_case(case, mode=mode, strict=strict, tags=tags)
-        row = score_case(case, result, judge)
+        runs = []
+        for attempt in range(repeat):
+            result = run_case(case, mode=mode, strict=strict, tags=tags)
+            runs.append(score_case(case, result, judge if attempt == 0 else None))
+        row = merge_repeats(runs)
         rows.append(row)
         mark = "✓" if row["hard_ok"] else "✗"
         rate = row["provenance"]["rate"]
         log(f"  {mark} {case['id']:<28} tools={len(row['tools_called'])} tokens={row['tokens']} "
             f"溯源={'-' if rate is None else f'{rate:.0%}'}"
+            + (f" 通过 {row['hard_pass']:.0%}" if repeat > 1 else "")
             + (" (部分实时)" if row["partial_live"] else "") + (" (录制不足)" if row["drift"] else ""))
         for failure in row["failures"]:
             log(f"      - {failure}")
-    report = {"batch": batch, "mode": mode, "strict": strict, "ts": datetime.now().isoformat(timespec="seconds"),
+    report = {"batch": batch, "mode": mode, "strict": strict, "repeat": repeat,
+              "ts": datetime.now().isoformat(timespec="seconds"),
               "summary": summarize(rows), "results": rows}
     if judge is not None:
         report["judge"] = {"model": judge.cfg["model"], "spent_this_run_yuan": round(judge.spent_this_run, 3),
@@ -161,6 +207,7 @@ def main() -> int:
     run.add_argument("--mode", choices=("tools", "full", "live"), default="tools")
     run.add_argument("--judge", action="store_true", help="调用 qwen4-max 评审 (花钱, 受月度预算约束)")
     run.add_argument("--strict", action="store_true", help="录制里没有的工具调用直接报「无录制」, 不实时执行")
+    run.add_argument("--repeat", type=int, default=1, help="每条用例跑几次 (门禁用 3)")
     run.add_argument("--only", default="")
     cmp_ = sub.add_parser("compare")
     cmp_.add_argument("baseline")
@@ -178,6 +225,8 @@ def main() -> int:
             if result["changes"][kind]:
                 print(f"{kind}: {', '.join(result['changes'][kind])}")
         print(f"same: {len(result['changes']['same'])}")
+        for note in result["notes"]:
+            print(f"注意: {note}")
         print("门禁: 通过" if result["pass"] else "门禁: 不通过\n  " + "\n  ".join(result["reasons"]))
         return 0 if result["pass"] else 1
 
@@ -197,8 +246,8 @@ def main() -> int:
     if args.judge:
         from evals.judge import Judge
         judge = Judge()
-    print(f"== 回放评测: {len(cases)} 条, 模式 {args.mode}{' (strict)' if args.strict else ''} ==")
-    report = run_batch(cases, args.mode, judge, args.strict)
+    print(f"== 回放评测: {len(cases)} 条 × {args.repeat} 次, 模式 {args.mode}{' (strict)' if args.strict else ''} ==")
+    report = run_batch(cases, args.mode, judge, args.strict, repeat=args.repeat)
     flush_run_store(30)
     RESULTS.mkdir(parents=True, exist_ok=True)
     out = RESULTS / f"replay_{report['batch']}.json"

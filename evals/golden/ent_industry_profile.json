@@ -17,7 +17,8 @@
  "history": [],
  "expect": {
   "tools_any": [
-   "resolve_stock"
+   "resolve_stock",
+   "query_industry"
   ],
   "contains_any": [
    "电池",

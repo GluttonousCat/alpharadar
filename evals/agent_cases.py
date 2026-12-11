@@ -76,7 +76,8 @@ AGENT_CASES = [
     # ---------- Identity/single-dimension (after tool self-resolution optimization: no resolve_stock prefix needed) ----------
     {"id": "ent_industry_profile", "type": "identity", "turns": [
         {"q": "宁德时代属于哪个行业板块",
-         "tools_any": ["resolve_stock"],
+         # Either answers it: the stock profile or the industry tool (the model picks both ways).
+         "tools_any": ["resolve_stock", "query_industry"],
          "contains_any": ["电池", "电力", "行业", "宁德"]}]},
     {"id": "fc_single_dim_direct", "type": "forecast", "turns": [
         {"q": "阳光电源的券商预测历史兑现得怎么样",
