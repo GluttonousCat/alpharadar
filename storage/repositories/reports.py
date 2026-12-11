@@ -168,14 +168,15 @@ def _has_unverified_attachment_text(row):
 def report_detail(report_id: int):
     with PgClient(read_only=True) as pg:
         row = pg.fetch_one(
-            (
-                "SELECT report_id, topic_id, file_id, ts_code, title, author, "
-                "org_name,\n                      publish_date, report_type, source, "
-                "file_name, file_path,\n                      content_chars, "
-                "content_text, content_text_cn, extraction_status,"
-                "\n                      analysis_status, analysis_json, created_at"
-                "\n               FROM fin.report_meta WHERE report_id=%s"
-            ),
+            """SELECT m.report_id, m.topic_id, m.file_id, m.ts_code, m.title, m.author,
+                      m.org_name, m.publish_date, m.report_type, m.source, m.file_name, m.file_path,
+                      m.content_chars, m.content_text, m.content_text_cn, m.extraction_status,
+                      m.analysis_status, m.analysis_json, m.created_at,
+                      d.doc AS structured_doc, d.schema_version AS structure_schema_version,
+                      d.extractor AS structure_extractor, d.created_at AS structure_created_at
+               FROM fin.report_meta m
+               LEFT JOIN fin.report_doc d ON d.report_id = m.report_id
+               WHERE m.report_id = %s""",
             (report_id,),
         )
         if not row:
@@ -200,6 +201,24 @@ def report_detail(report_id: int):
         translation or row.get("content_text") or ""
     )[:8000]
     row["forecasts"] = forecasts
+    doc = row.pop("structured_doc", None)
+    schema_version = row.pop("structure_schema_version", None)
+    extractor = row.pop("structure_extractor", None)
+    created_at = row.pop("structure_created_at", None)
+    row["structure"] = None
+    if doc is not None:
+        report = doc.get("report") or {}
+        valuation = doc.get("valuation") or {}
+        row["structure"] = {
+            "schema_version": schema_version,
+            "extractor": extractor,
+            "created_at": created_at,
+            "rating": report.get("rating"),
+            "target_price": report.get("target_price"),
+            "financials": doc.get("financials") or [],
+            "revisions": doc.get("revisions") or [],
+            "valuation": {"tables": valuation.get("tables") or [], "findings": valuation.get("findings") or []},
+        }
     return row
 
 
