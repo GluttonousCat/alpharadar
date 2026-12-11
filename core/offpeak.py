@@ -6,8 +6,9 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
-OPEN = time(22)
+OPEN = time(23, 30)
 CLOSE = time(8)
+WINDOW = f"{OPEN:%H:%M}–{CLOSE:%H:%M}"      # every user-facing mention comes from here
 _background = ContextVar("offpeak_background", default=False)
 
 
@@ -31,7 +32,7 @@ class OffPeakEnded(RuntimeError):
     """The caller can retry in the next window without saving a failure."""
 
     def __init__(self):
-        super().__init__("等待北京时间 22:00–08:00 闲时处理")
+        super().__init__(f"等待北京时间 {WINDOW} 闲时处理")
 
 
 def require_offpeak():

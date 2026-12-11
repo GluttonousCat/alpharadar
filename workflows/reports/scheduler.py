@@ -9,7 +9,7 @@ from core.config import get_config
 from core.local_state import file_lock, read_json, write_json
 from core.logger import get_logger
 from core.observability import observed, task_progress
-from core.offpeak import is_offpeak, local_time
+from core.offpeak import OPEN, WINDOW, is_offpeak, local_time
 from core.offpeak_queue import enqueue, queue_root
 from tools.zsxq import pause as zsxq_pause
 from workflows.reports.offpeak_jobs import process_pending
@@ -181,7 +181,7 @@ class OffPeakScheduler(ScheduledTask):
             return
         root = queue_root()
         if get_config().get("zsxq_schedule.enabled", True):
-            slot = latest_slot(now, (0, 22))
+            slot = latest_slot(now, (0, OPEN.hour))     # backlog rounds: when the window opens, and at midnight
             with file_lock(root / "backlog-round.lock") as acquired:
                 path = root / "backlog-round.json"
                 if acquired and read_json(path, strict=True).get("slot") != slot.isoformat():
@@ -194,7 +194,7 @@ class OffPeakScheduler(ScheduledTask):
             process_pending()
 
     async def _loop(self):
-        logger.info("后台模型解析每日北京时间 22:00–08:00 运行")
+        logger.info("后台模型解析每日北京时间 %s 运行", WINDOW)
         while not self._stop.is_set():
             try:
                 await asyncio.to_thread(self._tick, local_time())

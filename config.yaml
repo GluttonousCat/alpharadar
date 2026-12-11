@@ -63,7 +63,7 @@ zsxq_schedule:
   run_hours: [0, 12]
 
 offpeak_processing:
-  enabled: true                # Background model work, 22:00–08:00 Asia/Shanghai
+  enabled: true                # Background model work inside the window in core/offpeak.py (23:30-08:00 Asia/Shanghai)
   workers: 10                  # Units processed at the same time inside the window
 
 pdf:

@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from core.config import get_config
 from core.logger import get_logger
-from core.offpeak import OffPeakEnded
+from core.offpeak import OffPeakEnded, WINDOW
 from core.offpeak_queue import enqueue
 from tools.finance import report_analysis
 from skills.report import normalization as normalize
@@ -161,7 +161,7 @@ class ReportSkill(BaseSkill):
                 yield _ev(
                     "stage",
                     stage="ocr",
-                    message="已排队，将在北京时间 22:00–08:00 提取正文并自动分析。",
+                    message=f"已排队，将在北京时间 {WINDOW} 提取正文并自动分析。",
                 )
             else:
                 report_analysis.mark_failed(row)

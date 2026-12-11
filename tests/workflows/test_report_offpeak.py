@@ -17,11 +17,36 @@ def _live_cookie():
 
 
 @pytest.mark.parametrize("timestamp,eligible", [
-    ("2026-11-20T13:59:59", False), ("2026-11-20T14:00", True),
+    ("2026-11-20T15:29:59", False), ("2026-11-20T15:30", True),      # 23:30 and 08:00 in Shanghai
     ("2026-11-20T23:59:59", True), ("2026-11-21T00:00", False),
 ])
 def test_shanghai_window(timestamp, eligible):
     assert offpeak.is_offpeak(datetime.fromisoformat(timestamp).replace(tzinfo=timezone.utc)) is eligible
+
+
+def test_the_quoted_window_and_the_next_opening_follow_the_clock_times():
+    assert f"{offpeak.OPEN:%H:%M}-{offpeak.CLOSE:%H:%M}" == "23:30-08:00"
+    assert offpeak.WINDOW == "23:30–08:00" and offpeak.WINDOW in str(offpeak.OffPeakEnded())
+    evening = offpeak.local_time(datetime(2026, 11, 20, 21, 0))
+    assert offpeak.next_open(evening) == evening.replace(hour=23, minute=30)
+    assert offpeak.next_open(evening.replace(hour=3)) == evening.replace(hour=23, minute=30)
+    assert offpeak.next_open(evening.replace(hour=23, minute=30)) == evening.replace(hour=23, minute=30) + timedelta(days=1)
+
+
+def test_backlog_rounds_are_queued_when_the_window_opens_and_again_at_midnight(monkeypatch, tmp_path):
+    monkeypatch.setattr(scheduler, "queue_root", lambda: tmp_path)
+    monkeypatch.setattr(scheduler, "get_config", lambda: Mock(get=lambda key, default=None: default))
+    queued = []
+    monkeypatch.setattr(scheduler, "enqueue", lambda kind, **parameters: queued.append((kind, parameters)))
+    monkeypatch.setattr(scheduler, "process_pending", lambda: None)
+    service = scheduler.OffPeakScheduler()
+    for hour, minute in ((23, 29), (23, 30), (23, 45)):
+        service._tick(offpeak.local_time(datetime(2026, 11, 20, hour, minute)))
+    assert queued == [("report_metadata", {"limit": 40}), ("report_batch", {"limit": 8})]
+    queued.clear()
+    for minute in (0, 5):
+        service._tick(offpeak.local_time(datetime(2026, 11, 21, 0, minute)))
+    assert queued == [("report_metadata", {"limit": 40}), ("report_batch", {"limit": 15}), ("report_digest", {})]
 
 
 def test_noon_restart_catches_up_crawl_once_and_never_starts_models(monkeypatch, tmp_path):
