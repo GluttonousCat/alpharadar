@@ -1,4 +1,6 @@
 """Reports schema definitions; SQL moved without changing table names."""
+from threading import Lock
+
 from core.logger import get_logger
 from storage.schema.connection import all_present, ddl_cursor
 logger = get_logger(__name__)
@@ -88,6 +90,7 @@ CREATE TABLE IF NOT EXISTS fin.report_parse (
     page_count   INTEGER,                  -- pages of the file; parse_json may hold fewer after an interrupted run
     parse_json   JSONB,                    -- [{"page": 1, "blocks": [...]}], parsed pages in page order
     missing      INTEGER DEFAULT 0,        -- blocks no reader could recover
+    stats        JSONB,                    -- vision usage for the measured pages
     created_at   TIMESTAMP DEFAULT now()
 );
 COMMENT ON TABLE fin.report_parse IS '研报文件版面解析结果(按页按块)';
@@ -101,6 +104,7 @@ DDL_REPORT_PARSE_UPGRADES = (
     "ALTER TABLE fin.report_parse ADD COLUMN IF NOT EXISTS version INTEGER",
     "ALTER TABLE fin.report_parse ALTER COLUMN parse_json TYPE jsonb USING parse_json::jsonb",
     "ALTER TABLE fin.report_parse ADD PRIMARY KEY (report_id)",
+    "ALTER TABLE fin.report_parse ADD COLUMN IF NOT EXISTS stats JSONB",
 )
 
 # Structured document of a report (report structure v1.0): what the model read out of the parsed
@@ -164,6 +168,8 @@ T_REPORT_FORECAST = "fin.report_forecast"
 T_REPORT_SYNC_META = "fin.report_sync_meta"
 
 
+# Base creation and upgrades touch some of the same tables. Serialize their DDL in this process.
+_report_ddl_lock = Lock()
 _report_schema_ensured = False
 
 
@@ -175,12 +181,15 @@ def ensure_report_schema() -> None:
     global _report_schema_ensured
     if _report_schema_ensured:
         return
-    with ddl_cursor() as cur:
-        cur.execute("SET lock_timeout='5s'")
-        if not all_present(cur, "fin", REPORT_DDL):
-            for ddl in REPORT_DDL:
-                cur.execute(ddl)
-    _report_schema_ensured = True
+    with _report_ddl_lock:
+        if _report_schema_ensured:
+            return
+        with ddl_cursor() as cur:
+            cur.execute("SET lock_timeout='5s'")
+            if not all_present(cur, "fin", REPORT_DDL):
+                for ddl in REPORT_DDL:
+                    cur.execute(ddl)
+        _report_schema_ensured = True
 
 
 def init_report_schema(pg_client=None) -> None:
@@ -195,9 +204,14 @@ def ensure_report_parse_schema() -> None:
     """Create fin.report_parse where a database predates it and bring its first shape up to date
     (idempotent, once per process)."""
     global _report_parse_ensured
-    if not _report_parse_ensured:
+    if _report_parse_ensured:
+        return
+    with _report_ddl_lock:
+        if _report_parse_ensured:
+            return
         with ddl_cursor() as cur:
-            cur.execute(DDL_REPORT_PARSE)
+            if not all_present(cur, "fin", [DDL_REPORT_PARSE]):
+                cur.execute(DDL_REPORT_PARSE)
             cur.execute("SELECT column_name, data_type FROM information_schema.columns "
                         "WHERE table_schema='fin' AND table_name='report_parse'")
             shape = dict(cur.fetchall())
@@ -209,6 +223,8 @@ def ensure_report_parse_schema() -> None:
                         "WHERE c.oid = 'fin.report_parse'::regclass AND i.indisprimary")
             if cur.fetchone() is None:
                 cur.execute(DDL_REPORT_PARSE_UPGRADES[2])
+            if "stats" not in shape:
+                cur.execute(DDL_REPORT_PARSE_UPGRADES[3])
         _report_parse_ensured = True
 
 
@@ -220,10 +236,16 @@ def ensure_report_structure_schema() -> None:
     text columns where they are still narrower than what the extractor writes (idempotent, once per
     process)."""
     global _report_structure_ensured
-    if not _report_structure_ensured:
+    if _report_structure_ensured:
+        return
+    with _report_ddl_lock:
+        if _report_structure_ensured:
+            return
         with ddl_cursor() as cur:
-            cur.execute(DDL_REPORT_DOC)
-            cur.execute(DDL_REPORT_FACT)
+            statements = [DDL_REPORT_DOC, DDL_REPORT_FACT]
+            if not all_present(cur, "fin", statements):
+                for ddl in statements:
+                    cur.execute(ddl)
             cur.execute("SELECT column_name, character_maximum_length FROM information_schema.columns "
                         "WHERE table_schema='fin' AND table_name='report_fact'")
             width = dict(cur.fetchall())
@@ -309,35 +331,38 @@ def ensure_report_analysis_columns() -> None:
     global _report_analysis_cols_ensured
     if _report_analysis_cols_ensured:
         return
-    with ddl_cursor() as cur:
-        cur.execute(
-            "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_schema='fin' AND table_name IN ('report_meta','report_forecast')")
-        existing = {(r[0], r[1]) for r in cur.fetchall()}
-        cur.execute(
-            "SELECT indexname FROM pg_indexes WHERE schemaname='fin' "
-            "AND tablename IN ('report_meta','report_forecast')")
-        existing_idx = {r[0] for r in cur.fetchall()}
-        need = []
-        for stmt, table, key in DDL_REPORT_ANALYSIS_STATEMENTS:
-            if stmt.startswith("CREATE INDEX"):
-                if key not in existing_idx:
-                    need.append(stmt)
-            elif (table, key) not in existing:
-                need.append(stmt)
-        for stmt in need:
-            cur.execute(stmt)
-        if need:
-            logger.info(f"研报表结构补列: {len(need)} 条 DDL")
-        cur.execute(
-            "SELECT is_nullable FROM information_schema.columns "
-            "WHERE table_schema='fin' AND table_name='report_forecast' "
-            "AND column_name='ts_code'")
-        row = cur.fetchone()
-        if row and row[0] == "NO":
+    with _report_ddl_lock:
+        if _report_analysis_cols_ensured:
+            return
+        with ddl_cursor() as cur:
             cur.execute(
-                "ALTER TABLE fin.report_forecast ALTER COLUMN ts_code DROP NOT NULL")
-    _report_analysis_cols_ensured = True
+                "SELECT table_name, column_name FROM information_schema.columns "
+                "WHERE table_schema='fin' AND table_name IN ('report_meta','report_forecast')")
+            existing = {(r[0], r[1]) for r in cur.fetchall()}
+            cur.execute(
+                "SELECT indexname FROM pg_indexes WHERE schemaname='fin' "
+                "AND tablename IN ('report_meta','report_forecast')")
+            existing_idx = {r[0] for r in cur.fetchall()}
+            need = []
+            for stmt, table, key in DDL_REPORT_ANALYSIS_STATEMENTS:
+                if stmt.startswith("CREATE INDEX"):
+                    if key not in existing_idx:
+                        need.append(stmt)
+                elif (table, key) not in existing:
+                    need.append(stmt)
+            for stmt in need:
+                cur.execute(stmt)
+            if need:
+                logger.info(f"研报表结构补列: {len(need)} 条 DDL")
+            cur.execute(
+                "SELECT is_nullable FROM information_schema.columns "
+                "WHERE table_schema='fin' AND table_name='report_forecast' "
+                "AND column_name='ts_code'")
+            row = cur.fetchone()
+            if row and row[0] == "NO":
+                cur.execute(
+                    "ALTER TABLE fin.report_forecast ALTER COLUMN ts_code DROP NOT NULL")
+        _report_analysis_cols_ensured = True
 
 
 # ============================================================

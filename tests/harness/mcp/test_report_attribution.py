@@ -50,17 +50,22 @@ def test_commentary_attribution_survives_search_alpha_and_profile():
 
 def test_sell_side_summary_keeps_separate_units(monkeypatch):
     monkeypatch.setattr(reports, "resolve_one", lambda _: {"ts_code": "600001.SH", "name": "甲公司"})
-    row = {"org_name": "乙机构", "title": "", "publish_date": None,
+    row = {"source": "v4", "org_name": "乙机构", "title": "", "publish_date": None,
            "forecast_type": "net_profit", "forecast_period": "2027"}
-    rows = [{**row, "forecast_value": Decimal(value), "forecast_unit": unit}
-            for value, unit in [("1", "亿元"), ("2", "亿元"), ("15000", "万元"), ("4", None)]]
-    monkeypatch.setattr(reports.finance_data, "sell_side_forecasts", lambda *_: rows)
+    rows = [
+        {**row, "report_id": report_id, "forecast_value": Decimal(value), "forecast_unit": unit}
+        for report_id, value, unit in [
+            (9, "1", "亿元"), (8, "20000", "万元"), (9, "10000", "万元"),
+            (7, "4", "百万美元"), (6, "0.02", "亿美元"), (5, "4", None),
+        ]
+    ]
+    monkeypatch.setattr(reports.finance_data, "sell_side_forecasts", lambda *_, **__: (rows, []))
     result = reports.summarize_sell_side("甲公司")
     stats = {s["unit"]: s for s in result["forecast_summary"]}
-    assert set(stats) == {"亿元", "万元"}
-    assert (stats["亿元"]["n_forecasts"], stats["亿元"]["mean"]) == (2, 1.5)
-    assert stats["万元"]["mean"] == 15000
-    assert len(result["latest_detail"]) == 4
+    assert set(stats) == {"元", "美元"}
+    assert (stats["元"]["n_forecasts"], stats["元"]["mean"]) == (2, 1.5e8)
+    assert (stats["美元"]["n_forecasts"], stats["美元"]["mean"]) == (2, 3e6)
+    assert len(result["latest_detail"]) == 6
 
 
 def test_speaker_conditions_and_quotes_survive_all_report_consumers():

@@ -15,6 +15,7 @@ logger = get_logger(__name__)
 _BLANK = {"", "无", "none", "no text content", "(空白)"}
 # How the request of a page names each of its images.
 _PART = {"text": "文本拼接图", "table": "表格", "figure": "图表"}
+_TOKEN_COUNTS = ("prompt_tokens", "completion_tokens")
 
 
 def parse_report(report_id) -> bool:
@@ -39,19 +40,26 @@ def parse_report(report_id) -> bool:
             and len(pages) == page_count and not _missing(pages)):
         return True
     task_progress(f"研报 #{report_id} 版面解析")
+    usage = {"calls": 0}
+    by_page = dict(((stored or {}).get("stats") or {}).get("by_page", {})) if pages else {}
 
     def keep(page):
         # Each page is committed as it completes, so a run cut off by the end of the window
         # resumes here; a page parsed again takes the place of the one it had.
         pages[:] = sorted([kept for kept in pages if kept["page"] != page["page"]] + [page],
                           key=lambda page: page["page"])
+        measured = by_page.setdefault(str(page["page"]), {})
+        for key, count in usage.items():
+            measured[key] = measured.get(key, 0) + count
         report_parse.save_parse(report_id, report_parse.PARSER, PARSE_VERSION, file_size, page_count, pages,
-                                _missing(pages))
+                                _missing(pages), stats=_usage_totals(by_page))
+        usage.clear()
+        usage["calls"] = 0
 
     # A page with a block no reader could recover is not done: it is read again.
     done = {page["page"] for page in pages if not _missing([page])}
     try:
-        parsed = parse_pdf(path, detect_image, readers=_readers(), done=done, on_page=keep)
+        parsed = parse_pdf(path, detect_image, readers=_readers(usage), done=done, on_page=keep)
     except LayoutUnavailable as e:
         logger.info(f"研报 #{report_id} 未做版面解析: {e}")
         return False
@@ -83,7 +91,19 @@ def _missing(pages) -> int:
     return sum(block["missing"] for page in pages for block in page["blocks"])
 
 
-def _readers() -> dict:
+def _usage_totals(by_page) -> dict:
+    totals = {
+        "pages": len(by_page), "vision_pages": sum(page["calls"] > 0 for page in by_page.values()),
+        "calls": sum(page["calls"] for page in by_page.values()), "by_page": by_page,
+    }
+    for key in _TOKEN_COUNTS:
+        known = [page[key] for page in by_page.values() if key in page]
+        if known:
+            totals[key] = sum(known)
+    return totals
+
+
+def _readers(usage=None) -> dict:
     """Vision readers by block kind; each takes a base64 PNG and returns its text, '' when there
     is none. The page reader takes the parts of a page in one request and answers each block
     under its number."""
@@ -96,9 +116,21 @@ def _readers() -> dict:
 
     vision = get_vision_llm()
 
+    def count_tokens(model_usage):
+        for key in _TOKEN_COUNTS:
+            value = getattr(model_usage, key, None)
+            if isinstance(value, int):
+                usage[key] = usage.get(key, 0) + value
+
+    def ocr(images, prompt, request):
+        if usage is None:
+            return ocr_page_png(images, prompt, vision, request=request)
+        usage["calls"] += 1
+        return ocr_page_png(images, prompt, vision, request=request, on_usage=count_tokens)
+
     def read(prompt, blanks=_BLANK, request="转写这张图片。"):
         def reader(b64_png):
-            text = ocr_page_png(b64_png, prompt, vision, request=request).strip()
+            text = ocr(b64_png, prompt, request).strip()
             return "" if text.casefold() in blanks else text
         return reader
 
@@ -116,7 +148,7 @@ def _readers() -> dict:
             names.append(f"第 {position} 张是{_PART[kind]}（{span}）")
             position += 1
         request = f"共 {len(parts)} 张图片：" + "；".join(names) + "。按编号顺序输出每一块。"
-        found = numbered(ocr_page_png([b64_png for _, b64_png, _ in parts], VISION_PARSE_PAGE_PROMPT, vision, request=request))
+        found = numbered(ocr([b64_png for _, b64_png, _ in parts], VISION_PARSE_PAGE_PROMPT, request))
         answers = {}
         for kind, _, numbers in parts:
             for number in numbers:

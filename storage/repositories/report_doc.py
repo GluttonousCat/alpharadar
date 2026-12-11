@@ -3,7 +3,7 @@
 import psycopg2.extras
 
 from storage.pg import PgClient
-from storage.schema.reports import ensure_report_structure_schema
+from storage.schema.reports import ensure_report_parse_schema, ensure_report_structure_schema
 
 _FACT_COLUMNS = ("report_id", "fact_type", "subject", "metric", "period", "value", "unit", "currency", "kind", "dims", "anchor")
 
@@ -43,17 +43,31 @@ def save_doc(report_id, schema_version, extractor, model, doc, stats, facts):
             )
 
 
-def unstructured(before_id=None, limit=200):
-    """Reports newest first that have no structured document, from ``before_id`` downwards."""
+def unstructured(before_id=None, limit=200, *, report_id=None, redo=False):
+    """Page attachments for backfill, including document and parse metadata for batch redo."""
     ensure_report_structure_schema()
+    parse_fields, parse_joins = "", ""
+    if redo and report_id is None:
+        ensure_report_parse_schema()
+        parse_fields = (
+            ", d.extractor, d.created_at AS doc_at, p.created_at AS parse_at, "
+            "p.parser, p.version AS parse_version, p.file_size, p.missing, "
+            "CASE WHEN jsonb_typeof(p.parse_json) = 'array' "
+            "THEN p.page_count = jsonb_array_length(p.parse_json) END AS parse_complete"
+        )
+        parse_joins = (
+            "LEFT JOIN fin.report_doc d ON d.report_id = r.report_id "
+            "LEFT JOIN fin.report_parse p ON p.report_id = r.report_id "
+        )
+    unstructured_only = "" if redo else "AND NOT EXISTS (SELECT 1 FROM fin.report_doc d WHERE d.report_id = r.report_id) "
     with PgClient(read_only=True) as pg:
         return pg.fetch_all(
-            "SELECT r.report_id, r.title, r.file_path FROM fin.report_meta r "
-            "LEFT JOIN fin.report_doc d ON d.report_id = r.report_id "
-            "WHERE d.report_id IS NULL AND r.file_path IS NOT NULL "
+            "SELECT r.report_id, r.title, r.file_path" + parse_fields + " FROM fin.report_meta r " + parse_joins +
+            "WHERE r.file_path IS NOT NULL " + unstructured_only +
             "AND COALESCE(r.source,'') NOT IN ('zsxq_topic','zsxq_topic_pdf_absent') "
-            "AND (%s IS NULL OR r.report_id < %s) ORDER BY r.report_id DESC LIMIT %s",
-            (before_id, before_id, limit),
+            "AND (%s IS NULL OR r.report_id = %s) AND (%s IS NULL OR r.report_id < %s) "
+            "ORDER BY r.report_id DESC LIMIT %s",
+            (report_id, report_id, before_id, before_id, limit),
         )
 
 

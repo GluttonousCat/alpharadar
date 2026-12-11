@@ -5,6 +5,9 @@ import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { platformApi } from './platformApi'
 import { claimSections, insightTitles } from './reports/claimSections'
+import SourceQuote from './reports/SourceQuote'
+import StructuredForecast from './reports/StructuredForecast'
+import { hasStructuredForecast } from './reports/structureTables'
 import './reports/reports.css'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
@@ -37,17 +40,6 @@ function parseAnalysis(raw) {
   } catch {
     return null
   }
-}
-
-function SourceQuote({ source, label = '原文', expanded = false }) {
-  if (typeof source?.quote !== 'string' || !source.quote.trim()) return null
-  const location = source.page ? `PDF 第 ${source.page} 页` : source.segment ? `正文片段 ${source.segment}` : ''
-  return (
-    <details className="report-source" open={expanded}>
-      <summary className="dim">{[label, location].filter(Boolean).join(' · ')}</summary>
-      <blockquote>{source.quote}</blockquote>
-    </details>
-  )
 }
 
 function ClaimLabels({ entry, commentary }) {
@@ -198,6 +190,21 @@ function ForecastTable({ forecasts, materialType, analysisVersion }) {
       </table>
     </div>
   )
+}
+
+function DetailForecast({ detail }) {
+  const { analysis, structure } = detail
+  const forecasts = analysis?.analysis_version >= 2 ? analysis.forecasts : detail.forecasts?.map(f => ({
+    ts_code: f.ts_code, symbol: f.symbol,
+    metric: f.forecast_type, period: f.forecast_period,
+    value: f.forecast_value, unit: f.forecast_unit, raw_text: f.raw_text,
+  }))
+  const legacy = <ForecastTable forecasts={forecasts} analysisVersion={analysis?.analysis_version} materialType={analysis?.material_type} />
+  return hasStructuredForecast(structure) ? (
+    <StructuredForecast structure={structure} legacyCount={forecasts?.length ?? 0}>
+      {legacy}
+    </StructuredForecast>
+  ) : legacy
 }
 
 // Reports center: Zhixingqiu (知识星球) report library + LLM extraction results
@@ -530,13 +537,7 @@ export default function Reports({ visible = true }) {
                 )}
 
                 <AnalysisOverview data={detail.analysis} />
-                <ForecastTable analysisVersion={detail.analysis?.analysis_version} materialType={detail.analysis?.material_type} forecasts={detail.analysis?.analysis_version >= 2
-                  ? detail.analysis.forecasts
-                  : detail.forecasts?.map(f => ({
-                    ts_code: f.ts_code, symbol: f.symbol,
-                    metric: f.forecast_type, period: f.forecast_period,
-                    value: f.forecast_value, unit: f.forecast_unit, raw_text: f.raw_text,
-                  }))} />
+                <DetailForecast detail={detail} />
 
                 <div className="report-text">
                   <div className="panel-title">研报正文节选</div>
