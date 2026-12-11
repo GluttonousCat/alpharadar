@@ -167,19 +167,9 @@ def risk_inputs(ts_code):
     return ind, fin_rows
 
 
-def sell_side_forecasts(ts_code, days):
+def sell_side_candidates(ts_code, name, days):
     with PgClient(read_only=True) as pg:
-        rows = pg.fetch_all(
-            (
-                "SELECT r.org_name, r.publish_date, r.title,        f.forecast_type, "
-                "f.forecast_period, f.forecast_value,        f.forecast_unit, "
-                "f.confidence FROM fin.report_forecast f JOIN fin.report_meta r ON "
-                "r.report_id = f.report_id WHERE f.ts_code=%s AND r.publish_date >= "
-                "current_date - %s ORDER BY r.publish_date DESC LIMIT 300"
-            ),
-            (ts_code, int(days)),
-        )
-    return rows
+        return _forecast_candidates(pg, ts_code, name, days=int(days))
 
 
 def main_business(ts_code, stock_name, bz_code):
@@ -382,18 +372,59 @@ def forecast_actuals(ts_code, groups):
     return result
 
 
-def _forecast_divergence_rows(pg, ts_code):
-    rows = pg.fetch_all(
-        (
-            "SELECT rf.forecast_type, rf.forecast_period, rf.forecast_value,"
-            "        rf.forecast_unit, rm.publish_date, rm.org_name FROM "
-            "fin.report_forecast rf LEFT JOIN fin.report_meta rm ON rm.report_id "
-            "= rf.report_id WHERE rf.ts_code = %s AND rf.forecast_value IS NOT "
-            "NULL ORDER BY rf.forecast_period DESC, rm.publish_date"
-        ),
-        (ts_code,),
+def _forecast_candidates(pg, ts_code, name, *, days=None):
+    # Read the document marker, facts and ratings in one snapshot while documents
+    # are being backfilled. The subject prefix narrows the candidates for tools.
+    return pg.fetch_all(
+        """
+        SELECT c.*, m.org_name, m.publish_date, m.title
+        FROM (
+            SELECT f.report_id, 'v4' AS source, d.report_id IS NOT NULL AS has_document,
+                   NULL AS subject, NULL AS fact_type, f.forecast_type AS metric,
+                   f.forecast_period AS period, f.forecast_value AS value,
+                   f.forecast_unit AS unit, NULL AS currency, NULL AS kind,
+                   NULL AS period_source, NULL AS table_role, NULL AS anchor, f.confidence,
+                   NULL AS rating, f.id AS row_id
+            FROM fin.report_forecast f
+            LEFT JOIN fin.report_doc d ON d.report_id = f.report_id
+            WHERE f.ts_code = %(ts_code)s AND f.forecast_value IS NOT NULL
+
+            UNION ALL
+
+            SELECT f.report_id, 'structured', true, f.subject, f.fact_type, f.metric,
+                   f.period, f.value, f.unit, f.currency, f.kind,
+                   f.dims->>'period_source', f.dims->>'role', f.anchor, NULL, NULL, f.id
+            FROM fin.report_fact f
+            JOIN fin.report_doc d ON d.report_id = f.report_id
+            WHERE (f.subject LIKE %(subject_prefix)s OR f.subject = %(name)s)
+              AND f.fact_type IN ('financial', 'target_price') AND f.value IS NOT NULL
+
+            UNION ALL
+
+            SELECT d.report_id, 'structured', true, primary_subject.subject, 'rating',
+                   NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                   d.doc #>> '{report,rating,anchors,0,block}', NULL,
+                   d.doc #>> '{report,rating,current}', 0
+            FROM fin.report_doc d
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(NULLIF(item->>'ticker', ''), item->>'name') AS subject
+                FROM jsonb_array_elements(d.doc #> '{report,subjects}')
+                     WITH ORDINALITY AS s(item, subject_order)
+                WHERE item->>'role' = 'primary'
+                ORDER BY subject_order
+                LIMIT 1
+            ) primary_subject
+            WHERE %(days)s::integer IS NOT NULL
+              AND d.doc #>> '{report,rating,current}' IS NOT NULL
+              AND (primary_subject.subject LIKE %(subject_prefix)s
+                   OR primary_subject.subject = %(name)s)
+        ) c
+        JOIN fin.report_meta m ON m.report_id = c.report_id
+        WHERE (%(days)s::integer IS NULL OR m.publish_date >= current_date - %(days)s::integer)
+        ORDER BY m.publish_date DESC NULLS LAST, c.report_id DESC, c.row_id
+        """,
+        {"ts_code": ts_code, "name": name, "subject_prefix": ts_code[:6] + "%", "days": days},
     )
-    return rows
 
 
 def _financial_momentum_rows(pg, ts_code):
@@ -432,9 +463,9 @@ def _report_views_rows(pg, ts_code, name):
     return rows
 
 
-def alpha_inputs(ts_code, name):
+def alpha_input_candidates(ts_code, name):
     with PgClient(read_only=True) as pg:
-        forecast = _forecast_divergence_rows(pg, ts_code)
+        forecast = _forecast_candidates(pg, ts_code, name)
         momentum = _financial_momentum_rows(pg, ts_code)
         valuation = _valuation_context_rows(pg, ts_code)
         views = _report_views_rows(pg, ts_code, name)
@@ -449,22 +480,11 @@ def stock_name(ts_code):
     return row["name"] if row else None
 
 
-def forecast_context(ts_code, name):
+def forecast_context_candidates(ts_code, name):
     with PgClient(read_only=True) as pg:
-        stats = _forecast_divergence_rows(pg, ts_code)
-        raw = pg.fetch_all(
-            (
-                "SELECT rf.forecast_type, rf.forecast_period, rf.forecast_value,"
-                "        rf.forecast_unit, rf.confidence, rm.org_name, "
-                "rm.publish_date,        rm.title, rm.report_id FROM "
-                "fin.report_forecast rf LEFT JOIN fin.report_meta rm ON rm.report_id "
-                "= rf.report_id WHERE rf.ts_code=%s AND rf.forecast_value IS NOT NULL"
-                " ORDER BY rf.forecast_period DESC, rm.publish_date DESC LIMIT %s"
-            ),
-            (ts_code, 20),
-        )
+        forecast = _forecast_candidates(pg, ts_code, name)
         views = _report_views_rows(pg, ts_code, name)
-    return stats, raw, views
+    return forecast, views
 
 
 def holder_snapshot(ts_code):
