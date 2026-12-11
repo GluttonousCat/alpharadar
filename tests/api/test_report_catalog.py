@@ -1,5 +1,6 @@
 import asyncio
 from datetime import date, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -106,6 +107,54 @@ def test_catalog_translation_preference_and_forecasts_remain_unchanged(monkeypat
         "content_text_cn" not in result
         and result["forecasts"][0]["forecast_value"] == 1.2
     )
+
+
+@pytest.mark.parametrize("schema_version", [None, "v1.0", "v1.1"])
+def test_report_detail_returns_only_display_fields_from_structure(monkeypatch, schema_version):
+    anchor = {"page": 2, "block": "p2-b1", "quote": "1.40"}
+    table = {"table": "p2-b1", "page": 2, "role": "primary", "unit": "HK$", "items": [
+        {"metric": "eps", "metric_raw": "Diluted EPS", "series": [
+            {"period": "FY26E", "period_key": "FY2026E", "kind": "estimate", "value_raw": "1.40", "anchors": [anchor]},
+        ]},
+    ]}
+    rating = {"current": "Buy", "previous": "Hold", "anchors": [{**anchor, "quote": "Buy (prior: Hold)"}]}
+    target_price = {"current": Decimal("18.50"), "previous": Decimal("16.25"), "currency": "HKD", "anchors": [anchor]}
+    revisions = [{"table": "p3-b1", "page": 3, "items": []}]
+    valuation = {"tables": [{"table": "p4-b1", "page": 4, "items": []}],
+                 "findings": [{"text": "依据每股收益进行估值", "anchors": [anchor]}]}
+    doc = {"report": {"rating": rating, "target_price": target_price, "subjects": []}, "financials": [table],
+           "revisions": revisions, "thesis": {"summary": "观点"}, "catalysts": [], "risks": []}
+    if schema_version == "v1.1":
+        doc["valuation"] = valuation
+    pg = MagicMock()
+    pg.__enter__.return_value = pg
+    pg.fetch_one.return_value = {
+        "report_id": 7, "publish_date": date(2026, 12, 9), "created_at": datetime(2026, 12, 9, 8, 45),
+        "analysis_json": '{"analysis_version":4}', "structured_doc": doc if schema_version else None,
+        "structure_schema_version": schema_version,
+        "structure_extractor": f"structure-{schema_version}" if schema_version else None,
+        "structure_created_at": datetime(2026, 12, 10, 3, 15, 12) if schema_version else None,
+    }
+    pg.fetch_all.return_value = [{"forecast_type": "eps", "forecast_value": Decimal("1.20")}]
+    monkeypatch.setattr(repo, "PgClient", lambda **kwargs: pg)
+
+    response = client().get("/api/reports/7")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload == {
+        "report_id": 7, "publish_date": "2026-12-09", "created_at": "2026-12-09 08:45",
+        "analysis_json": '{"analysis_version":4}', "content_text": "",
+        "forecasts": [{"forecast_type": "eps", "forecast_value": 1.2}],
+        "structure": {
+            "schema_version": schema_version, "extractor": f"structure-{schema_version}",
+            "created_at": "2026-12-10T03:15:12", "rating": rating,
+            "target_price": {**target_price, "current": 18.5, "previous": 16.25},
+            "financials": [table], "revisions": revisions,
+            "valuation": valuation if schema_version == "v1.1" else {"tables": [], "findings": []},
+        } if schema_version else None,
+    }
+    sql, args = pg.fetch_one.call_args.args
+    assert "LEFT JOIN fin.report_doc" in sql and args == (7,)
 
 
 def test_crawler_closes_after_a_failed_background_operation(monkeypatch):
