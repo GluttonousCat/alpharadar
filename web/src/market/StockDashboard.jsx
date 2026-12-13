@@ -45,17 +45,21 @@ function HistoryChart({ code, snapshot }) {
 }
 
 export default function StockDashboard({ user }) {
-  const [section, setSection] = useState('screen')
+  // Screening, signal tracking and the intraday watch stay with the super admin until their
+  // logic is redesigned together with the quant strategy; other accounts get the two public tabs.
+  const strategyOwner = user?.is_super_admin === true
+  const [section, setSection] = useState(strategyOwner ? 'screen' : 'limits')
   const [snapshot, setSnapshot] = useState(null)
   const [freshness, setFreshness] = useState(null)
   const [industries, setIndustries] = useState({})
   useEffect(() => {
+    if (!strategyOwner) return
     const controller = new AbortController()
     platformApi.marketIndustries({ signal: controller.signal }).then((result) => {
       if (!controller.signal.aborted) setIndustries(result.data || {})
     }).catch(() => { /* The stock lists remain usable when industry metadata is unavailable. */ })
     return () => controller.abort()
-  }, [])
+  }, [strategyOwner])
   const mtfMode = snapshot?.metadata?.config?.selection_mode === 'mtf'
   const releaseMode = isReleaseMode(snapshot?.metadata?.config?.selection_mode)
   const riskMode = !!snapshot?.metadata?.config?.risk_setups
@@ -87,6 +91,7 @@ export default function StockDashboard({ user }) {
   })
 
   useEffect(() => {
+    if (!strategyOwner) { setBusy(false); return }     // nothing to read while the tabs are hidden
     const controller = new AbortController()
     let stopPolling
     let runId
@@ -119,7 +124,7 @@ export default function StockDashboard({ user }) {
       controller.abort()
       stopPolling?.()
     }
-  }, [refreshRequest])
+  }, [refreshRequest, strategyOwner])
   // Typing stays responsive: the list follows the query at lower priority, and each
   // stock's search text is built once per snapshot instead of on every keystroke.
   const deferredQuery = useDeferredValue(query)
@@ -214,7 +219,7 @@ export default function StockDashboard({ user }) {
         </button>
       </div>}
     </header>
-    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能"><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button><button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
+    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能">{strategyOwner && <><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button></>}<button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
     {section === 'review' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘后解读…</div>}><ClosingReview revision={snapshot?.run_id} /></Suspense> : section === 'limits' ? <Suspense fallback={<div className="trend-placeholder">正在打开涨停看板…</div>}><LimitBoard /></Suspense> : section === 'intraday' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘中观察…</div>}><IntradayWatch industries={industries} query={intradayQuery} onQueryChange={setIntradayQuery} /></Suspense> : section === 'tracking' ? <Suspense fallback={<div className="trend-placeholder">正在打开信号跟踪…</div>}><SignalTracking revision={`${snapshot?.run_id || ''}:${chartRevision}`} industries={industries} /></Suspense> : <>
     {error && <div className="trend-notice error" role="alert">{error}<button className="btn ghost" onClick={refreshSnapshot}>重试</button></div>}
     {busy && !snapshot && <div className="trend-skeleton" role="status" aria-label="正在读取行情与筛选结果">
