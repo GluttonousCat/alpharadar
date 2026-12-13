@@ -118,11 +118,11 @@ export default function Platform({ user, onLogout }) {
   return (
     <div className={`platform ${sidebarCollapsed ? 'sidebar-collapsed' : 'sidebar-expanded'}`}>
       {!sidebarCollapsed && <button className="sidebar-backdrop" aria-label="收起侧边栏" onClick={collapseSidebar} />}
-      <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="AlphaRadar 导航" onKeyDown={(e) => { if (e.key === 'Escape') collapseSidebar() }}>
+      <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-label="Alpha Radar 导航" onKeyDown={(e) => { if (e.key === 'Escape') collapseSidebar() }}>
         <div className="side-brand">
           <img className="logo-mark" src={brandMark} alt="" width="24" height="24" />
           <div className="brand-copy">
-            <div className="brand-name">AlphaRadar</div>
+            <div className="brand-name">Alpha Radar</div>
             <div className="brand-sub">Insight Engine</div>
           </div>
           <button ref={sidebarToggle} type="button" className="sidebar-toggle" onClick={() => narrow ? setDrawerOpen(!drawerOpen) : setDesktopCollapsed(!desktopCollapsed)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!sidebarCollapsed} aria-controls="platform-navigation">
