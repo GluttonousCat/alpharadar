@@ -12,10 +12,10 @@ import brandMark from '../assets/favicon.svg?no-inline'
 import './chat.css'
 
 const EXAMPLES = [
-  { icon: 'market', label: '查财务', text: '中际旭创 2025 年净利润是多少？' },
+  { icon: 'market', label: '查财务', text: '中芯国际 2025 年净利润是多少？' },
   { icon: 'chain', label: '看产业链', text: 'AI 算力产业链有哪些环节？' },
-  { icon: 'reports', label: '读研报', text: '近期研报如何看待中际旭创的业绩？' },
-  { icon: 'quant', label: '做对比', text: '中际旭创和新易盛的毛利率有何差异？' },
+  { icon: 'reports', label: '读研报', text: '近期研报如何看待中芯国际的业绩？' },
+  { icon: 'quant', label: '做对比', text: '中芯国际和新易盛的毛利率有何差异？' },
 ]
 
 const AnswerMarkdown = memo(Markdownish)
