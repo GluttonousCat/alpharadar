@@ -1,7 +1,7 @@
 # LLM 模型体系设计
 
 > Alpha Finance Radar 平台 · 模型路由与用途体系
-> 更新：2026-12-09
+> 更新：2026-12-14
 
 ## 一、系统设计
 
@@ -10,7 +10,7 @@
 | 类别 | 模型 | 说明 |
 |------|------|------|
 | **文本模型（统一）** | `deepseek-v4.1-flash-1017` | 思考型模型，**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
-| **多模态模型（统一）** | `qwen3.8-flash` | 视觉输入（图片型 PDF OCR / 图片理解）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
+| **多模态模型（统一）** | `qwen4-35b-a3b` | 视觉输入（图片型 PDF OCR / 图片理解），2026-12-14 起取代 `qwen3.8-flash`（两者对读记录见第二节末行）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
 | embedding（预留） | `text-embedding-v3` | 向量化（未来研报 RAG） |
 
 网关：`https://dashscope.aliyuncs.com/compatible-mode/v1`（阿里云百炼，OpenAI 兼容协议，key 在 `.env OPENAI_API_KEY`）。
@@ -54,7 +54,7 @@ llm:
     translate: {model: deepseek-v4.1-flash-1017, enable_thinking: false}
     analysis:  {model: deepseek-v4.1-flash-1017, enable_thinking: false}
     nl2sql:    {model: deepseek-v4.1-flash-1017, enable_thinking: false, max_tokens: 4096}
-    vision:    {model: qwen3.8-flash, enable_thinking: false}
+    vision:    {model: qwen4-35b-a3b, enable_thinking: false}
     embedding: {model: text-embedding-v3}
 ```
 
@@ -99,6 +99,7 @@ OpenAI SDK (dashscope compatible-mode)
 | 流式文本调用的 token 用量记成 0（研报抽取是用量大头） | `stream()` 没带 `stream_options.include_usage`，供应商不回 usage | 与 `stream_with_tools` 一致，默认带上 | ✅ 已修复 (2026-11-30) |
 | 文件名元数据分析直连 SDK、自带 `_thinking_kwargs()` | 绕过 LLMClient 的统一注入，用途配置改了它不跟 | 改走 `get_analysis_llm()` | ✅ 已修复 (2026-11-30) |
 | 翻译与文件名元数据一直开着最强思考：文本模型用量里思考占约六成，翻译一片 6,000 字符平均思考 1 万 token、耗时 77 秒 | 2026-09-03 全局开思考后没有按用途区分；翻译与深度提取共用 `extract` 用途，想单独关也关不了 | 新增 `translate` 用途并关思考，`analysis` 用途关思考（config 两行，工厂一处）；翻译对照 22 片：正文长度相同、数字无缺失（只是单位写法不同）；产业链环节抽取对照 20 篇后保持开思考 | 已实现（2026-12-09）；`tests/core/test_llm_client.py` 读真实 config 守住这两个开关 |
+| 版面解析的视觉读者换成 `qwen4-35b-a3b`，换之前没有两个模型读同一批页的对照 | 新模型 2026 年 12 月才发布；数学公式上的优势不说明研报页的读数 | 2026-12-14 用生产同一套读者对读 18 篇在盘研报：带文字层的 10 篇 61 页对照文字层，扫描件 8 篇 54 页对照库里已存的读数。表格数字召回 99.79% 对 99.73%（去掉两页两个模型都超时的超大表），正文数字 98.7% 对 99.1%，整表数字全对 33/41 两边相同；超时 5 次对 10 次，空块 62 对 79，逐块补读 26 对 45，单次调用中位 5.3 秒对 7.4 秒；输入 token 多 11%，单价 0.4 对约 0.8 元每百万 token | 已切换（2026-12-14），config 改一行；已存的解析结果不重做 |
 
 ## 三、调用规范（新代码必读）
 
