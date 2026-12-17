@@ -31,10 +31,10 @@ const KEEP_ALIVE = new Set(['chat', 'market', 'reports', 'quant', 'chain'])
 
 const NAV = [
   { key: 'chat', label: '智能对话' },
+  { key: 'reports', label: '研报中心' },
+  { key: 'chain', label: '行业挖掘' },
   { key: 'market', label: '股票行情' },
   { key: 'quant', label: '量化策略' },
-  { key: 'chain', label: '行业挖掘' },
-  { key: 'reports', label: '研报中心' },
   { key: 'monitor', label: '实时监控', adminOnly: true },
   { key: 'users', label: '用户管理', superOnly: true },       // rendered for super admin only
 ]
