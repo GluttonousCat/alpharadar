@@ -1,7 +1,7 @@
 # LLM 模型体系设计
 
 > Alpha Finance Radar 平台 · 模型路由与用途体系
-> 更新：2026-12-09
+> 更新：2026-12-18
 
 ## 一、系统设计
 
@@ -9,7 +9,7 @@
 
 | 类别 | 模型 | 说明 |
 |------|------|------|
-| **文本模型（统一）** | `deepseek-v4.1-flash-1017` | 思考型模型，**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
+| **文本模型（统一）** | `deepseek-v4.1-flash-1214` | 思考型模型，2026-12-18 由 `-1017` 换到同系列新版本（六个文本用途一并换）；**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
 | **多模态模型（统一）** | `qwen3.8-flash` | 视觉输入（图片型 PDF OCR / 图片理解）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
 | embedding（预留） | `text-embedding-v3` | 向量化（未来研报 RAG） |
 
@@ -48,12 +48,12 @@ llm:
   enable_thinking: true          # Default for text models.
   max_tokens: 32768              # Shared reasoning and output budget.
   models:
-    default:   {model: deepseek-v4.1-flash-1017}
-    agent:     {model: deepseek-v4.1-flash-1017}
-    extract:   {model: deepseek-v4.1-flash-1017}
-    translate: {model: deepseek-v4.1-flash-1017, enable_thinking: false}
-    analysis:  {model: deepseek-v4.1-flash-1017, enable_thinking: false}
-    nl2sql:    {model: deepseek-v4.1-flash-1017, enable_thinking: false, max_tokens: 4096}
+    default:   {model: deepseek-v4.1-flash-1214}
+    agent:     {model: deepseek-v4.1-flash-1214}
+    extract:   {model: deepseek-v4.1-flash-1214}
+    translate: {model: deepseek-v4.1-flash-1214, enable_thinking: false}
+    analysis:  {model: deepseek-v4.1-flash-1214, enable_thinking: false}
+    nl2sql:    {model: deepseek-v4.1-flash-1214, enable_thinking: false, max_tokens: 4096}
     vision:    {model: qwen3.8-flash, enable_thinking: false}
     embedding: {model: text-embedding-v3}
 ```
@@ -68,7 +68,9 @@ llm:
 | `nl2sql` | 自然语言转 SQL 快速路径 | `get_nl2sql_llm()` |
 | `vision` | 图片型 PDF 逐页 OCR、图片理解 | `get_vision_llm()` |
 
-**换模型只改 config.yaml 一处**。每个用途还可单独覆盖 `api_key`/`base_url`（不同厂商混布，如 agent 用 Claude、extract 用 deepseek）：
+**换模型只改 config.yaml 一处**；但 `.env` 的 `LLM_MODEL` 优先于 `llm.models.default.model`、只管 `default` 用途——
+已命名用途在 config 里写了模型就以 config 为准，不会跟着 `LLM_MODEL` 走。所以整批换文本模型要改 config 的各用途**和** `.env`，
+然后重启在线服务（2026-11-20、2026-12-18 两次都是这样换的）。每个用途还可单独覆盖 `api_key`/`base_url`（不同厂商混布，如 agent 用 Claude、extract 用 deepseek）：
 - 配置项 `llm.models.<用途>.api_key / base_url`
 - 或环境变量 `LLM_<用途>_API_KEY / LLM_<用途>_BASE_URL`
 
@@ -89,6 +91,7 @@ OpenAI SDK (dashscope compatible-mode)
 
 | 问题 | 根因 | 处理方案 | 状态 |
 |------|------|---------|------|
+| 文本模型从 `deepseek-v4.1-flash-1017` 换到 `deepseek-v4.1-flash-1214` | 同系列新版本；六个文本用途在 config 里各写了一行模型名，`.env` 的 `LLM_MODEL` 只管 default | `config.yaml` 六处与 `.env` 的 `LLM_MODEL` 一起改，重启在线服务；服务商 `/models` 列表里有该名字 | 2026-12-18 已上线 |
 | `.env` 设为 `-1017` 后，百炼仍收到旧模型调用 | 用途级模型配置优先用于已命名用途，在线实例也从独立发布目录读取配置 | 同步文本、视觉的用途配置和发布目录，重启在线服务 | 2026-11-20 已验证文本及读图调用 |
 | deepseek-v4-flash 视觉调用返回"我没有收到图片" | 该模型在 dashscope 网关不接收图片输入（三种消息格式实测均失败） | 视觉用途独立路由到 qwen 多模态（purpose 体系由此建立） | ✅ 已修复 |
 | deepseek 提取整批"解析失败"、content 为空 | 思考模型默认开思考，`max_tokens=200` 被思考过程耗尽，`finish_reason=length` | 当时方案=全局关思考；**2026-09-03 反转**：开最强思考 + `llm.max_tokens=16384` + client 统一注入（根因本就是预算太小，不是思考本身） | ✅ 已修复 (2026-09-03 重新定性) |

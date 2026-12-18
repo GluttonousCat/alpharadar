@@ -2,7 +2,7 @@
 
 > 本文件是给 AI Agent（及新成员）的**项目第一入口**。读完本文件即可建立全局认知，
 > 再按需深入 `docs/` 对应模块文档。人类同事请从 [docs/README.md](docs/README.md) 进。
-> 更新：2026-12-11
+> 更新：2026-12-18
 
 **所有 Agent 开始本仓库的研发、重构、测试或代码审核前，必须先阅读并遵循[项目研发与审核准则](.agents/skills/alpha-finance-engineering/SKILL.md)。** 从子目录开始工作或当前工具没有自动加载 skill 时，也请直接打开该文件。再按本次改动查阅下方对应的业务文档。
 
@@ -125,7 +125,7 @@ sections=三~七节按 L1 小节全量（mdna 全量/治理·事项关键词/股
 
 ## 4. 模型路由（改模型只动 config.yaml）
 
-`config.yaml llm.models.<用途>`：default/agent/extract/translate/analysis/nl2sql=deepseek-v4.1-flash-1017，
+`config.yaml llm.models.<用途>`：default/agent/extract/translate/analysis/nl2sql=deepseek-v4.1-flash-1214（2026-12-18 由 -1017 换来；换模型时 `.env` 的 `LLM_MODEL` 只管 default 用途，两处要一起改并重启），
 vision=qwen3.8-flash。**思考开关由 `llm.enable_thinking` 全局控制（当前 true=最强思考），预算由
 `llm.max_tokens` 给足（32768，思考与正文共用）；用途可用 `llm.models.<用途>.enable_thinking` / `.max_tokens`
 覆盖——vision 关思考，nl2sql 关思考并限 4096（只出一条 SELECT），translate（正文翻译）与 analysis（文件名元数据）
