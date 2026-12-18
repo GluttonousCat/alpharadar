@@ -284,6 +284,13 @@ export default function Reports({ visible = true }) {
     load(1, next)
   }
 
+  function askChat(r) {
+    const title = r.title || `研报 #${r.report_id}`
+    sessionStorage.setItem('chat:pending', `「${title}」这篇研报的核心观点、盈利预测和主要风险是什么？`)
+    window.dispatchEvent(new Event('chat:pending'))
+    window.location.hash = 'chat'
+  }
+
   function doJump() {
     if (canJump) load(jumpPage)
   }
@@ -458,14 +465,18 @@ export default function Reports({ visible = true }) {
                       </span>
                     </td>
                     <td>
-                      {r.analysis_status === 'done' ? (
-                        <span className="report-done" aria-hidden="true">查看详情</span>
-                      ) : (
-                        <button className="btn ghost sm" disabled={busyId != null}
-                          onClick={(e) => { e.stopPropagation(); analyze(r) }}>
-                          {busyId === r.report_id ? '分析中…' : 'AI 分析'}
-                        </button>
-                      )}
+                      <div className="report-row-actions">
+                        {r.analysis_status === 'done' ? (
+                          <span className="report-done" aria-hidden="true">查看详情</span>
+                        ) : (
+                          <button className="btn ghost sm" disabled={busyId != null}
+                            onClick={(e) => { e.stopPropagation(); analyze(r) }}>
+                            {busyId === r.report_id ? '分析中…' : 'AI 分析'}
+                          </button>
+                        )}
+                        <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}
+                          onClick={(e) => { e.stopPropagation(); askChat(r) }}>追问</button>
+                      </div>
                     </td>
                   </tr>
                 ))}

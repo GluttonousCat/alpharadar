@@ -157,11 +157,12 @@ table.grid.report-table th:nth-child(4) { width: 9%; }
 table.grid.report-table th:nth-child(5) { width: 7%; }
 table.grid.report-table th:nth-child(6), table.grid.report-table th:nth-child(8) { width: 82px; }
 table.grid.report-table th:nth-child(7) { width: 108px; }
-table.grid.report-table th:nth-child(9) { width: 94px; }
+table.grid.report-table th:nth-child(9) { width: 154px; }
+table.grid.report-table :is(th, td):nth-child(9) { white-space: nowrap; }
 table.grid.report-table th:nth-child(6), table.grid.report-table td:nth-child(6), table.grid.report-table th:nth-child(8), table.grid.report-table td:nth-child(8), table.grid.report-table th:nth-child(9), table.grid.report-table td:nth-child(9) { text-align: center; }
 table.grid.report-table td:nth-child(6) { padding-inline: 5px; }
 table.grid.report-table th:nth-child(7), table.grid.report-table td:nth-child(7) { text-align: right; }
-table.grid.report-table th:nth-child(1), table.grid.report-table td:nth-child(1) { text-align: center; }
+table.grid.report-table th:nth-child(1) { text-align: center; }
 /* One line per title. The full name stays in the hover title and in the detail dialog.
    A button shrinks to fit its text even as a block, so the cell caps and centres it. */
 .report-open { display: inline-block; max-width: 100%; vertical-align: top; background: none; padding: 0; border: 0; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -198,6 +199,8 @@ table.grid.report-table th:nth-child(1), table.grid.report-table td:nth-child(1)
   table.grid.report-table td:nth-child(3) { grid-row: 3; grid-column: 1; }
   table.grid.report-table td:nth-child(8) { grid-row: 3; grid-column: 2; text-align: right; }
   table.grid.report-table td:nth-child(9) { grid-row: 3; grid-column: 3; text-align: right; }
+  /* Cards keep the actions flush with the date above them. */
+  .reports-page .report-row-actions { justify-content: flex-end; }
   .report-table .btn.sm, .pager .btn, .pager-jump input { min-height: 40px; }
   .pager-jump { justify-content: center; }
 }
@@ -208,6 +211,7 @@ table.grid.report-table th:nth-child(1), table.grid.report-table td:nth-child(1)
   .report-text pre { padding: 12px; }
   .ai-foot { flex-wrap: wrap; }
 }
+.report-row-actions { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: max-content; }
 .report-skeleton { display: grid; gap: 1px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--border); }
 .report-skeleton .skeleton-row { display: grid; grid-template-columns: 3fr 1fr 1fr 1fr; gap: 24px; padding: 15px 16px; background: var(--bg-2); }
 .report-skeleton .skeleton-row span { height: 12px; border-radius: 6px; background: linear-gradient(100deg, var(--bg-3) 30%, var(--bg-4) 50%, var(--bg-3) 70%) 0 0 / 300% 100%; animation: skeleton-sweep 1.6s ease-in-out infinite; }
