@@ -8,6 +8,7 @@ import useDialog from './components/useDialog'
 import ForgeModal from './chain/ForgeModal'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { DATE_PENDING, chainDataScope, evidenceText, memberShareInfo, nodeDateDiff } from './chain/dataDates'
+import { askLabel, marketLabel } from './chain/labels'
 import './chain/chain.css'
 
 // Chain page: chain selection -> node card wall (excess/prosperity/members) -> on-demand AI streaming commentary
@@ -26,10 +27,6 @@ function ChainScope({ scope }) {
       </div>
     ))}
   </dl>
-}
-
-function askLabel(mem, nodeName, info) {
-  return `追问${mem.name}（${mem.ts_code}）在「${nodeName}」环节的位置和最新观点，${info.label}`
 }
 
 function memberQuestion(mem, chainName, nodeName) {
@@ -79,7 +76,7 @@ function QuestionDialog({ target, visible, onClose }) {
     {error && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{error}</div>}
     <div className="page-actions">
       {target.tsCode && (
-        <button className="btn ghost" aria-label={`在行情中查看${target.name}`} onClick={() => { if (goMarket(target.tsCode, setError)) onClose() }}>在行情中查看</button>
+        <button className="btn ghost" aria-label={target.marketLabel} onClick={() => { if (goMarket(target.tsCode, setError)) onClose() }}>在行情中查看</button>
       )}
       <button className="btn ghost" onClick={onClose}>取消</button>
       <button className="btn" onClick={send} disabled={!question.trim()}>前往对话预览</button>
@@ -205,7 +202,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
       source: { type: 'chain', chain: chainName, node: nodeName, name: mem.name, ts_code: mem.ts_code },
       question: memberQuestion(mem, chainName, nodeName),
       tsCode: mem.ts_code,
-      name: mem.name,
+      marketLabel: marketLabel(mem, nodeName),
     })
   }
 
@@ -219,7 +216,6 @@ export default function ChainView({ canEdit = false, visible = true }) {
       trigger,
       source: { type: 'chain', chain: chainName, node: node.name, members: (node.members || []).slice(0, 3).map(m => m.name).join('、') },
       question: nodeQuestion(node, chainName),
-      name: node.name,
     })
   }
 
@@ -366,7 +362,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
                             <td>
                               <div className="chain-row-actions">
                                 <button className="btn ghost sm" aria-label={askLabel(mem, n.name, info)} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
-                                <button className="btn ghost sm" aria-label={`在行情中查看${mem.name}（${n.name}），${info.label}`} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
+                                <button className="btn ghost sm" aria-label={marketLabel(mem, n.name, info)} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
                               </div>
                             </td>
                           </tr>

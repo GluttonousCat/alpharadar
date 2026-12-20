@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { chainDataScope, evidenceText, memberShareInfo } from './dataDates.js'
+import { askLabel, marketLabel } from './labels.js'
+
+const member = { name: '验收公司', ts_code: '600001.SH', mainbz_share: 96.1, mainbz_end_date: '20260630' }
+
+test('member actions keep the recovery locators intact before the segment and share', () => {
+  const info = memberShareInfo(member)
+  const ask = askLabel(member, '组装', info)
+  const market = marketLabel(member, '组装', info)
+  assert.ok(ask.startsWith('追问验收公司的位置和最新观点'))
+  assert.ok(market.startsWith('在行情中查看验收公司'))
+  assert.equal(ask, '追问验收公司的位置和最新观点（600001.SH，组装环节，主营占比 96.1%（报告期 2026-06-30））')
+  assert.equal(market, '在行情中查看验收公司（组装环节，主营占比 96.1%（报告期 2026-06-30））')
+})
+
+test('missing share remains unverified and a reported zero stays zero', () => {
+  for (const label of [askLabel, marketLabel]) {
+    for (const mainbz_share of [null, undefined]) {
+      const text = label({ ...member, mainbz_share }, '组装')
+      assert.match(text, /组装环节，主营占比待核实/)
+      assert.doesNotMatch(text, /0%/)
+    }
+    assert.match(label({ ...member, mainbz_share: 0 }, '组装'), /主营占比 0%/)
+  }
+})
+
+test('member actions keep company and segment context local to each call', () => {
+  const other = { name: '乙公司', ts_code: '600002.SH', mainbz_share: 25 }
+  for (const label of [askLabel, marketLabel]) {
+    const first = label(member, '组装')
+    const second = label(other, '封装')
+    assert.match(second, /乙公司.*封装环节，主营占比 25%/)
+    assert.doesNotMatch(second, /验收公司|600001\.SH|组装|96\.1%|2026-06-30/)
+    assert.equal(label(member, '组装'), first)
+  }
+})
+
+test('copy without data scope keeps three pending dates, a blank line and the visible TSV', () => {
+  const node = { name: '组装', metrics: { as_of: '20261218' } }
+  const tsv = '标的\t主营占比\n验收公司\t—'
+  assert.equal(evidenceText('算力', node, chainDataScope({}), tsv), [
+    '算力 · 组装环节', '行情截止：日期待核实 · 财报期：日期待核实', '研报统计：日期待核实', '', tsv,
+  ].join('\n'))
+})

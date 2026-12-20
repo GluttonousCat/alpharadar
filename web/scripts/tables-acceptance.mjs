@@ -62,11 +62,23 @@ try {
     const legacy = { run_id: 'legacy', strategy_id: 'dual_volume_release', strategy_version: 'v1.6', universe_mode: 'combined', timeframe: '60F', start: '2026-01-01', end: '2026-12-18', config: defaults.execution, diagnostics: { warnings: [] }, metrics: { closed_trades: 1 }, equity: [], trades: [trade], open_positions: [trade] }
     const pool = { ...legacy, run_id: 'pool', strategy_id: 'dual_volume_elastic', strategy_version: 'v2.0', execution_version: 'elastic-2-0-pool', diagnostics: { access_mode: 'pool' }, equity: [{ date: '2026-12-18', equity: 100000, decision_policy: { state: 'full', exposure_cap: .8, risk_multiplier: 1, allow_add: true, entry_weights: [.5, .3, .2], exit_weights: [.2, .3, .5], take_profit_pct: [5, 8] } }] }
     const monitor = { metrics: { sessions: ['running', 'done', 'error'].map((status) => ({ status, path: 'fast', text: `隔离会话 ${status} ${'复核研报预测出处与模型执行轨迹'.repeat(3)}`, start: Date.now() / 1000 })), tools: { fixture: { calls: 1, fails: 0, ms: 10 } }, llm: { agent: { calls: 1, fails: 0, pt: 1, ct: 1 } } }, pg: { ok: true, pipeline: {}, freshness: [{ table_name: '隔离数据', updated_at: '2026-12-18' }] } }
+    const market = { as_of: '20261218', window_start: '20260624', benchmark_as_of: '20261218' }
+    const periods = [{ end_date: '20260930', ann_date: '20261030', members: 24 }]
     const mocks = {
       chains: { chains: [{ chain_id: 'sample', name: '隔离产业链' }] },
-      chainAnalysis: { chain: { name: '隔离产业链' }, nodes: [{
-        id: 'node', name: '测试环节', members: Array.from({ length: 24 }, (_, i) => ({
+      chainAnalysis: { chain: { name: '隔离产业链' }, data_scope: {
+        market: { ...market, trading_days_max: 120 },
+        financial: { periods, missing: 0 },
+        reports: {
+          heat: { start: '20260623', end: '20261219' },
+          hits: { start: '20251220', end: '20261219' }, data_start: '20251220',
+        },
+      }, nodes: [{
+        id: 'node', name: '组装',
+        metrics: { ...market, as_of: '20261217', trading_days: 120, fin_periods: periods, fin_missing: 0 },
+        members: Array.from({ length: 24 }, (_, i) => ({
           ts_code: 'sample' + i, name: '标的' + i, tier: '强', mainbz_share: i,
+          mainbz_end_date: '20260630', mainbz_sales: i * 1000000, mainbz_total: 100000000,
           mainbz_items: '细分业务', report_hits: i, evidence: '主营业务证据与占比核对',
         })),
       }] },
@@ -188,6 +200,11 @@ try {
   results.excludedDifferences = 0
 
   async function inspect(name, selector, numeric, long = false) {
+    const prefix = name === 'chain' ? [
+      '隔离产业链 · 组装环节',
+      '行情截止：2026-12-17（区间 2026-06-24 起，120 个交易日）· 基准 2026-12-18 · 财报期：2026-09-30（披露至 2026-10-30）· 覆盖 24 家',
+      '研报统计：热度 2026-06-23 至 2026-12-19 · 成员命中 2025-12-20 至 2026-12-19',
+    ].join('\n') + '\n\n' : ''
     const table = page.locator(selector)
     await table.waitFor()
     const region = table.locator('..')
@@ -318,7 +335,7 @@ try {
       const status = tools.getByRole('status')
       assert.equal(await status.textContent(), '已复制')
       assert.equal(await tools.locator('button').innerText(), '已复制')
-      assert.deepEqual(await page.evaluate(() => window.__copy), [expected], label)
+      assert.deepEqual(await page.evaluate(() => window.__copy), [prefix + expected], label)
       await table.evaluate(t => { for (const row of t.rows) row.cells[1].style.removeProperty('display') })
       await page.evaluate(() => { window.__reject = true })
       await page.keyboard.press('Space')
@@ -329,7 +346,10 @@ try {
       await page.evaluate(() => { window.__reject = false })
       await page.keyboard.press('Enter')
       assert.equal(await status.textContent(), '已复制')
-      assert.equal(await page.evaluate(() => window.__copy.at(-1).split('\n')[0].split('\t').length), data.header.length)
+      const copied = await page.evaluate(() => window.__copy.at(-1))
+      if (name === 'chain') assert.ok(copied.startsWith(prefix), label)
+      const tsv = copied.slice(prefix.length)
+      assert.equal(tsv.split('\n')[0].split('\t').length, data.header.length, label)
     }
   }
 

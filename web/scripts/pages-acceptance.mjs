@@ -17,12 +17,32 @@ const freshness = { expected_date: '2026-12-18', snapshot_as_of: asOf, snapshot_
 const metadata = { config: { selection_mode: 'dual', fast: 8, slow: 21 }, universe: 5000, eligible: 0, states: {}, as_of: asOf, data_latest: asOf, factor_latest: '2026-12-18', market_breadth: { day: { advance: 0.48, median_pct: -0.25 }, hour: { advance: 0.55, median_pct: 0.12 }, sectors: { day: 0.48, hour: 0.55, count: 120 }, observed_returns: 5000 } }
 function snapshot(data = [], progress = freshness) { return { run_id: 'fixture', as_of: asOf, version: 'v1.0', metadata, data, freshness: progress } }
 function chain(withDates) {
-  return { chain: { name: '隔离验收产业链' }, benchmark: '沪深300', nodes: [{
-    id: 'node', name: '测试环节', strong_count: 1, medium_count: 1, weak_count: 1,
-    metrics: { excess_120d: 10.2, excess_20d: 2.1, or_yoy_median: 3.2, ...(withDates ? { as_of: '20261217' } : {}) },
-    ...(withDates ? { as_of: '20261216', report_heat_as_of: '2026-12-18T01:00:00Z' } : {}), report_heat_6m: 20,
-    members: ['甲公司', '乙公司', '丙公司'].map((name, index) => ({ name, ts_code: `60000${index}.SH`, tier: '强', mainbz_share: 35, mainbz_items: '主营产品与应用场景'.repeat(8), report_hits: 20, evidence: '主营业务证据（2025-12-31），原文出处与占比核对。'.repeat(5), ...(withDates && index < 2 ? index === 0 ? { mainbz_end_date: '20260630' } : { end_date: '2025-12-31' } : {}) })),
-  }] }
+  const market = { as_of: '20261218', window_start: '20260624', benchmark_as_of: '20261218' }
+  const periods = [{ end_date: '20260930', ann_date: '20261030', members: 3 }]
+  const data_scope = {
+    market: { ...market, trading_days_max: 120 },
+    financial: { periods, missing: 0 },
+    reports: {
+      heat: { start: '20260623', end: '20261219' },
+      hits: { start: '20251220', end: '20261219' }, data_start: '20251220',
+    },
+  }
+  const dates = { ...market, trading_days: 120, fin_periods: periods, fin_missing: 0 }
+  const nodes = [{
+    id: 'node', name: '组装', strong_count: 1, medium_count: 1, weak_count: 1, report_heat_6m: 20,
+    metrics: { excess_120d: 10.2, excess_20d: 2.1, or_yoy_median: 3.2, ...(withDates ? { ...dates, as_of: '20261217' } : {}) },
+    members: ['甲公司', '乙公司', '丙公司'].map((name, index) => ({
+      name, ts_code: `60000${index}.SH`, tier: '强', report_hits: 20,
+      evidence: '主营业务证据（2025-12-31），原文出处与占比核对。'.repeat(5),
+      ...(withDates ? {
+        mainbz_items: '主营产品与应用场景'.repeat(8), mainbz_share: 35,
+        mainbz_end_date: index === 0 ? '20260630' : '20251231',
+        mainbz_sales: 35000000, mainbz_total: 100000000,
+      } : {}),
+    })),
+  }]
+  if (withDates) nodes.push({ id: 'same', name: '封装', metrics: dates, members: [] })
+  return { chain: { name: '隔离验收产业链' }, benchmark: '沪深300', nodes, ...(withDates ? { data_scope } : {}) }
 }
 
 async function open(fixture, hash = 'market', width = 1055) {
@@ -530,14 +550,28 @@ try {
   for (const withDates of [false, true]) {
     const session = await open({ chain: chain(withDates) }, 'chain')
     const { page } = session
-    await page.locator('.chain-card-head').click()
+    const card = page.locator('.chain-card').first()
+    await card.locator('.chain-card-head').click()
     await page.locator('.chain-member-table').waitFor()
-    const lines = await page.locator('.chain-time-row').allTextContents()
-    results.dates[withDates ? 'provided' : 'missing'] = lines
-    assert.ok(lines[0].includes(withDates ? '2026-12-17' : '环节指数与财务 · 数据时点：接口未返回'))
-    assert.ok(lines[0].includes(withDates ? '2026-12-18' : '研报热度 · 数据时点：接口未返回'))
-    assert.ok(lines[1].includes(withDates ? '甲公司 2026-06-30；乙公司 2025-12-31；丙公司 接口未返回' : '主营报告期见证据括号日期'))
+    const scope = await page.locator('.chain-scope > div').allTextContents()
+    const differences = await card.locator('.chain-diff-note').allTextContents()
+    const shares = await card.locator('.chain-member-table tbody td:nth-child(3)').evaluateAll(cells =>
+      cells.map(cell => [cell.firstChild.textContent, ...Array.from(cell.querySelectorAll('small'), el => el.textContent)]))
+    results.dates[withDates ? 'provided' : 'missing'] = { scope, differences, shares }
+    assert.deepEqual(scope, withDates ? [
+      '行情截止：2026-12-18（区间 2026-06-24 起，120 个交易日）· 基准 2026-12-18',
+      '财报期：2026-09-30（披露至 2026-10-30）· 覆盖 3 家',
+      '研报统计：热度 2026-06-23 至 2026-12-19 · 成员命中 2025-12-20 至 2026-12-19',
+    ] : ['行情截止：日期待核实', '财报期：日期待核实', '研报统计：日期待核实'])
+    assert.deepEqual(differences, withDates ? ['本环节行情截止 2026-12-17'] : [])
+    assert.doesNotMatch(await page.locator('.chain-page').innerText(), /接口未返回/)
+    assert.deepEqual(shares, withDates
+      ? ['2026-06-30', '2025-12-31', '2025-12-31'].map(date =>
+        ['35%', '报告期 ' + date, '匹配收入 3500.00 万元 / 主营合计 1.00 亿元'])
+      : Array(3).fill(['—', '日期待核实', '日期待核实']))
     if (withDates) {
+      assert.equal(await page.locator('.chain-card').count(), 2)
+      assert.equal(await page.locator('.chain-card').nth(1).locator('.chain-diff-note').count(), 0)
       for (const width of [390, 700, 1055]) {
         await layout(page, 'chain', width)
         const scroll = await page.locator('.chain-evidence').evaluate((el) => { el.scrollLeft = 100; return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft, sticky: getComputedStyle(el.querySelector('tbody td')).position } })
