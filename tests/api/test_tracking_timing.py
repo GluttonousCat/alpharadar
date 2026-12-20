@@ -32,6 +32,11 @@ def frozen(monkeypatch):
         monkeypatch.setattr(module, "tracking_calendar", lambda start, end: [d for d in calendar if start <= d <= end])
         monkeypatch.setattr(module, "scan_daily_inputs", inputs)
     monkeypatch.setattr(episodes, "scan_inputs", inputs)
+    monkeypatch.setattr(episodes, "tracking_exit_factors", lambda keys: [(c, d, 1) for c, d in keys])
+    monkeypatch.setattr(episodes, "tracking_exit_bars", lambda windows, cutoff: [
+        (code, day + " 15:00:00", 10, 1, 1)
+        for code, first, last in windows for day in calendar if first <= day <= last
+    ])
     monkeypatch.setattr(episodes, "tracking_history", lambda end: snapshots)
     monkeypatch.setattr(tracking, "tracking_days", lambda end: [dict(as_of=s["as_of"], run_id=s["run_id"]) for s in snapshots])
     monkeypatch.setattr(tracking, "load_dashboard", lambda run, **kw: next(s for s in snapshots if s["run_id"] == run))

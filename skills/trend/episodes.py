@@ -8,9 +8,13 @@ from skills.trend.digest import select_stocks, tracking_threshold
 from skills.trend.episode_support import bars_by_close, positive, support_exit
 from skills.trend.tracking import completed_end, performance, quote_end, shanghai_now
 from skills.trend.tracking_timing import TrackingTiming
-from tools.market.trend_data import scan_daily_inputs, scan_inputs, tracking_calendar, tracking_history
+from tools.market.trend_data import (
+    scan_daily_inputs, scan_inputs, tracking_calendar, tracking_exit_bars, tracking_exit_factors,
+    tracking_history,
+)
 
 ARCHIVE_SESSIONS = 20
+EXIT_BATCH_SIZE = 1000
 
 
 def signal_origin(row):
@@ -71,7 +75,7 @@ def group_episodes(snapshots):
     return [{**episode, "in_latest_scan": episode["last_seen"] == latest} for episode in episodes]
 
 
-def _exit_times(episodes, calendar, end, timing):
+def _legacy_exit_times(episodes, calendar, end, timing):
     timing.start("exit_prepare")
     # Load at most two adjacent 20-session windows per group, including for archive views.
     sessions = {day: i for i, day in enumerate(calendar)}
@@ -109,7 +113,84 @@ def _exit_times(episodes, calendar, end, timing):
     return exits
 
 
-def episode_tracking(view="active", now=None, *, cohort=None):
+def _exit_windows(keys, sessions, calendar):
+    """Union overlapping or adjacent follow-up sessions, never bridge a trading-day gap."""
+    windows = []
+    for code, first in sorted(keys):
+        index = sessions[first]
+        start = calendar[index + 1]
+        last = calendar[min(index + ARCHIVE_SESSIONS, len(calendar) - 1)]
+        if windows and windows[-1][0] == code and windows[-1][2] >= first:
+            start = windows.pop()[1]
+        windows.append((code, start, last))
+    return windows
+
+
+def _exit_batch(batch, sessions, calendar, cutoff, timing):
+    timing.counts["exit_batches"] += 1
+    keys = sorted({(row["ts_code"], row["first_seen"]) for row in batch})
+    timing.start("exit_daily")
+    daily = {(code, str(day) + " 15:00:00"): {"adj_factor": factor}
+             for code, day, factor in tracking_exit_factors(keys)}
+    timing.start("exit_prepare")
+    valid = [(code, day) for code, day in keys
+             if positive(daily.get((code, day + " 15:00:00"), {}).get("adj_factor"))]
+    windows = _exit_windows(valid, sessions, calendar)
+    timing.start("exit_minute")
+    minute = {(code, str(stamp)[:19]): {"close": close, "volume": volume, "adj_factor": factor}
+              for code, stamp, close, volume, factor in tracking_exit_bars(windows, cutoff)}
+    timing.start("exit_compute")
+    exits = {}
+    for row in batch:
+        index = sessions[row["first_seen"]]
+        days = calendar[index:index + ARCHIVE_SESSIONS + 1]
+        retired_at = support_exit(row, days, cutoff, daily, minute)
+        if retired_at:
+            exits[row["episode_id"]] = retired_at
+    return exits
+
+
+def _exit_times(episodes, calendar, end, timing):
+    timing.start("exit_prepare")
+    sessions = {day: i for i, day in enumerate(calendar)}
+    cohorts = {}
+    for row in episodes:
+        index = sessions.get(row["first_seen"])
+        if index is not None and index < len(calendar) - 1 and positive(row.get("stop_price")):
+            cohorts.setdefault(index // ARCHIVE_SESSIONS, []).append(row)
+
+    # Adjacent cohorts often share the completed close. Keep distinct cutoffs
+    # separate so even sub-second bars at the final close obey the old bounds.
+    by_cutoff = {}
+    for cohort in cohorts.values():
+        last_index = max(sessions[row["first_seen"]] for row in cohort)
+        last = calendar[min(last_index + ARCHIVE_SESSIONS, len(calendar) - 1)]
+        by_code = by_cutoff.setdefault(min(end, last + " 15:00:00"), {})
+        for row in cohort:
+            by_code.setdefault(row["ts_code"], []).append(row)
+    exits = {}
+    for cutoff, by_code in by_cutoff.items():
+        codes = sorted(by_code)
+        for offset in range(0, len(codes), EXIT_BATCH_SIZE):
+            batch = [row for code in codes[offset:offset + EXIT_BATCH_SIZE] for row in by_code[code]]
+            exits.update(_exit_batch(batch, sessions, calendar, cutoff, timing))
+            timing.start("exit_prepare")
+    return exits
+
+
+def _group_daily(frame, legacy):
+    if frame is None or frame.empty:
+        return {}
+    if legacy:
+        return {code: part.to_dict(orient="records") for code, part in frame.groupby("ts_code")}
+    # daily_inputs is already ordered by code and timestamp.
+    groups = {}
+    for bar in frame.to_dict(orient="records"):
+        groups.setdefault(bar["ts_code"], []).append(bar)
+    return groups
+
+
+def episode_tracking(view="active", now=None, *, cohort=None, legacy=False):
     timing = TrackingTiming.current()
     timing.start("completed_calendar")
     now = shanghai_now(now)
@@ -130,7 +211,8 @@ def episode_tracking(view="active", now=None, *, cohort=None):
         episode["age_sessions"] = age
         episode["archived"] = age >= ARCHIVE_SESSIONS
     inspect = episodes if view == "archive" and not cohort else [r for r in episodes if not r["archived"]]
-    exits = _exit_times(inspect, calendar, end, timing)
+    exit_times = _legacy_exit_times if legacy else _exit_times
+    exits = exit_times(inspect, calendar, end, timing)
     timing.start("classify")
     for episode in inspect:
         if episode["episode_id"] in exits:
@@ -143,7 +225,7 @@ def episode_tracking(view="active", now=None, *, cohort=None):
         timing.cohort = cohort
         selected = [r for r in selected if r["first_seen"] == cohort]
         older = [r for r in selected if r["age_sessions"] >= ARCHIVE_SESSIONS]
-        retired = _exit_times(older, calendar, end, timing)
+        retired = exit_times(older, calendar, end, timing)
         timing.start("classify")
         for row in older:
             row["retired_at"] = retired.get(row["episode_id"])
@@ -152,7 +234,7 @@ def episode_tracking(view="active", now=None, *, cohort=None):
     timing.start("scan_daily_inputs")
     frame = scan_daily_inputs(codes, min(r["first_seen"] for r in selected), end) if selected else None
     timing.start("group_daily")
-    groups = {code: part.to_dict(orient="records") for code, part in frame.groupby("ts_code")} if frame is not None and not frame.empty else {}
+    groups = _group_daily(frame, legacy)
     timing.start("performance")
     thresholds = {s["run_id"]: tracking_threshold(s) for s in snapshots}
     rows = [{**r, "threshold": thresholds[r["first_run_id"]], "quote_as_of": quote_end(groups.get(r["ts_code"])),

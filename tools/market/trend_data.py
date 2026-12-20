@@ -25,6 +25,14 @@ def scan_daily_inputs(codes, start, end):
     return repository.daily_inputs(codes, start, end)
 
 
+def tracking_exit_factors(keys):
+    return repository.tracking_exit_factors(keys)
+
+
+def tracking_exit_bars(windows, cutoff):
+    return repository.tracking_exit_bars(windows, cutoff)
+
+
 def scan_universe(as_of, listed=False, *, exact_listed=False):
     if exact_listed:
         return repository.universe(as_of, listed=True, exact_listed=True)

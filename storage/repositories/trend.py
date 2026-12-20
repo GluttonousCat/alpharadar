@@ -134,6 +134,42 @@ def daily_inputs(codes: list[str], start: str, end: str):
         )
 
 
+def tracking_exit_factors(keys):
+    """Only first-seen daily rows eligible under daily_inputs, keyed by code and day."""
+    if not keys:
+        return []
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            """SELECT d.ts_code,d.trade_date,f.adj_factor
+            FROM unnest(%s::text[],%s::date[]) AS k(code,day)
+            JOIN stock.daily d ON d.ts_code=k.code AND d.trade_date=k.day
+            LEFT JOIN stock.adj_factor f ON f.ts_code=d.ts_code AND f.trade_date=d.trade_date
+            WHERE d.vol>0""",
+            ([code for code, _ in keys], [day for _, day in keys]), as_dict=False,
+        )
+
+
+def tracking_exit_bars(windows, cutoff):
+    """Disjoint inclusive session ranges per code, bounded by the original scan cutoff."""
+    if not windows:
+        return []
+    codes = [code for code, _, _ in windows]
+    starts = [start for _, start, _ in windows]
+    ends = [end for _, _, end in windows]
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            """SELECT b.ts_code,b.bar_end,b.close,b.volume,f.adj_factor
+            FROM unnest(%s::text[],%s::date[],%s::date[]) AS w(code,first_day,last_day)
+            JOIN stock.intraday_bar b ON b.ts_code=w.code
+              AND b.bar_end>=w.first_day AND b.bar_end<w.last_day+1
+            LEFT JOIN stock.adj_factor f ON f.ts_code=b.ts_code AND f.trade_date=b.bar_end::date
+            WHERE b.interval_minutes=60 AND b.source='akshare-sina' AND b.adjustment='none'
+              AND b.bar_end>=%s::date AND b.bar_end<=%s::timestamp
+            ORDER BY b.ts_code,b.bar_end""",
+            (codes, starts, ends, min(starts), cutoff), as_dict=False,
+        )
+
+
 def missing_adjustments(start: str, end: str):
     with PgClient(read_only=True) as pg:
         return pg.fetch_all(
