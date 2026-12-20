@@ -156,13 +156,35 @@ def test_a_purpose_overrides_the_global_budget_and_thinking_switch(monkeypatch):
     assert (deep["max_tokens"], deep["extra_body"]) == (32768, {"enable_thinking": True})
 
 
+def test_a_purpose_can_place_the_thinking_switch_where_its_provider_reads_it(monkeypatch):
+    """vLLM ignores a top-level enable_thinking and keeps thinking on; it reads the switch
+    from chat_template_kwargs."""
+    values = {"llm.max_tokens": 32768, "llm.enable_thinking": True,
+              "llm.models.vision.enable_thinking": False,
+              "llm.models.vision.thinking_arg": "chat_template_kwargs.enable_thinking"}
+    monkeypatch.setattr(llm, "get_config", lambda: SimpleNamespace(
+        get=lambda key, default=None: values.get(key, default),
+        llm_model_for=lambda purpose: "m", llm_model_override=lambda purpose: {},
+        openai_api_key="key", openai_base_url="http://example.invalid/v1"))
+    kw = llm.LLMClient(purpose="vision")._default_kwargs()
+    assert kw["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert not llm._switch_on(kw, "chat_template_kwargs.enable_thinking")
+    on = {**kw, "extra_body": {"chat_template_kwargs": {"enable_thinking": True}}}
+    assert llm._switch_on(on, "chat_template_kwargs.enable_thinking")
+    # A caller that passes the switch in the default form is still recorded.
+    explicit = {"extra_body": {"enable_thinking": True}}
+    assert llm._switch_on(explicit, "chat_template_kwargs.enable_thinking")
+
+
 def test_the_shipped_config_keeps_thinking_off_where_text_is_only_read_or_rendered():
     """config.yaml is the one place that decides; this reads it as the service does."""
     from core.config import get_config
 
     get_config()
-    for factory in (llm.get_translate_llm, llm.get_analysis_llm, llm.get_nl2sql_llm, llm.get_vision_llm):
+    for factory in (llm.get_translate_llm, llm.get_analysis_llm, llm.get_nl2sql_llm):
         assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": False}, factory
+    # The vision reader runs on vLLM, which reads the switch from chat_template_kwargs.
+    assert llm.get_vision_llm()._default_kwargs()["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
     for factory in (llm.get_extract_llm, llm.get_agent_llm):
         assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": True}, factory
     assert llm.get_translate_llm().purpose == "translate"

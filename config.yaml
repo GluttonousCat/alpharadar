@@ -27,8 +27,9 @@ llm:
       model: deepseek-v4.1-flash-1214
       enable_thinking: false      # A file name is read, not reasoned about
     vision:
-      model: qwen3.8-flash
+      model: Qwen4-35B-A3B-FP8   # Self-hosted vLLM; address and key come from .env (LLM_VISION_BASE_URL / LLM_VISION_API_KEY)
       enable_thinking: false
+      thinking_arg: chat_template_kwargs.enable_thinking   # vLLM ignores a top-level enable_thinking
     embedding:
       model: text-embedding-v3
 

@@ -17,6 +17,8 @@ config.yaml structure:
         vision:    {model: xxx, enable_thinking: false}   # purpose-level override of the thinking switch
         embedding: {model: xxx}          # vectors (reserved)
       # Each purpose may override api_key/base_url (defaults to .env OPENAI_API_KEY/OPENAI_BASE_URL)
+      # llm.models.<purpose>.thinking_arg names where the provider reads the thinking switch:
+      #   enable_thinking (top level, DashScope; the default) or chat_template_kwargs.enable_thinking (vLLM, SGLang)
 
 Injection (handled uniformly by the client; business code no longer passes either):
     enable_thinking: explicit kwargs > llm.models.<purpose>.enable_thinking > global llm.enable_thinking > True
@@ -59,6 +61,28 @@ def _usage_attrs(usage: Any) -> Dict[str, int]:
             "cached_tokens": cached or getattr(usage, "prompt_cache_hit_tokens", 0) or 0}
 
 
+def _switch_body(path: str, on: bool) -> Dict[str, Any]:
+    """The thinking switch placed where a provider reads it: a top-level enable_thinking
+    (DashScope), or nested under a dotted path such as chat_template_kwargs.enable_thinking
+    (vLLM and SGLang silently ignore the top-level form and keep thinking on)."""
+    body: Dict[str, Any] = {"enable_thinking": bool(on)}
+    for part in reversed(path.split(".")[:-1]):
+        body = {part: body}
+    return body
+
+
+def _switch_on(kwargs: Dict[str, Any], path: str) -> bool:
+    """The thinking switch as it was actually sent, for the call record."""
+    body: Any = kwargs.get("extra_body") or {}
+    for part in path.split("."):
+        if not isinstance(body, dict):
+            break
+        body = body.get(part)
+    if body is None and path != "enable_thinking":
+        body = (kwargs.get("extra_body") or {}).get("enable_thinking")
+    return bool(body)
+
+
 class LLMClient:
 
     def __init__(
@@ -88,10 +112,14 @@ class LLMClient:
         )
 
     # ---------- Default kwargs (thinking switch + output budget) ----------
+    def _thinking_arg(self) -> str:
+        return get_config().get(f"llm.models.{self.purpose}.thinking_arg") or "enable_thinking"
+
     def _default_kwargs(self) -> Dict[str, Any]:
         """
         Thinking and token budget are injected uniformly here:
-        - enable_thinking: purpose override > global llm.enable_thinking > default on (strongest thinking)
+        - enable_thinking: purpose override > global llm.enable_thinking > default on (strongest thinking);
+          llm.models.<purpose>.thinking_arg decides where in the request the switch goes
         - max_tokens: purpose override > global llm.max_tokens (the budget is shared by thinking and
           body text; a thinking model needs it generous — a too-small budget once let thinking exhaust
           it and yield empty content; see docs/agents/llm_models.md)
@@ -105,7 +133,7 @@ class LLMClient:
         et = cfg.get(f"llm.models.{self.purpose}.enable_thinking")
         if et is None:
             et = cfg.get("llm.enable_thinking", True)
-        kw["extra_body"] = {"enable_thinking": bool(et)}
+        kw["extra_body"] = _switch_body(self._thinking_arg(), et)
         return kw
 
     @staticmethod
@@ -122,7 +150,7 @@ class LLMClient:
         t0 = time.time()
         merged = {**self._default_kwargs(), **create_kwargs}
         span = tracing.start("llm_call", self.purpose, model=self.model, stream=stream,
-                             thinking=bool((merged.get("extra_body") or {}).get("enable_thinking")),
+                             thinking=_switch_on(merged, self._thinking_arg()),
                              max_tokens=merged.get("max_tokens"),
                              tools_offered=len(merged.get("tools") or ()),
                              tool_choice=merged.get("tool_choice"))

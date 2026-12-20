@@ -1,7 +1,7 @@
 # LLM 模型体系设计
 
 > Alpha Finance Radar 平台 · 模型路由与用途体系
-> 更新：2026-12-18
+> 更新：2026-12-20
 
 ## 一、系统设计
 
@@ -10,10 +10,10 @@
 | 类别 | 模型 | 说明 |
 |------|------|------|
 | **文本模型（统一）** | `deepseek-v4.1-flash-1214` | 思考型模型，2026-12-18 由 `-1017` 换到同系列新版本（六个文本用途一并换）；**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
-| **多模态模型（统一）** | `qwen3.8-flash` | 视觉输入（图片型 PDF OCR / 图片理解）。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱） |
+| **多模态模型（统一）** | `Qwen4-35B-A3B-FP8` | 视觉输入（图片型 PDF OCR / 图片理解）。2026-12-20 起走**自建 vLLM**（OpenAI 兼容，地址与密钥在 `.env` 的 `LLM_VISION_BASE_URL` / `LLM_VISION_API_KEY`，仓库不写地址），此前是百炼的 `qwen3.8-flash`。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱）；vLLM 会忽略顶层 `enable_thinking`，所以配 `thinking_arg: chat_template_kwargs.enable_thinking` |
 | embedding（预留） | `text-embedding-v3` | 向量化（未来研报 RAG） |
 
-网关：`https://dashscope.aliyuncs.com/compatible-mode/v1`（阿里云百炼，OpenAI 兼容协议，key 在 `.env OPENAI_API_KEY`）。
+网关：`https://dashscope.aliyuncs.com/compatible-mode/v1`（阿里云百炼，OpenAI 兼容协议，key 在 `.env OPENAI_API_KEY`）。视觉用途不走这个网关，按用途覆盖 `base_url`/`api_key` 指向自建服务。
 
 ### 1.2 思考开关体系（2026-09-03）
 
@@ -32,6 +32,9 @@
   不再有绕过统一注入的直连调用；
 - **开思考的代价**：单篇深度提取 ~10s → ~90s，元数据分析 ~2s → ~15s。若某用途嫌慢，
   config 该用途加 `enable_thinking: false` 即可，无需改代码。
+- **开关放在请求的什么位置（`llm.models.<用途>.thinking_arg`，2026-12-20）**：默认是顶层 `enable_thinking`（百炼的写法）。
+  vLLM / SGLang 会忽略它并保持思考——实测自建 Qwen4 上带这个参数时 64 个 token 的预算全被思考吃掉、正文为空——
+  要写成 `chat_template_kwargs.enable_thinking`。只有换了供应商才需要配这一项，业务代码照旧不传。
 - **哪些用途不思考（2026-12-09，按逐用途实测划分）**：思考、上下文、正文各占文本模型用量约 59%、31%、11%，
   而思考只在需要判断的地方有用。不思考的是 `translate`（正文翻译：译文照着原文写，不是推出来的；实测关思考后
   正文长度相同、数字无缺失，每次输出 token 从约 1.06 万降到 1,874、77 秒降到 11 秒）、`analysis`（文件名元数据：
@@ -54,8 +57,9 @@ llm:
     translate: {model: deepseek-v4.1-flash-1214, enable_thinking: false}
     analysis:  {model: deepseek-v4.1-flash-1214, enable_thinking: false}
     nl2sql:    {model: deepseek-v4.1-flash-1214, enable_thinking: false, max_tokens: 4096}
-    vision:    {model: qwen3.8-flash, enable_thinking: false}
+    vision:    {model: Qwen4-35B-A3B-FP8, enable_thinking: false, thinking_arg: chat_template_kwargs.enable_thinking}
     embedding: {model: text-embedding-v3}
+# vision 的地址与密钥在 .env: LLM_VISION_BASE_URL / LLM_VISION_API_KEY（自建 vLLM，不填 key 时会退回 OPENAI_API_KEY）
 ```
 
 | 用途 | 场景 | 工厂函数 |
@@ -91,6 +95,7 @@ OpenAI SDK (dashscope compatible-mode)
 
 | 问题 | 根因 | 处理方案 | 状态 |
 |------|------|---------|------|
+| 视觉用途改走自建 vLLM 的 `Qwen4-35B-A3B-FP8`（用户指定内网地址），此前是百炼 `qwen3.8-flash` | 按用途覆盖 `base_url`/`api_key`（地址在 `.env`，仓库不写）；vLLM 忽略顶层 `enable_thinking`，照原样发会带着思考跑、小预算下正文为空 | 新增 `llm.models.<用途>.thinking_arg` 决定开关放哪（默认不变），vision 配 `chat_template_kwargs.enable_thinking`；生产读图函数对带文字层的研报读 3 页：平均 9.7 秒，数字对文字层召回 100% / 98.8% / 100% | 2026-12-20 已上线 |
 | 文本模型从 `deepseek-v4.1-flash-1017` 换到 `deepseek-v4.1-flash-1214` | 同系列新版本；六个文本用途在 config 里各写了一行模型名，`.env` 的 `LLM_MODEL` 只管 default | `config.yaml` 六处与 `.env` 的 `LLM_MODEL` 一起改，重启在线服务；服务商 `/models` 列表里有该名字 | 2026-12-18 已上线 |
 | `.env` 设为 `-1017` 后，百炼仍收到旧模型调用 | 用途级模型配置优先用于已命名用途，在线实例也从独立发布目录读取配置 | 同步文本、视觉的用途配置和发布目录，重启在线服务 | 2026-11-20 已验证文本及读图调用 |
 | deepseek-v4-flash 视觉调用返回"我没有收到图片" | 该模型在 dashscope 网关不接收图片输入（三种消息格式实测均失败） | 视觉用途独立路由到 qwen 多模态（purpose 体系由此建立） | ✅ 已修复 |
