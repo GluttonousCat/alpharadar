@@ -1,5 +1,6 @@
 import MarketBreadth from './MarketBreadth'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { platformApi } from '../platformApi'
 import { startPolling } from '../lib/polling'
 import OpportunityBadge from './OpportunityBadge'
@@ -10,8 +11,7 @@ import IntradayConfirmations from './IntradayConfirmations'
 import IntradayHalfHour from './IntradayHalfHour'
 import HalfProbeList from './HalfProbeList'
 import HourlyWatches from './HourlyWatches'
-import { compareStockScores, searchStockRows } from './stockList'
-import { opportunityFor } from './opportunities'
+import { intradayViews, probeFilters, searchSummary, eventSummary } from './intradayViews'
 import TrendChart, { ChartPeriods } from './TrendChart'
 import './intraday.css'
 
@@ -27,7 +27,9 @@ function observationLabel(row) {
   return row.watch_status === 'new_structure' ? `${clock} 新结构达标` : `${clock} 转入观察`
 }
 
-export default function IntradayWatch({ industries, query, onQueryChange }) {
+export default function IntradayWatch({ industries, query, onQueryChange, actions, snapshotBusy, snapshotError, refreshSnapshot }) {
+  const [readAt, setReadAt] = useState('')
+  const [filter, setFilter] = useState('signals')
   const [report, setReport] = useState(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -40,8 +42,6 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
   const [timeframe, setTimeframe] = useState('60F')
   const [reset, setReset] = useState(0)
   const [focus, setFocus] = useState(0)
-  // The scored list is what this page is for; the other four blocks are supporting records
-  // and stay one click away instead of pushing it ten screens down.
   const [view, setView] = useState('signals')
   useEffect(() => {
     setBusy(true)
@@ -49,6 +49,7 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
       try {
         const next = await platformApi.marketIntraday({ signal })
         if (!signal.aborted) {
+          setReadAt(new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }))
           setReport((previous) => previous?.run_id === next.run_id && previous?.created_at === next.created_at
             && Boolean(previous?.follow_up) === Boolean(next.follow_up)
             && Boolean(previous?.base_confirmations) === Boolean(next.base_confirmations)
@@ -63,15 +64,9 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
   }, [revision])
   const candidates = report?.data || EMPTY
   const scores = useMemo(() => new Map(candidates.map((stock) => [stock.ts_code, stock.score])), [candidates])
-  const matches = useMemo(() => ({
-    candidates: searchStockRows(candidates, query, industries),
-    watches: searchStockRows(report?.hourly_watches, query, industries),
-    confirmations: searchStockRows(report?.base_confirmations, query, industries),
-    followup: searchStockRows(report?.follow_up, query, industries),
-  }), [report, candidates, query, industries])
-  const rows = useMemo(() => matches.candidates.filter((r) =>
-    (!kind || opportunityFor(r).key === kind)
-    && (!stage || (stage === 'new' ? r.new_today : !r.new_today))).sort(compareStockScores), [matches.candidates, kind, stage])
+  const views = useMemo(() => intradayViews(report, { query, industries, kind, stage, filter }),
+    [report, query, industries, kind, stage, filter])
+  const rows = views.signals.rows
   useEffect(() => { if (!rows.some((r) => r.ts_code === code)) setCode(rows[0]?.ts_code || '') }, [rows, code])
   const selected = rows.find((r) => r.ts_code === code)
   const identity = selected && report?.run_id ? `${report.run_id}:${report.created_at}:${code}:${timeframe}:${revision}` : ''
@@ -91,7 +86,21 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
   const progress = job?.progress
 
   return <section className="intraday-watch">
-    <header className="intraday-header"><div><h2>盘中60F观察</h2><p>交易日四次更新，跟踪 60F 结构与两根原生 30F 的量价表现。</p></div><button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新观察结果'}</button></header>
+    {actions && createPortal(<>
+      <small>最后读取 {readAt || '—'}（上海时间）<br />
+        60F 观察截止 {report?.as_of?.replace('T', ' ').slice(0, 16) || '—'}
+        {report?.half_probes?.as_of && <><br />30F 观察截止 {report.half_probes.as_of.replace('T', ' ').slice(0, 16)}</>}
+      </small>
+      <button className="btn" disabled={busy} onClick={() => setRevision(v => v + 1)}>{busy ? '读取盘中观察…' : '刷新盘中观察'}</button>
+    </>, actions)}
+    <header className="intraday-header">
+      <div><h2>盘中60F观察</h2><p>交易日四次更新，跟踪 60F 结构与两根原生 30F 的量价表现。</p></div>
+      <div className="intraday-snapshot">
+        <p>仅更新盘后名单，盘中观察保持不变。</p>
+        <button className="btn ghost" disabled={snapshotBusy} onClick={refreshSnapshot}>{snapshotBusy ? '读取盘后快照…' : '刷新盘后快照'}</button>
+        {snapshotError && <p role="alert">盘后快照读取失败，{snapshotError}</p>}
+      </div>
+    </header>
     <div className="intraday-sessions" aria-label="60F自动更新时间">{SLOTS.map((slot) => <span key={slot} className={slots.includes(slot) ? 'complete' : ''}><b>{slot}</b><small>收盘</small></span>)}<p>收盘2分钟后开始更新 · 页面每分钟检查新结果</p></div>
     {working && <div className="intraday-job" role="status">正在{job.status === 'collecting' ? '采集' : '计算'} {job.run_id.replace('_', ' · ')}{progress?.total ? `：${progress.completed} / ${progress.total}只` : '…'}。完成后自动显示新名单。</div>}
     {job?.status === 'error' && <div className="trend-notice" role="status">本轮更新尚未完成，{job.attempts >= 3 ? '已达本轮重试上限，将等待下一时点' : '后台保留断点重试'}。下方仍为最近一次成功结果。</div>}
@@ -103,25 +112,26 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
       <div className="intraday-filters intraday-search">
         <label htmlFor="intraday-stock-search">查找标的</label>
         <input id="intraday-stock-search" type="search" placeholder="名称 / 代码 / 二级行业" value={query} onChange={(e) => onQueryChange(e.target.value)} />
-        <small aria-live="polite">{query.trim()
-          ? `量价观察 ${matches.watches?.length || 0} 条 · 底部确认 ${matches.confirmations?.length || 0} 只 · 评分候选 ${matches.candidates.length} 只 · 历史跟踪 ${matches.followup?.length || 0} 只`
-          : '搜索本轮量价观察、底部确认、评分候选和历史跟踪'}</small>
+        <small aria-live="polite">{query.trim() ? searchSummary(views) : '按名称、代码或二级行业搜索全部五类观察记录'}</small>
       </div>
       <div className="seg intraday-views" role="group" aria-label="盘中观察内容">
-        {[['signals', '盘中观察信号', candidates.length], ['followup', '历史跟踪', matches.followup?.length || 0], ['watches', '量价观察', matches.watches?.length || 0], ['confirmations', '底部确认', matches.confirmations?.length || 0], ['probes', '30F 提前观察', report.half_probes?.data?.length || 0]]
-          .map(([key, label, count]) => <button key={key} className={view === key ? 'on' : ''} aria-pressed={view === key} onClick={() => setView(key)}>{label} <small>{count}</small></button>)}
+        {Object.entries(views).map(([key, { label, count }]) =>
+          <button key={key} className={view === key ? 'on' : ''} aria-pressed={view === key} onClick={() => setView(key)}>{label} <small>{count}</small></button>)}
       </div>
+      {(view === 'probes' || query.trim()) && report.half_probes && <p className="intraday-counts" aria-live="polite">
+        30F 状态过滤 · {probeFilters[filter]} · {eventSummary(views.probes.rows)}（全部状态 {report.half_probes.data?.length || 0} 条）
+      </p>}
       {view === 'followup' && (report.followup_status === 'source_unavailable'
         ? <div className="trend-placeholder">本轮没有可用的历史跟踪来源。</div>
-        : <IntradayFollowUp rows={matches.followup} industries={industries} searching={Boolean(query.trim())} />)}
-      {view === 'watches' && (matches.watches
-        ? <HourlyWatches key={`${report.run_id}:${query.trim().toUpperCase()}`} rows={matches.watches} runId={report.run_id} version={report.hourly_watch_version} industries={industries} scores={scores} searching={Boolean(query.trim())} replay={report.historical_replay} />
+        : <IntradayFollowUp rows={views.followup.rows} industries={industries} searching={Boolean(query.trim())} />)}
+      {view === 'watches' && (views.watches.rows
+        ? <HourlyWatches key={`${report.run_id}:${query.trim().toUpperCase()}`} rows={views.watches.rows} runId={report.run_id} version={report.hourly_watch_version} industries={industries} scores={scores} searching={Boolean(query.trim())} replay={report.historical_replay} />
         : <div className="trend-placeholder">本轮没有 60F 量价启动观察记录。</div>)}
-      {view === 'confirmations' && (matches.confirmations
-        ? <IntradayConfirmations key={`${report.run_id}:${report.created_at}`} rows={matches.confirmations} runId={report.run_id} industries={industries} searching={Boolean(query.trim())} />
+      {view === 'confirmations' && (views.confirmations.rows
+        ? <IntradayConfirmations key={`${report.run_id}:${report.created_at}`} rows={views.confirmations.rows} runId={report.run_id} industries={industries} searching={Boolean(query.trim())} />
         : <div className="trend-placeholder">本轮没有底部确认记录。</div>)}
       {view === 'probes' && (report.half_probes
-        ? <HalfProbeList report={report.half_probes} query={query} industries={industries} />
+        ? <HalfProbeList report={report.half_probes} rows={views.probes.rows} filter={filter} onFilterChange={setFilter} />
         : <div className="trend-placeholder">本轮没有 30F 提前观察记录。</div>)}
       {view === 'signals' && <>
       <h3 className="intraday-section-title">盘中观察信号 <ScreenVersionBadge version={report.strategy_version} /></h3>
