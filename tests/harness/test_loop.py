@@ -82,6 +82,20 @@ def test_system_prompt_contains_domain_knowledge():
     assert "投资建议" in p
 
 
+def test_system_prompt_keeps_general_requests_out_of_the_finance_frame():
+    p = build_system_prompt()
+    # Writing, translation, code and small talk are answered directly, tools and finance
+    # trimmings left out
+    assert "通用类" in p and "不调用工具" in p
+    assert "不在结尾把话题拉回股票" in p
+    # The investment rules say which answers they govern, so a greeting cannot collect them
+    assert "投研类回答结尾不做投资建议" in p and "投研类回答一律简体中文" in p
+    # A company or a number whose class is unclear stays on the tool side, and a company
+    # outside the platform is not quoted from memory either
+    assert "按投研类处理" in p
+    assert "库外公司的行情与财务数字同样不凭记忆报" in p
+
+
 # ---------- Session history ----------
 
 
