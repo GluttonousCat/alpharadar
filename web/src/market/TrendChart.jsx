@@ -4,6 +4,7 @@ import { boundedCache, captureView, isReleaseMode, chartMarkers, chartRows, rest
 import OpportunityBadge from './OpportunityBadge'
 import { opportunityFor } from './opportunities'
 import { alpha, chartChrome, token } from '../lib/theme'
+import { trackingWindow } from './trackingState'
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
 const minuteFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -17,10 +18,6 @@ const turnover = (row) => {
   return { time: row.time, value: row.volume, color: row.close >= row.open ? volumeTone.up : volumeTone.down }
 }
 const latestRange = (length) => ({ from: Math.max(0, length - 120), to: length + 4 })
-const signalRange = (rows) => {
-  const index = rows.findIndex((row) => row.tracking_signal)
-  return index < 0 ? latestRange(rows.length) : { from: Math.max(0, index - 60), to: Math.max(index + 12, Math.min(rows.length + 4, index + 60)) }
-}
 
 function applyRange(state, range, isCurrent) {
   const request = ++state.rangeRequest
@@ -39,10 +36,12 @@ export function ChartPeriods({ value, onChange, periods, label }) {
   </div>
 }
 
-const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLabel = '参考止损', referenceLabel = '入选日', config, timeframe = '60F', resetView = 0, focusSignal = 0 }) {
+const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLabel = '参考止损', referenceLabel = '入选日', config, timeframe = '60F', resetView = 0, focusSignal = 0, initialSignalDate }) {
   const host = useRef(null)
   const api = useRef(null)
   const frames = useRef(null)
+  const lastReset = useRef(resetView)
+  const lastFocus = useRef(focusSignal)
   const [hover, setHover] = useState(null)
   const rows = useMemo(() => chartRows(data), [data])
   const markers = useMemo(() => chartMarkers(rows, config?.selection_mode, timeframe, config?.fresh_reversal, referenceLabel, config?.release_label, config?.show_replay_watches),
@@ -136,10 +135,13 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
     setHover({ key: instrumentKey, row: state.shown })
     if (rows.length) {
       const saved = restoreView(rows, state.views.get(instrumentKey))
-      applyRange(state, saved || (timeframe === '1D' ? { from: 0, to: rows.length + 4 } : config?.selection_mode === 'tracking' ? signalRange(rows) : latestRange(rows.length)), () => api.current === state)
+      const initial = initialSignalDate ? trackingWindow(rows, initialSignalDate)
+        : timeframe === '1D' ? { from: 0, to: rows.length + 4 }
+          : config?.selection_mode === 'tracking' ? trackingWindow(rows) : latestRange(rows.length)
+      applyRange(state, saved || initial, () => api.current === state)
     }
     if (changed) state.candles.priceScale().applyOptions({ autoScale: true })
-  }, [rows, instrumentKey, config?.selection_mode, timeframe])
+  }, [rows, instrumentKey, config?.selection_mode, timeframe, initialSignalDate])
 
   useEffect(() => {
     api.current.chart.applyOptions({
@@ -159,6 +161,8 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
   }, [stop, stopLabel, rows.length, config?.selection_mode])
 
   useEffect(() => {
+    if (initialSignalDate && lastReset.current === resetView) return
+    lastReset.current = resetView
     const state = api.current
     state.rangeRequest += 1
     if (state.rows.length) {
@@ -169,16 +173,18 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
       applyRange(state, latestRange(state.rows.length), () => api.current === state)
       state.candles.priceScale().applyOptions({ autoScale: true })
     }
-  }, [resetView])
+  }, [resetView, initialSignalDate])
 
   useEffect(() => {
+    if (initialSignalDate && lastFocus.current === focusSignal) return
+    lastFocus.current = focusSignal
     if (focusSignal && rows.length) {
       api.current.rangeRequest += 1
       const state = api.current
-      applyRange(state, signalRange(rows), () => api.current === state)
+      applyRange(state, trackingWindow(rows, initialSignalDate), () => api.current === state)
       api.current.candles.priceScale().applyOptions({ autoScale: true })
     }
-  }, [focusSignal, rows])
+  }, [focusSignal, rows, initialSignalDate])
 
   const active = hover?.key === instrumentKey ? hover.row : rows.at(-1)
   const activeIndex = active ? rows.indexOf(active) : -1

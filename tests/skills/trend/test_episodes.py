@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from skills.trend import episodes
+from skills.trend import episodes, tracking
 from tests.skills.trend.test_digest import row
 
 
@@ -57,6 +57,7 @@ def test_leaving_candidates_does_not_hide_losers_and_twenty_sessions_archive(mon
     monkeypatch.setattr(episodes, "tracking_history", lambda end: [snapshot("2026-11-16", empty=True), recent, old])
     calendar = [str(d.date()) for d in pd.bdate_range("2026-10-01", "2026-11-16")]
     monkeypatch.setattr(episodes, "tracking_calendar", lambda *a: calendar)
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *a: calendar)
 
     def inputs(codes, start, end):
         return pd.DataFrame([{"ts_code": "600000.SH", "bar_end": day + " 15:00:00",
@@ -70,3 +71,19 @@ def test_leaving_candidates_does_not_hide_losers_and_twenty_sessions_archive(mon
     assert not active["data"][0]["in_latest_scan"]
     assert active["data"][0]["follow_up"]["latest_return_pct"] == -10.
     assert archived["data"][0]["age_sessions"] >= 20
+    assert archived["threshold"] == archived["data"][0]["threshold"]
+    assert active["quote_as_of"] == "2026-11-16 15:00:00" and active["query_date"] == "2026-11-17"
+
+
+def test_mixed_versions_keep_first_snapshot_threshold_per_episode(monkeypatch):
+    old = snapshot("2026-11-13")
+    new = snapshot("2026-11-16", eligible=True, config={"selection_mode": "resonance"})
+    monkeypatch.setattr(episodes, "tracking_history", lambda end: [new, old])
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *a: ["2026-11-13", "2026-11-16"])
+    monkeypatch.setattr(episodes, "tracking_calendar", tracking.tracking_calendar)
+    monkeypatch.setattr(episodes, "scan_daily_inputs", lambda *a: pd.DataFrame())
+    result = episodes.episode_tracking(now=datetime(2026, 11, 17, 10))
+    assert result["threshold"] is None and len(result["thresholds"]) == 2
+    assert result["signal_dates"] == ["2026-11-13", "2026-11-16"]
+    assert [(r["first_seen"], r["threshold"]["operator"]) for r in result["data"]] == [
+        ("2026-11-13", "≥"), ("2026-11-16", "＞")]

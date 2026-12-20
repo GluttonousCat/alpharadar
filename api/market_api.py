@@ -4,9 +4,9 @@ import asyncio
 import re
 from time import perf_counter
 from datetime import date
-from uuid import UUID
-from typing import Literal
-from fastapi import APIRouter, HTTPException, Query
+from uuid import UUID, uuid4
+from typing import Annotated, Literal
+from fastapi import APIRouter, Header, HTTPException, Query
 from core.logger import get_logger
 from tools.market.limit_snapshots import limit_dashboard
 from tools.market.queries import query_intraday, stock_industries
@@ -16,6 +16,7 @@ from skills.trend.service import dashboard, freshness
 from skills.trend.chart_history import stock_chart as stock_detail
 from skills.trend.tracking import follow_up, follow_up_chart
 from skills.trend.episodes import episode_tracking
+from skills.trend.tracking_timing import TrackingTiming
 from skills.trend.intraday import dashboard as intraday_dashboard, chart as intraday_chart
 from skills.trend.intraday import half_probe_chart
 
@@ -75,18 +76,48 @@ async def market_intraday_chart(code: str, run_id: str = Query(pattern=r"^\d{4}-
         raise HTTPException(404, str(error)) from error
 
 
-@market_router.get("/tracking")
-async def signal_tracking(signal_date: date | None = None):
+async def _timed_tracking(view, requested, request_id, read, *args, **kwargs):
+    # The browser can correlate a timeout even when no response headers arrive.
+    if not re.fullmatch(r"[0-9a-f]{32}", request_id or ""):
+        request_id = uuid4().hex
+    timing = TrackingTiming()
+    result = None
     try:
-        return await asyncio.to_thread(follow_up, signal_date)
+        result = await asyncio.to_thread(timing.run, read, *args, **kwargs)
+        result = {**result, "request_id": request_id}
+    finally:
+        stage = timing.stage
+        try:
+            timings = timing.finish()
+            if result is not None:
+                result.update(stage_timings=timings, stage_counts=timing.counts)
+            logger.info("信号跟踪 request_id=%s view=%s cohort=%s requested=%s as_of=%s "
+                        "status=%s last_stage=%s stage_ms=%s counts=%s",
+                        request_id, view, timing.cohort, requested, timing.as_of,
+                        "ok" if result is not None else "error", stage, timings, timing.counts)
+        except Exception:
+            # Diagnostics must never replace the business result or exception.
+            pass
+    return result
+
+
+@market_router.get("/tracking")
+async def signal_tracking(signal_date: date | None = None,
+                          x_request_id: Annotated[str | None, Header()] = None):
+    try:
+        return await _timed_tracking("daily", signal_date, x_request_id, follow_up, signal_date)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 
 
 @market_router.get("/tracking/episodes")
 async def signal_episodes(view: Literal["active", "archive"] = "active",
-                          cohort: str | None = Query(default=None, pattern=r"^(latest|\d{4}-\d{2}-\d{2})$")):
-    return await asyncio.to_thread(episode_tracking, view, cohort=cohort)
+                          cohort: Annotated[str | None, Query(pattern=r"^(latest|\d{4}-\d{2}-\d{2})$")] = None,
+                          x_request_id: Annotated[str | None, Header()] = None):
+    try:
+        return await _timed_tracking(view, cohort, x_request_id, episode_tracking, view, cohort=cohort)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
 
 
 @market_router.get("/tracking/{code}")

@@ -4,9 +4,10 @@ from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
-from skills.trend.digest import select_stocks
+from skills.trend.digest import select_stocks, tracking_threshold
 from skills.trend.episode_support import bars_by_close, positive, support_exit
-from skills.trend.tracking import completed_end, performance
+from skills.trend.tracking import completed_end, performance, quote_end, shanghai_now
+from skills.trend.tracking_timing import TrackingTiming
 from tools.market.trend_data import scan_daily_inputs, scan_inputs, tracking_calendar, tracking_history
 
 ARCHIVE_SESSIONS = 20
@@ -70,7 +71,8 @@ def group_episodes(snapshots):
     return [{**episode, "in_latest_scan": episode["last_seen"] == latest} for episode in episodes]
 
 
-def _exit_times(episodes, calendar, end):
+def _exit_times(episodes, calendar, end, timing):
+    timing.start("exit_prepare")
     # Load at most two adjacent 20-session windows per group, including for archive views.
     sessions = {day: i for i, day in enumerate(calendar)}
     cohorts = {}
@@ -90,8 +92,12 @@ def _exit_times(episodes, calendar, end):
             by_code.setdefault(row["ts_code"], []).append(row)
         for offset in range(0, len(codes), 200):
             batch = codes[offset:offset + 200]
+            timing.counts["exit_batches"] += 1
+            timing.start("exit_daily")
             daily = bars_by_close(scan_daily_inputs(batch, start, cutoff))
+            timing.start("exit_minute")
             minute = bars_by_close(scan_inputs(batch, start, cutoff))
+            timing.start("exit_compute")
             for code in batch:
                 for row in by_code[code]:
                     index = sessions[row["first_seen"]]
@@ -99,21 +105,33 @@ def _exit_times(episodes, calendar, end):
                     retired_at = support_exit(row, days, cutoff, daily, minute)
                     if retired_at:
                         exits[row["episode_id"]] = retired_at
+            timing.start("exit_prepare")
     return exits
 
 
 def episode_tracking(view="active", now=None, *, cohort=None):
+    timing = TrackingTiming.current()
+    timing.start("completed_calendar")
+    now = shanghai_now(now)
     end = completed_end(now)
+    timing.as_of, timing.cohort = end, cohort
+    timing.start("tracking_history")
     snapshots = tracking_history(end)
+    timing.counts["snapshots"] = len(snapshots)
+    timing.start("group_episodes")
     episodes = group_episodes(snapshots)
+    timing.counts["episodes"] = len(episodes)
+    timing.start("calendar")
     first = min((r["first_seen"] for r in episodes), default=end[:10])
     calendar = tracking_calendar(first, end[:10]) if episodes else []
+    timing.start("classify")
     for episode in episodes:
         age = sum(day > episode["first_seen"] for day in calendar)
         episode["age_sessions"] = age
         episode["archived"] = age >= ARCHIVE_SESSIONS
     inspect = episodes if view == "archive" and not cohort else [r for r in episodes if not r["archived"]]
-    exits = _exit_times(inspect, calendar, end)
+    exits = _exit_times(inspect, calendar, end, timing)
+    timing.start("classify")
     for episode in inspect:
         if episode["episode_id"] in exits:
             episode["retired_at"] = exits[episode["episode_id"]]
@@ -122,18 +140,38 @@ def episode_tracking(view="active", now=None, *, cohort=None):
     cohorts = sorted({r["first_seen"] for r in selected}, reverse=True)
     if cohort and view == "archive" and cohorts:
         cohort = cohorts[0] if cohort == "latest" else cohort
+        timing.cohort = cohort
         selected = [r for r in selected if r["first_seen"] == cohort]
         older = [r for r in selected if r["age_sessions"] >= ARCHIVE_SESSIONS]
-        retired = _exit_times(older, calendar, end)
+        retired = _exit_times(older, calendar, end, timing)
+        timing.start("classify")
         for row in older:
             row["retired_at"] = retired.get(row["episode_id"])
     codes = sorted({r["ts_code"] for r in selected})
+    timing.counts.update(stocks=len(codes), rows=len(selected))
+    timing.start("scan_daily_inputs")
     frame = scan_daily_inputs(codes, min(r["first_seen"] for r in selected), end) if selected else None
+    timing.start("group_daily")
     groups = {code: part.to_dict(orient="records") for code, part in frame.groupby("ts_code")} if frame is not None and not frame.empty else {}
-    rows = [{**r, "follow_up": performance(groups.get(r["ts_code"], []), r["first_seen"], calendar)} for r in selected]
+    timing.start("performance")
+    thresholds = {s["run_id"]: tracking_threshold(s) for s in snapshots}
+    rows = [{**r, "threshold": thresholds[r["first_run_id"]], "quote_as_of": quote_end(groups.get(r["ts_code"])),
+             "follow_up": performance(groups.get(r["ts_code"], []), r["first_seen"], calendar)} for r in selected]
+    timing.start("summary")
     values = [r["follow_up"]["latest_return_pct"] for r in rows if r["follow_up"]["latest_return_pct"] is not None]
     occurrences = sum(len(select_stocks(snapshot)) for snapshot in snapshots)
+    rules = []
+    for row in rows:
+        if row["threshold"] not in rules:
+            rules.append(row["threshold"])
+    if not rows and snapshots:
+        latest = max(snapshots, key=lambda s: str(s["as_of"]))
+        rules.append(thresholds[latest["run_id"]])
+    signal_dates = sorted({r["first_seen"] for r in rows})
     return {"view": view, "dates": [], "data": rows, "as_of": end, "cohorts": cohorts, "cohort": cohort,
+            "query_date": str(now.date()), "signal_dates": signal_dates,
+            "thresholds": rules, "threshold": rules[0] if len(rules) == 1 else None,
+            "quote_as_of": max((r["quote_as_of"] for r in rows if r["quote_as_of"]), default=None),
             "latest_scan_date": max((str(s["as_of"])[:10] for s in snapshots), default=None),
             "scan_days": len(snapshots), "merged_occurrences": occurrences - len(episodes),
             "archive_sessions": ARCHIVE_SESSIONS,

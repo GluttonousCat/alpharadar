@@ -33,6 +33,25 @@ def score_threshold(config, minimum):
     return f"≥ {minimum:g}"
 
 
+def tracking_threshold(snapshot):
+    """Describe select_stocks' default call for this frozen snapshot."""
+    metadata = snapshot["metadata"]
+    config = metadata["config"]
+    minimum = metadata.get("tracking_min_score", 60.)
+    operator, _ = score_threshold(config, minimum).split()
+    strict = operator == "＞"
+    value = RESONANCE_MIN_SCORE if strict else minimum
+    # Preserve the actual cutoff even for historical settings beyond :g precision.
+    number = str(value).removesuffix(".0")
+    mode = "正式共振模式" if config.get("selection_mode") == MODE else "快照规则"
+    comparison = "严格大于" if strict else "含临界分"
+    scope = "观察候选和入场候选" if config.get("risk_setups") or config.get("fresh_reversal") else "入场候选"
+    return {"operator": operator, "value": value, "precision": len(number.partition(".")[2]),
+            "strict": strict, "scope": scope,
+            "label": f"评分 {operator} {number} 分（{mode}，{comparison}）",
+            "relation": f"跟踪池纳入达标的{scope}。"}
+
+
 def select_stocks(snapshot, minimum=None, observations=True, *, exclusive=False):
     cfg = snapshot["metadata"]["config"]
     if minimum is None:

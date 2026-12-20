@@ -3,21 +3,48 @@ from datetime import datetime, timedelta
 import math
 from zoneinfo import ZoneInfo
 
-from skills.trend.digest import select_stocks
+from skills.trend.digest import select_stocks, tracking_threshold
 from skills.trend.release_screen import chart_config
 from skills.trend.screen_version import is_release_config
 from skills.trend.chart_history import stock_chart as stock_detail
+from skills.trend.tracking_timing import TrackingTiming
 from tools.market.trend_data import load_dashboard, scan_daily_inputs, tracking_calendar, tracking_days
 
 HORIZONS = (1, 3, 5, 10)
 
 
-def completed_end(now=None):
+def shanghai_now(now=None):
     now = now or datetime.now(ZoneInfo("Asia/Shanghai"))
-    if now.tzinfo:
-        now = now.astimezone(ZoneInfo("Asia/Shanghai"))
+    return now.astimezone(ZoneInfo("Asia/Shanghai")) if now.tzinfo else now
+
+
+def completed_end(now=None):
+    now = shanghai_now(now)
     day = now.date() if now.hour >= 15 else (now - timedelta(days=1)).date()
-    return f"{day} 15:00:00"
+    sessions = tracking_calendar(str(day - timedelta(days=31)), str(day))
+    if not sessions:
+        raise LookupError("近期交易日历缺失，无法确认最近已完成交易日")
+    return f"{sessions[-1]} 15:00:00"
+
+
+def quote_end(bars):
+    # Both quote readers return ascending bar_end, independently of return eligibility.
+    return str(bars[-1]["bar_end"]).replace("T", " ")[:19] if bars else None
+
+
+def _previous_candidate_date(available, chosen, timing):
+    # history_days includes empty scans. Check only earlier runs, newest first,
+    # using the same prefilter and frozen selection as the daily view.
+    timing.start("previous_candidates")
+    for day in available:
+        if day["date"] >= chosen:
+            continue
+        snapshot = load_dashboard(day["run_id"], min_numeric_score=60)
+        if snapshot:
+            timing.counts["snapshots"] += 1
+            if select_stocks(snapshot):
+                return day["date"]
+    return None
 
 
 def _number(value):
@@ -85,10 +112,17 @@ def performance(bars, signal_date, calendar):
 
 
 def follow_up(signal_date=None, now=None):
+    timing = TrackingTiming.current()
+    timing.start("completed_calendar")
+    now = shanghai_now(now)
     end = completed_end(now)
+    dates = {"as_of": end, "query_date": str(now.date())}
+    timing.as_of, timing.cohort = end, signal_date
+    timing.start("tracking_days")
     days = tracking_days(end)
+    timing.counts["available_dates"] = len(days)
     if not days:
-        return {"dates": [], "data": [], "signal_date": None, "as_of": end}
+        return {"dates": [], "data": [], "signal_date": None, "quote_as_of": None, **dates}
     available = [{**d, "date": str(d["as_of"])[:10]} for d in days]
     if signal_date:
         chosen = next((d for d in available if d["date"] == str(signal_date)), None)
@@ -97,20 +131,34 @@ def follow_up(signal_date=None, now=None):
     else:
         # Prefer a cohort with at least one completed follow-up session.
         chosen = next((d for d in available if d["date"] < end[:10]), available[0])
+    timing.cohort = chosen["date"]
+    timing.start("load_dashboard")
     snapshot = load_dashboard(chosen["run_id"], min_numeric_score=60)
     if not snapshot:
         raise LookupError("历史快照不可用")
+    timing.counts["snapshots"] = 1
+    timing.start("select_stocks")
     rows = select_stocks(snapshot)
+    previous = None if rows else _previous_candidate_date(available, chosen["date"], timing)
+    timing.counts.update(stocks=len({r["ts_code"] for r in rows}), rows=len(rows))
+    timing.start("calendar")
     calendar = tracking_calendar(chosen["date"], end[:10])
+    timing.start("scan_daily_inputs")
     frame = scan_daily_inputs([r["ts_code"] for r in rows], chosen["date"], end) if rows else None
+    timing.start("group_daily")
     grouped = {code: part.to_dict(orient="records") for code, part in frame.groupby("ts_code")} if frame is not None and not frame.empty else {}
+    timing.start("performance")
     reconstructed = bool(snapshot["metadata"].get("reconstructed"))
     results = [{**r, "reconstructed": reconstructed,
+                "quote_as_of": quote_end(grouped.get(r["ts_code"])),
                 "follow_up": performance(grouped.get(r["ts_code"], []), chosen["date"], calendar)} for r in rows]
+    timing.start("summary")
     ready = [r["follow_up"]["latest_return_pct"] for r in results if r["follow_up"]["latest_return_pct"] is not None]
     return {"dates": available, "signal_date": chosen["date"], "run_id": chosen["run_id"],
             "version": snapshot.get("version"), "published_at": snapshot.get("created_at"),
-            "as_of": end, "data": results, "tracking_min_score": snapshot["metadata"].get("tracking_min_score", 60),
+            **dates, "quote_as_of": max((r["quote_as_of"] for r in results if r["quote_as_of"]), default=None),
+            "previous_candidate_date": previous, "threshold": tracking_threshold(snapshot),
+            "data": results, "tracking_min_score": snapshot["metadata"].get("tracking_min_score", 60),
             "summary": {"count": len(results), "measured": len(ready),
                         "positive": sum(v > 0 for v in ready),
                         "mean_return_pct": round(sum(ready) / len(ready), 4) if ready else None}}
@@ -120,6 +168,7 @@ def follow_up_chart(code, run_id, timeframe="1D", now=None):
     snapshot = load_dashboard(run_id, code=code)
     if not snapshot or not any(r["ts_code"] == code for r in select_stocks(snapshot)):
         raise LookupError("该股票不在所选快照的候选名单中")
+    now = shanghai_now(now)
     end = completed_end(now)
     config = snapshot["metadata"]["config"]
     source = snapshot
@@ -139,4 +188,6 @@ def follow_up_chart(code, run_id, timeframe="1D", now=None):
         bar["tracking_signal"] = str(bar["bar_end"]) == marker_end
     return {**result, "config": {"selection_mode": config["selection_mode"] if timeframe == "60F" and is_release_config(config) else "tracking"},
             "signal_date": signal_date, "run_id": run_id, "as_of": end,
+            "query_date": str(now.date()), "quote_as_of": quote_end(result["data"]),
+            "threshold": tracking_threshold(snapshot),
             "signal_close": signal_bars[-1].get("close") if signal_bars else None}

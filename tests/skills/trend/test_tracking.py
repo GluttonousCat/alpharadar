@@ -5,6 +5,8 @@ import pandas as pd
 import pytest
 
 from skills.trend import tracking
+from skills.trend.digest import export_csv, select_stocks, tracking_threshold
+from skills.trend.resonance import score_setup
 from tests.skills.trend.test_digest import row
 
 
@@ -60,9 +62,71 @@ def test_missing_calendar_does_not_invent_trading_day_counts():
     assert all(v["status"] == "missing" for v in result["horizons"].values())
 
 
-def test_only_completed_shanghai_daily_bars_are_requested():
+def test_only_completed_shanghai_daily_bars_are_requested(monkeypatch):
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda start, end: [end])
     assert tracking.completed_end(datetime(2026, 11, 17, 6, 59, tzinfo=timezone.utc)) == "2026-11-16 15:00:00"
     assert tracking.completed_end(datetime(2026, 11, 17, 7, tzinfo=timezone.utc)) == "2026-11-17 15:00:00"
+
+
+@pytest.mark.parametrize("now,expected", [
+    (datetime(2026, 12, 20, 20), "2026-12-18"),
+    (datetime(2026, 12, 21, 14, 59), "2026-12-18"),
+    (datetime(2026, 12, 21, 15), "2026-12-21"),
+    (datetime(2026, 10, 5, 16), "2026-09-30"),
+])
+def test_calendar_skips_closed_sessions(monkeypatch, now, expected):
+    days = ["2026-09-30", "2026-12-18", "2026-12-21"]
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda start, end: [d for d in days if start <= d <= end])
+    assert tracking.completed_end(now) == expected + " 15:00:00"
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *args: [])
+    with pytest.raises(LookupError, match="交易日历缺失"):
+        tracking.completed_end(now)
+
+
+def test_threshold_matches_frozen_scores_and_actual_quotes(monkeypatch):
+    day = "2026-12-10"
+    context = dict(breadth=0, board_advance=0, index_change_pct=0)
+    assert [score_setup(dict(closing_risk_pct=2, close_location=location, effort_60f=1), context)
+            for location in (.749, .750, .751)] == [None, None, 77.51]
+    source = {"run_id": "a", "as_of": day + " 15:00:00",
+              "metadata": {"config": {"selection_mode": "resonance", "risk_setups": True}},
+              "data": [row(str(n), score, eligible=True) for n, score in enumerate([77.49, 77.50, 77.51])]}
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *args: [day, "2026-12-17", "2026-12-18"])
+    monkeypatch.setattr(tracking, "tracking_days", lambda end: [{"run_id": "a", "as_of": source["as_of"]}])
+    monkeypatch.setattr(tracking, "load_dashboard", lambda *args, **kwargs: source)
+    monkeypatch.setattr(tracking, "scan_daily_inputs", lambda *args: pd.DataFrame(
+        [bar(day, ts_code="2"), bar("2026-12-17", ts_code="2")]))
+    result = tracking.follow_up(day, datetime(2026, 12, 20))
+    assert result["signal_date"] == day and result["query_date"] == "2026-12-20"
+    assert result["as_of"] == "2026-12-18 15:00:00" and result["quote_as_of"] == "2026-12-17 15:00:00"
+    assert [r["score"] for r in result["data"]] == [77.51]
+    assert result["tracking_min_score"] == 60
+    rule = result["threshold"]
+    assert rule["label"] == "评分 ＞ 77.5 分（正式共振模式，严格大于）"
+    assert (rule["operator"], rule["strict"], rule["precision"], rule["scope"]) == ("＞", True, 1, "观察候选和入场候选")
+    exported = export_csv(select_stocks(source))
+    assert "77.51" in exported and len(exported.splitlines()) == 2
+    source["metadata"]["tracking_min_score"] = 77.51
+    assert tracking_threshold(source)["operator"] == "≥" and tracking_threshold(source)["precision"] == 2
+    assert [r["score"] for r in select_stocks(source)] == [77.51]
+    source["metadata"].update(config={}, tracking_min_score=77.5)
+    assert not tracking_threshold(source)["strict"] and tracking_threshold(source)["scope"] == "入场候选"
+    assert [r["score"] for r in select_stocks(source)] == [77.51, 77.5]
+
+
+def test_empty_day_skips_earlier_empty_and_rejected_snapshots(monkeypatch):
+    days = ["2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15"]
+    snapshots = {day: {"as_of": day + " 15:00:00", "run_id": day,
+                       "metadata": {"config": {}}, "data": []} for day in days}
+    snapshots[days[1]]["data"] = [row("watch", 90, fresh=False)]
+    snapshots[days[2]]["data"] = [row("entry", 80, eligible=True)]
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *args: days[::-1])
+    monkeypatch.setattr(tracking, "tracking_days", lambda end: list(snapshots.values()))
+    monkeypatch.setattr(tracking, "load_dashboard", lambda run, **kwargs: snapshots[run])
+    result = tracking.follow_up(days[0], datetime(2026, 12, 20))
+    assert result["previous_candidate_date"] == days[2] and result["summary"]["measured"] == 0
+    assert result["quote_as_of"] is None and not result["data"]
+    assert tracking.follow_up(days[-1], datetime(2026, 12, 20))["previous_candidate_date"] is None
 
 
 def test_cohort_uses_frozen_selection_and_defaults_to_a_date_with_forward_time(monkeypatch):
@@ -96,6 +160,7 @@ def test_cohort_uses_frozen_selection_and_defaults_to_a_date_with_forward_time(m
 
 
 def test_chart_keeps_one_original_date_marker_without_new_trade_signals(monkeypatch):
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *args: ["2026-11-16"])
     snapshot = {"run_id": "old", "as_of": "2026-11-13 15:00:00",
                 "metadata": {"start": "2026-01-01", "config": {"fresh_reversal": True}}, "data": [row("600000.SH")]}
     def snapshot_for_code(run, *, code):
@@ -114,6 +179,7 @@ def test_chart_keeps_one_original_date_marker_without_new_trade_signals(monkeypa
     assert seen[0][2] == "2026-11-16 15:00:00"
     assert [r["tracking_signal"] for r in result["data"]] == [True, False]
     assert result["signal_close"] == 10.
+    assert result["quote_as_of"] == "2026-11-16 15:00:00" and result["query_date"] == "2026-11-17"
     assert all(not r["eligible"] and not r["reversal_ignition"] for r in result["data"])
     with pytest.raises(LookupError):
         tracking.follow_up_chart("600001.SH", "old")
