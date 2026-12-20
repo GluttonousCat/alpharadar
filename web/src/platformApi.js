@@ -1,4 +1,5 @@
 import { auth, authorizedFetch, request, sseStream, transportError } from './lib/http.js'
+import { decodeTracking } from './market/trackingState.js'
 
 export { auth }
 
@@ -24,7 +25,11 @@ export const platformApi = {
   halfProbeChart: (code, runId, at, options) => request('GET', `/api/v1/market/half-probes/${encodeURIComponent(code)}?${new URLSearchParams({ run_id: runId, at })}`, undefined, options),
   marketIntradayChart: (code, runId, timeframe = '60F', options = {}) => request('GET', `/api/v1/market/intraday/${encodeURIComponent(code)}?${new URLSearchParams({ run_id: runId, timeframe })}`, undefined, options),
   marketTracking: (date, options = {}) => request('GET', `/api/v1/market/tracking${date ? `?signal_date=${encodeURIComponent(date)}` : ''}`, undefined, options),
-  marketTrackingEpisodes: (view = 'active', options = {}, cohort) => request('GET', `/api/v1/market/tracking/episodes?${new URLSearchParams(cohort ? { view, cohort } : { view })}`, undefined, options),
+  marketTrackingEpisodes: (view = 'active', options = {}, cohort) => request('GET', `/api/v1/market/tracking/episodes?${new URLSearchParams(cohort ? { view, cohort } : { view })}`, undefined, options).then(decodeTracking),
+  marketTrackingEpisode: (row, report, options = {}) => {
+    const query = new URLSearchParams({ ts_code: row.ts_code, as_of: report.as_of.slice(0, 10), snapshot_id: report.snapshot_id })
+    return request('GET', `/api/v1/market/tracking/episodes/${encodeURIComponent(row.episode_id)}?${query}`, undefined, options)
+  },
   marketTrackingChart: (code, runId, timeframe = '1D', options = {}) => request('GET', `/api/v1/market/tracking/${encodeURIComponent(code)}?${new URLSearchParams({ run_id: runId, timeframe })}`, undefined, options),
   marketStock: (code, runId, timeframe = '60F', options = {}) => request('GET', `/api/v1/market/dashboard/${encodeURIComponent(code)}?${new URLSearchParams({timeframe, ...(runId ? {run_id: runId} : {})})}`, undefined, options),
   login: (username, password) =>

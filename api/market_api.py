@@ -6,7 +6,7 @@ from time import perf_counter
 from datetime import date
 from uuid import UUID, uuid4
 from typing import Annotated, Literal
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Path, Query
 from core.logger import get_logger
 from tools.market.limit_snapshots import limit_dashboard
 from tools.market.queries import query_intraday, stock_industries
@@ -15,7 +15,7 @@ from skills.trend.screen_version import is_release_config
 from skills.trend.service import dashboard, freshness
 from skills.trend.chart_history import stock_chart as stock_detail
 from skills.trend.tracking import follow_up, follow_up_chart
-from skills.trend.episodes import episode_tracking
+from skills.trend.episodes import episode_detail, episode_tracking
 from skills.trend.tracking_timing import TrackingTiming
 from skills.trend.intraday import dashboard as intraday_dashboard, chart as intraday_chart
 from skills.trend.intraday import half_probe_chart
@@ -115,7 +115,19 @@ async def signal_episodes(view: Literal["active", "archive"] = "active",
                           cohort: Annotated[str | None, Query(pattern=r"^(latest|\d{4}-\d{2}-\d{2})$")] = None,
                           x_request_id: Annotated[str | None, Header()] = None):
     try:
-        return await _timed_tracking(view, cohort, x_request_id, episode_tracking, view, cohort=cohort)
+        return await _timed_tracking(view, cohort, x_request_id, episode_tracking, view, cohort=cohort, compact=True)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@market_router.get("/tracking/episodes/{episode_id}")
+async def signal_episode_detail(
+    episode_id: Annotated[str, Path(pattern=r"^[0-9a-f]{24}$")],
+    ts_code: str, as_of: date, snapshot_id: Annotated[str, Query(pattern=r"^[0-9a-f]{24}$")],
+):
+    _validate_stock_code(ts_code)
+    try:
+        return await asyncio.to_thread(episode_detail, episode_id, ts_code, as_of, snapshot_id)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 

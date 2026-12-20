@@ -179,6 +179,69 @@ python -m skills.trend.compare_tracking --allow-configured-db-readonly --view ar
 
 `--cohort` 也接受具体日期或 `all`。核对两端 `as_of` 和实际 cohort，再检查 `diff_count=0`。按 episode_id 和重复序号匹配，同时核对行序、字段存在性、嵌套值和 JSON 类型。差异数为变化行数加变化的顶层非 data 字段数，最多列出 5 条样例，仅含轮次标识和字段名。退出码 0 表示一致，1 表示执行失败，2 表示参数或配置错误，3 表示有差异。计时和请求标识不参与业务比对。分别记录 `total_ms`、`stage_timings` 与业务正文 `serialization_ms`，与 30,000 毫秒阈值比较时还需给调度、编码、传输留余量。原 `measure_tracking` 可复测含诊断字段的编码耗时与字节数。
 
+#### 2026-12-20 F01 全量轻列表与单轮明细
+
+**问题和处理**　任务方提供的 `3bb40da` 主机基线（2026-12-18 15:00:00）为 active 5,049 行、14,325,552 字节、领域 16,350 ms、序列化 1,484 ms，latest 归档 275 行、697,265 字节。列表只先渲染 100 行，但筛选和排序使用全量。保留原筛选、合轮、归档、价格计算和汇总过程，仅在返回前投影。正式库分字段基线和新体积均待主机只读复测，active 验收线为未压缩正文小于 2,000,000 字节。
+
+- `GET /api/v1/market/tracking/episodes` 的 active 和 archive 都返回原顺序的全量 `data`。每行改为按 `columns` 排列的数组，`dictionaries` 中同名列和 `threshold` 分别索引对应字典和顶层 `thresholds`。同一 HTTP 响应带齐解码信息。页面和 platformApi 共用 `decodeTracking`，可读取旧对象行。旧版前端不能直接消费新数组，前后端需配套使用。按日复盘接口、完整领域调用和历史快照格式不变。
+- 保留轮次标识、代码、名称、板块、首见/最近日期、出现次数、交易日龄、初始及曾确认状态、确认/退出时间、最新扫描状态和开轮原因。保留首见评分、版本、重建标记、首发时间、首见 run、门限和行情截止，用于行展示、图表定位和快照说明。机会类型保留 context_pattern、pattern、family、setup_phase、startup.phase（编码为 startup_phase）、reversal_ignition 及三个提示标签，以兼容旧快照。
+- `follow_up` 按 `follow_columns` 排列。保留最新有效日期和收益、区间高低、缺失说明。四个周期保留原数值（含零）或 missing/pending。走势保留原顺序、精度和全部空点。去掉页面不读的路径日期、周期目标日期、baseline_date、baseline_close、elapsed_sessions，完整结果仍由 performance 生成。列表不再透传整个候选 payload。state、last_run_id、last_score 可从明细首末记录读取，archived 由视图体现，window_first、metrics、trend60、stop_price、setup_watch、startup 其余内容等只供原始快照和领域计算，未列入白名单的其他历史扩展字段同样不传。
+- `GET /api/v1/market/tracking/episodes/{episode_id}?ts_code=…&as_of=YYYY-MM-DD&snapshot_id=…` 使用原鉴权。按列表截止日和同一 120 个扫描日，只读目标股票，保留空扫描日并重用 select_stocks、group_episodes。核对有序 run_id 集合指纹，快照更换或轮次不存在返回 404。返回 episode_id、首见 reason 和完整 observations，不读退出行情。展开每日记录或主动点击行/查看图表时才读取，自动选中不预取。折叠区和图表共享在途请求与结果，失败局部重试。切换或刷新时取消旧请求、清空缓存，仍打开的区域随新列表重新读取。
+- `skills.trend.measure_tracking` 和 `compare_tracking` 仍测完整领域结果。下列验收脚本在一次领域调用中捕获投影前后结果，使用同一组诊断值、FastAPI JSON 编码及 UTF-8 字节口径，输出字段名和聚合统计，不打印业务行。检查 rows、counts、summary、order_equal、header_equal 和 after.bytes。退出码 1 表示运行错误，2 表示参数错误，3 表示行序或顶层字段变化，4 表示真实 active 未达体积目标。仅在获授权的稳定非生产副本运行带只读开关的命令。
+
+```powershell
+.venv\Scripts\python.exe -m web.scripts.measure_tracking_payload --synthetic
+.venv\Scripts\python.exe -m web.scripts.measure_tracking_payload --allow-configured-db-readonly --view active --as-of 2026-12-18
+.venv\Scripts\python.exe -m web.scripts.measure_tracking_payload --allow-configured-db-readonly --view archive --as-of 2026-12-18
+```
+
+**离线合成验证**　20 个工作日、5,049 个模拟代码、每轮 1–2 条观察、每条解释 180 个 ASCII 字符。沙箱 DLL 初始化失败，运行合成模式时在独立进程替换了行情与绘图等外部依赖和 pandas.isna，使用实际合轮、performance、投影和 JSON 编码。行序和非 data 顶层字段一致。下表只适用于合成输入，与主机基线不可混算。旧行计字段名、冒号和值，新行计值及字段专属字典。公用列名、顶层字段、括号和分隔符另计，诊断耗时位数会引起字节级波动。零表示该侧没有此字段，缺失值的固定列仍有编码成本。
+
+| 合成字段 | 原字节（占比） | 轻列表字节（占比） |
+| --- | ---: | ---: |
+| **合计** | **13,996,699** | **1,525,487** |
+| `follow_up` | 4,564,943 (32.614%) | 824,327 (54.037%) |
+| `observations` | 3,457,962 (24.706%) | 0 |
+| `threshold` | 1,242,054 (8.874%) | 5,049 (0.331%) |
+| `reason` | 964,359 (6.89%) | 0 |
+| `first_run_id` | 267,597 (1.912%) | 8,365 (0.548%) |
+| `last_run_id` | 262,548 (1.876%) | 0 |
+| `first_published_at` | 227,205 (1.623%) | 8,091 (0.53%) |
+| `trend60` | 212,058 (1.515%) | 0 |
+| `episode_id` | 196,911 (1.407%) | 131,274 (8.605%) |
+| `source_version` | 186,813 (1.335%) | 5,088 (0.334%) |
+| `quote_as_of` | 176,715 (1.263%) | 5,086 (0.333%) |
+| `context_pattern` | 171,666 (1.226%) | 5,085 (0.333%) |
+| `<header_and_separators>` | 168,444 (1.203%) | 169,077 (11.083%) |
+| `round_reason` | 148,698 (1.062%) | 5,104 (0.335%) |
+| `confirmed_at` | 136,323 (0.974%) | 7,845 (0.514%) |
+| `first_seen` | 126,225 (0.902%) | 7,843 (0.514%) |
+| `last_seen` | 121,176 (0.866%) | 7,829 (0.513%) |
+| `metrics` | 111,078 (0.794%) | 0 |
+| `in_latest_scan` | 110,574 (0.79%) | 24,741 (1.622%) |
+| `ts_code` | 106,029 (0.758%) | 55,539 (3.641%) |
+| `name` | 106,029 (0.758%) | 70,686 (4.634%) |
+| `reconstructed` | 106,029 (0.758%) | 25,245 (1.655%) |
+| `ever_eligible` | 100,980 (0.721%) | 20,196 (1.324%) |
+| `window_first` | 100,727 (0.72%) | 0 |
+| `last_score` | 90,882 (0.649%) | 0 |
+| `age_sessions` | 83,313 (0.595%) | 7,578 (0.497%) |
+| `board` | 80,784 (0.577%) | 5,067 (0.332%) |
+| `archived` | 80,784 (0.577%) | 0 |
+| `eligible` | 75,735 (0.541%) | 20,196 (1.324%) |
+| `state` | 75,735 (0.541%) | 0 |
+| `seen_count` | 70,686 (0.505%) | 5,049 (0.331%) |
+| `score` | 65,637 (0.469%) | 25,245 (1.655%) |
+| `reversal_ignition` | 0 | 20,196 (1.324%) |
+| `startup_phase` | 0 | 20,196 (1.324%) |
+| `local_trigger_label` | 0 | 5,077 (0.333%) |
+| `parent_trend_label` | 0 | 5,076 (0.333%) |
+| `pattern_label` | 0 | 5,071 (0.332%) |
+| `setup_phase` | 0 | 5,069 (0.332%) |
+| `retired_at` | 0 | 5,068 (0.332%) |
+| `pattern` | 0 | 5,065 (0.332%) |
+| `family` | 0 | 5,064 (0.332%) |
+
 ### 2026-12-18 M1-B / B6 隔离验收
 
 `web/scripts/pages-acceptance.mjs` 在隔离 Edge 中 mock 全部 API，未匹配请求即失败；不连接真实后端。实测左右空态一致，非筛选空态没有清筛选按钮；503 后即时 freshness 请求仅一次，显示生成提示和原重试按钮。正常追问写入 `chat:pending`、派发事件并跳转 `#chat`；模拟写入抛错时仍派发、跳转，跨页提示可见且可关闭。

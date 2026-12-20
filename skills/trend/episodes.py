@@ -10,7 +10,7 @@ from skills.trend.tracking import completed_end, performance, quote_end, shangha
 from skills.trend.tracking_timing import TrackingTiming
 from tools.market.trend_data import (
     scan_daily_inputs, scan_inputs, tracking_calendar, tracking_exit_bars, tracking_exit_factors,
-    tracking_history,
+    tracking_history, tracking_stock_history,
 )
 
 ARCHIVE_SESSIONS = 20
@@ -190,7 +190,57 @@ def _group_daily(frame, legacy):
     return groups
 
 
-def episode_tracking(view="active", now=None, *, cohort=None, legacy=False):
+def _snapshot_id(snapshots):
+    # A replacement scan can change observations without changing episode_id.
+    return sha256(json.dumps([s["run_id"] for s in snapshots]).encode()).hexdigest()[:24]
+
+
+def episode_detail(episode_id, code, as_of, snapshot_id):
+    snapshots = tracking_stock_history(f"{as_of} 15:00:00", code)
+    if _snapshot_id(snapshots) != snapshot_id:
+        raise LookupError("扫描快照已更新，请刷新跟踪列表")
+    for row in group_episodes(snapshots):
+        if row["episode_id"] == episode_id and row["ts_code"] == code:
+            return {"episode_id": episode_id, "reason": row.get("reason"),
+                    "observations": row["observations"]}
+    raise LookupError("该轮跟踪记录不存在")
+
+
+# The wire schema travels once with the rows. Keep the original values, including
+# historical score types and all opportunityFor / badge fallbacks.
+_FIELDS = ("episode_id", "ts_code", "name", "score", "eligible", "ever_eligible",
+           "seen_count", "age_sessions", "in_latest_scan", "reconstructed", "reversal_ignition")
+_SHARED = ("board", "first_seen", "last_seen", "confirmed_at", "retired_at", "round_reason",
+           "first_run_id", "first_published_at", "source_version", "quote_as_of",
+           "context_pattern", "pattern", "family", "setup_phase", "parent_trend_label",
+           "local_trigger_label", "pattern_label")
+_FOLLOW = ("latest_date", "latest_return_pct", "max_up_pct", "max_down_pct", "issue")
+
+
+def compact_episodes(report, snapshot_id):
+    """Project only after full classification, performance and summary."""
+    indexes = {key: {} for key in _SHARED}
+    data = []
+    for row in report["data"]:
+        values = [row.get(key) for key in _FIELDS]
+        for key, index in indexes.items():
+            values.append(index.setdefault(row.get(key), len(index)))
+        follow = row["follow_up"]
+        # Numbers are ready returns (including zero); missing and pending stay
+        # distinct. Preserve every path slot, including gaps, without its date.
+        horizons = {h: item["return_pct"] if item["status"] == "ready" else item["status"]
+                    for h, item in follow["horizons"].items()}
+        values.extend([(row.get("startup") or {}).get("phase"),
+                       report["thresholds"].index(row["threshold"]),
+                       [follow[key] for key in _FOLLOW] + [horizons, [p["return_pct"] for p in follow["path"]]]])
+        data.append(values)
+    return {**report, "data": data, "snapshot_id": snapshot_id,
+            "columns": [*_FIELDS, *_SHARED, "startup_phase", "threshold", "follow_up"],
+            "dictionaries": {key: list(index) for key, index in indexes.items()},
+            "follow_columns": [*_FOLLOW, "horizons", "path"]}
+
+
+def episode_tracking(view="active", now=None, *, cohort=None, legacy=False, compact=False):
     timing = TrackingTiming.current()
     timing.start("completed_calendar")
     now = shanghai_now(now)
@@ -250,7 +300,7 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False):
         latest = max(snapshots, key=lambda s: str(s["as_of"]))
         rules.append(thresholds[latest["run_id"]])
     signal_dates = sorted({r["first_seen"] for r in rows})
-    return {"view": view, "dates": [], "data": rows, "as_of": end, "cohorts": cohorts, "cohort": cohort,
+    report = {"view": view, "dates": [], "data": rows, "as_of": end, "cohorts": cohorts, "cohort": cohort,
             "query_date": str(now.date()), "signal_dates": signal_dates,
             "thresholds": rules, "threshold": rules[0] if len(rules) == 1 else None,
             "quote_as_of": max((r["quote_as_of"] for r in rows if r["quote_as_of"]), default=None),
@@ -262,3 +312,4 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False):
             "summary": {"count": len(rows), "stocks": len(codes), "measured": len(values),
                         "positive": sum(v > 0 for v in values),
                         "mean_return_pct": round(sum(values) / len(values), 4) if values else None}}
+    return compact_episodes(report, _snapshot_id(snapshots)) if compact else report

@@ -54,7 +54,7 @@ def test_timing_preserves_complete_payload_and_logs_once(frozen, monkeypatch, vi
         path, expected = "", tracking.follow_up()
     else:
         path = f"/episodes?view={view}" + ("&cohort=latest" if cohort else "")
-        expected = episodes.episode_tracking(view, cohort=cohort)
+        expected = episodes.episode_tracking(view, cohort=cohort, compact=True)
     headers = {"X-Request-ID": "a" * 32} if view == "active" else {}
     response = frozen.get("/api/v1/market/tracking" + path, headers=headers)
     assert response.status_code == 200

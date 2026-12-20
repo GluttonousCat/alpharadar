@@ -137,6 +137,62 @@ def test_full_payload_matches_legacy(history, view, cohort):
         }
 
 
+@pytest.mark.parametrize("view,cohort", [("active", None), ("archive", "latest"),
+                                         ("archive", None), ("archive", DAYS[-1])])
+def test_wire_projection_preserves_order_summary_and_display_values(history, view, cohort):
+    full = episodes.episode_tracking(view, NOW, cohort=cohort)
+    wire = episodes.episode_tracking(view, NOW, cohort=cohort, compact=True)
+    assert all(wire[key] == value for key, value in full.items() if key != "data")
+    assert len(wire["data"]) == len(full["data"])
+    assert {"reason", "observations", "metrics", "trend60"}.isdisjoint(wire["columns"])
+    assert {"episode_id", "ts_code", "name", "score", "board", "context_pattern", "pattern", "family",
+            "first_seen", "last_seen", "retired_at", "source_version", "in_latest_scan", "confirmed_at",
+            "seen_count", "round_reason", "eligible", "ever_eligible", "follow_up"} <= set(wire["columns"])
+    for i, values in enumerate(wire["data"]):
+        original = full["data"][i]
+        row = dict(zip(wire["columns"], values, strict=True))
+        for key, dictionary in wire["dictionaries"].items():
+            row[key] = dictionary[row[key]]
+        assert wire["thresholds"][row.pop("threshold")] == original["threshold"]
+        assert row.pop("startup_phase") == (original.get("startup") or {}).get("phase")
+        follow = dict(zip(wire["follow_columns"], row.pop("follow_up"), strict=True))
+        assert row == {key: original.get(key) for key in row}
+        expected = original["follow_up"]
+        assert follow.pop("path") == [point["return_pct"] for point in expected["path"]]
+        for h, value in follow.pop("horizons").items():
+            item = expected["horizons"][h]
+            assert value == (item["return_pct"] if item["status"] == "ready" else item["status"])
+        assert follow == {key: expected[key] for key in follow}
+
+
+def test_single_stock_history_filters_only_signals_and_keeps_empty_days(monkeypatch):
+    class Reader:
+        def __init__(self, *, read_only):
+            assert read_only
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def fetch_one(self, sql):
+            measure_tracking._check_statement(sql)
+            return {"name": "trend_scan"}
+
+        def fetch_all(self, sql, params):
+            measure_tracking._check_statement(sql)
+            if "stock.trend_scan" in sql:
+                assert params == (END, False, 120)
+                return [dict(run_id=d, created_at=d, as_of=d) for d in DAYS[-3:]]
+            assert "AND ts_code=%s" in sql and params == (DAYS[-3:], "600000.SH")
+            return [dict(run_id=DAYS[-1], payload=row("600000.SH"))]
+
+    monkeypatch.setattr(trend, "PgClient", Reader)
+    scans = episodes.tracking_stock_history(END, "600000.SH")
+    assert [len(scan["data"]) for scan in scans] == [0, 0, 1]
+
+
 def test_disjoint_ranges_and_batch_limit(history, monkeypatch):
     sessions = {day: i for i, day in enumerate(DAYS)}
     assert episodes._exit_windows([("A", DAYS[0]), ("A", DAYS[21])], sessions, DAYS) == [

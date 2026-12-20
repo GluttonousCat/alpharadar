@@ -1,10 +1,10 @@
 import ScreenVersionBadge from './ScreenVersionBadge'
 import IndustryLabel from './IndustryLabel'
 import { stockSearchText } from './stockList'
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { platformApi } from '../platformApi'
 import { authorizedFetch, transportError } from '../lib/http'
-import { thresholdText, trackingDates, trackingDisplay, trackingKey, trackingState, trackingSummary, trackingTime, trackingViews } from './trackingState'
+import { createEpisodeDetails, decodeTracking, thresholdText, trackingDates, trackingDisplay, trackingKey, trackingState, trackingSummary, trackingTime, trackingViews } from './trackingState'
 import OpportunityBadge from './OpportunityBadge'
 import { opportunityFor } from './opportunities'
 import TrendChart from './TrendChart'
@@ -42,7 +42,7 @@ async function readTracking(view, archiveDate, requestedDate, signal, requestId)
     || (view === 'archive' && archiveDate !== 'latest' && report.cohort !== archiveDate)) {
     throw new Error('返回的跟踪口径与所选条件不一致')
   }
-  return report
+  return decodeTracking(report)
 }
 
 function Sparkline({ path = [] }) {
@@ -68,7 +68,20 @@ function Horizon({ value }) {
 
 const rowKey = (row) => row.episode_id || row.ts_code
 
-function TrackingRow({ row, selected, onSelect, onChart, daily, signalDate, version, industries }) {
+function EpisodeContent({ row, cache, explanation = false }) {
+  const entry = useSyncExternalStore(cache.subscribe, () => cache.get(row.episode_id))
+  useEffect(() => {
+    if (!row.observations) cache.load(row)
+  }, [cache, row])
+  const data = row.observations ? row : entry?.data
+  if (entry?.error) return <span role="alert">明细读取失败 · {entry.error} <button type="button" className="btn ghost" onClick={() => cache.load(row, true)}>重试明细</button></span>
+  if (!data) return <span role="status">正在读取明细…</span>
+  if (explanation) return data.reason || '暂无筛选解释'
+  return <ul>{data.observations.map((item) => <li key={item.date} title={item.reason}><b>{item.date}</b>　{item.score}分<br />{item.eligible ? '入场候选' : '观察候选'} · {item.state}</li>)}</ul>
+}
+
+function TrackingRow({ row, selected, onSelect, onChart, daily, signalDate, version, industries, cache }) {
+  const [open, setOpen] = useState(false)
   const result = row.follow_up
   return <tr className={selected ? 'selected' : ''} onClick={onSelect}>
     <td><button className="tracking-stock" onClick={(event) => { event.stopPropagation(); onSelect() }} aria-pressed={selected}><span className="stock-name-line"><b>{row.name}</b><IndustryLabel code={row.ts_code} industries={industries} /></span><small>{row.ts_code} · {row.board}</small></button>
@@ -80,9 +93,9 @@ function TrackingRow({ row, selected, onSelect, onChart, daily, signalDate, vers
     </td>
     <td><b>{row.first_seen || signalDate}</b>
       {row.reconstructed && <small>按历史日K重筛</small>}
-      {daily ? !row.reconstructed && <small>当日发布快照</small> : <><small>最近 {row.last_seen} · {row.age_sessions}个交易日</small><small>{row.round_reason}</small><details className="tracking-history" onClick={(e) => e.stopPropagation()}>
+      {daily ? !row.reconstructed && <small>当日发布快照</small> : <><small>最近 {row.last_seen} · {row.age_sessions}个交易日</small><small>{row.round_reason}</small><details className="tracking-history" onClick={(e) => e.stopPropagation()} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary>出现 {row.seen_count} 次 · 每日记录</summary>
-        <ul>{row.observations.map((item) => <li key={item.date} title={item.reason}><b>{item.date}</b>　{item.score}分<br />{item.eligible ? '入场候选' : '观察候选'} · {item.state}</li>)}</ul>
+        {open && cache ? <EpisodeContent row={row} cache={cache} /> : <small>{open ? '等待列表更新…' : '展开后读取每日记录'}</small>}
       </details>{row.confirmed_at && <small>确认 {row.confirmed_at}</small>}</>}
     </td>
     <td><ScreenVersionBadge version={version} /> <OpportunityBadge value={row} /><small className="tracking-score">首见 {row.score} 分</small></td>
@@ -108,6 +121,7 @@ export default function SignalTracking({ revision, industries }) {
   const [board, setBoard] = useState('')
   const [sort, setSort] = useState('recent')
   const [selection, setSelection] = useState('')
+  const [opened, setOpened] = useState('')
   const [timeframe, setTimeframe] = useState('1D')
   const [chart, setChart] = useState(null)
   const [chartBusy, setChartBusy] = useState(false)
@@ -121,6 +135,11 @@ export default function SignalTracking({ revision, industries }) {
   const { entry, loading, error, previous, actions } = trackingDisplay(state, key, view)
   const report = entry?.report
   const dates = report && trackingDates(report)
+  const cache = useMemo(() => daily || loading || !report ? null : createEpisodeDetails(
+    (row, signal) => platformApi.marketTrackingEpisode(row, report, { signal }),
+  ), [daily, loading, report])
+  useEffect(() => () => cache?.clear(), [cache])
+  useEffect(() => { setOpened('') }, [key])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -161,10 +180,15 @@ export default function SignalTracking({ revision, industries }) {
       : sort === 'recent' ? String(b.first_seen || '').localeCompare(a.first_seen || '') || b.score - a.score : b.score - a.score), [report, query, group, pattern, board, sort, daily, industries])
   useEffect(() => { if (!rows.some((r) => rowKey(r) === selection)) setSelection(rows[0] ? rowKey(rows[0]) : '') }, [rows, selection])
   const selected = rows.find((r) => rowKey(r) === selection)
+  const chartOpen = selected && (daily || opened === selection)
   const summary = trackingSummary(view, report, rows.length)
   const firstSeen = selected?.first_seen || report?.signal_date
-  function showChart(row) {
+  function selectRow(row) {
     setSelection(rowKey(row))
+    setOpened(rowKey(row))
+  }
+  function showChart(row) {
+    selectRow(row)
     requestAnimationFrame(() => {
       panelRef.current?.focus({ preventScroll: true })
       panelRef.current?.scrollIntoView({ block: 'start' })
@@ -175,7 +199,7 @@ export default function SignalTracking({ revision, industries }) {
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest' })
   }
-  const code = selected?.ts_code
+  const code = chartOpen ? selected.ts_code : null
   const runId = selected?.first_run_id || report?.run_id
   const chartIdentity = runId && code ? `${runId}:${code}:${timeframe}` : ''
   // Keep an old response out of a new instrument's viewport cache.
@@ -249,10 +273,10 @@ export default function SignalTracking({ revision, industries }) {
       </div> : <div ref={listRef} className="tracking-table-wrap" tabIndex={0} role="region" aria-labelledby="tracking-heading"><table className="tracking-table" aria-label="信号跟踪记录"><thead><tr>
         <th scope="col">股票 / 本轮状态</th><th scope="col">{daily ? '入选日期' : '首见 / 最近入选'}</th><th scope="col">机会 / 首见评分</th><th scope="col">后续走势</th>
         {HORIZONS.map((h) => <th scope="col" key={h}>T+{h}<small>交易日</small></th>)}<th scope="col">最新变化<small>有效日期 / 行情截止</small></th><th scope="col">期间最高<small>相对首见价</small></th><th scope="col">期间最低<small>相对首见价</small></th>
-      </tr></thead><tbody>{rows.slice(0, visibleRows).map((r) => <TrackingRow key={rowKey(r)} row={r} selected={selection === rowKey(r)} onSelect={() => setSelection(rowKey(r))} onChart={() => showChart(r)} daily={daily} signalDate={report.signal_date} version={daily ? report.version : r.source_version} industries={industries} />)}</tbody></table>
+      </tr></thead><tbody>{rows.slice(0, visibleRows).map((r) => <TrackingRow key={rowKey(r)} row={r} selected={selection === rowKey(r)} onSelect={() => selectRow(r)} onChart={() => showChart(r)} daily={daily} signalDate={report.signal_date} version={daily ? report.version : r.source_version} industries={industries} cache={cache} />)}</tbody></table>
         {visibleRows < rows.length && <button className="btn ghost" onClick={() => setVisibleRows(n => n + 100)}>显示更多（{visibleRows} / {rows.length}）</button>}
       </div>}
-      {selected && <section ref={panelRef} tabIndex={-1} aria-labelledby="tracking-chart-heading" className="tracking-chart-panel">
+      {chartOpen && <section ref={panelRef} tabIndex={-1} aria-labelledby="tracking-chart-heading" className="tracking-chart-panel">
         <header><div style={{ minWidth: 0 }}><h3 id="tracking-chart-heading">{selected.name} <small>{selected.ts_code} · {timeframe === '1D' ? '日K' : timeframe} · 数据截至 {trackingTime(detail?.quote_as_of || detail?.data?.at(-1)?.bar_end)}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h3>
           <p>首见日 {firstSeen} · 首次{selected.eligible ? '入场候选' : '观察候选'} · {selected.score}分 <ScreenVersionBadge version={daily ? report.version : selected.source_version} /> <OpportunityBadge value={selected} /></p>
           <p>{thresholdText(selected.threshold || report.threshold || detail?.threshold)}</p></div>
@@ -266,7 +290,7 @@ export default function SignalTracking({ revision, industries }) {
         {chartError && <div className="trend-notice error" role="alert">{chartError}</div>}
         {detail?.issue && <div className="trend-notice" role="status">{detail.issue}，不能据此计算复权收益。</div>}
         <div className="tracking-chart-canvas"><TrendChart key={`${runId}:${code}`} data={detail?.data || EMPTY} stop={detail?.signal_close} stopLabel="首见价" referenceLabel="首见日" initialSignalDate={firstSeen} instrumentKey={`tracking:${chartIdentity}`} config={detail?.config || TRACKING} timeframe={timeframe} resetView={reset} focusSignal={focusSignal} />{chartBusy && <div role="status" className="tracking-loading">读取历史与后续K线…</div>}</div>
-        <p className="tracking-original">首见时的筛选解释：{selected.reason}</p>
+        <p className="tracking-original">首见时的筛选解释：{daily ? selected.reason : cache ? <EpisodeContent row={selected} cache={cache} explanation /> : '等待列表更新…'}</p>
       </section>}
       <details className="tracking-method"><summary>合并规则、统计口径与快照信息</summary>
         <p>同一股票、策略版本/参数、60F起点在连续已有扫描日入选，合为一轮。观察升级为入场保留在本轮，不重置基准；起点或策略改变、已有扫描日中断后重新入选，会新建一轮。缺失整个扫描日不会臆造退出。</p>

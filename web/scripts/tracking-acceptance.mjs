@@ -13,7 +13,7 @@ const threshold = { operator: '＞', label: '评分 ＞ 77.5 分（正式共振�
 const dates = ['2026-12-18', '2026-12-10', '2026-12-09'].map(date => ({ date, run_id: date }))
 const cutoff = { as_of: '2026-12-18 15:00:00', query_date: '2026-12-20', quote_as_of: '2026-12-17 15:00:00' }
 const rows = [1, 2].map(n => ({ name: '样本股票' + n, ts_code: '60000' + n + '.SH', first_seen: '2026-12-10',
-  score: 77.51, first_run_id: dates[1].date, episode_id: 'e' + n, observations: [], seen_count: 1, threshold,
+  score: 77.51, first_run_id: dates[1].date, episode_id: String(n).repeat(24), seen_count: 1, threshold,
   follow_up: { path: [], horizons: {}, latest_return_pct: null }, quote_as_of: cutoff.quote_as_of }))
 const bars = Array.from({ length: 1200 }, (_, i) => {
   const day = new Date(Date.UTC(2026, 11, 17 - (1199 - i)))
@@ -22,10 +22,34 @@ const bars = Array.from({ length: 1200 }, (_, i) => {
     high: 10.4 + Math.sin(i / 5) / 10, low: 9.9, volume: 100 + i, weekend: [0, 6].includes(day.getUTCDay()) }
 }).filter(bar => !bar.weekend)
 
+const requests = []
+let failDetail = true
 function fixture(url) {
+  requests.push(url.pathname)
+  if (url.pathname.includes('/tracking/episodes/')) {
+    const id = url.pathname.split('/').at(-1)
+    assert.equal(url.searchParams.get('as_of'), '2026-12-18')
+    assert.equal(url.searchParams.get('snapshot_id'), 'a'.repeat(24))
+    assert.equal(url.searchParams.get('ts_code'), rows.find(r => r.episode_id === id).ts_code)
+    return { episode_id: id, reason: '首见解释' + id[0], observations: [{ date: dates[1].date, state: '每日观察' + id[0], score: 77.51 }] }
+  }
   if (url.pathname.endsWith('/tracking/episodes')) {
     const view = url.searchParams.get('view')
-    return { ...cutoff, view, data: rows, signal_dates: [dates[1].date], threshold, summary: { stocks: 2, count: 2, measured: 0 } }
+    const list = [...rows, ...Array.from({ length: 99 }, (_, i) => ({ ...rows[0], name: '候选' + i,
+      episode_id: 'extra' + i, ts_code: 'code' + i, score: i === 98 ? 99 : 65, first_seen: i === 98 ? '2026-12-08' : '2026-12-09',
+      board: '科创板', ever_eligible: true, pattern: 'base_rebound',
+      follow_up: { ...rows[0].follow_up, latest_return_pct: i } }))]
+    const columns = ['episode_id', 'ts_code', 'name', 'first_seen', 'first_run_id', 'score', 'seen_count',
+      'ever_eligible', 'pattern', 'quote_as_of', 'board', 'threshold', 'follow_up']
+    const data = list.map(row => columns.map(key => {
+      if (key === 'board') return row.board ? 1 : 0
+      if (key === 'threshold') return 0
+      if (key === 'follow_up') return [row.follow_up.latest_return_pct, {}, []]
+      return row[key]
+    }))
+    return { ...cutoff, view, data, columns, dictionaries: { board: ['主板', '科创板'] }, thresholds: [threshold],
+      follow_columns: ['latest_return_pct', 'horizons', 'path'], snapshot_id: 'a'.repeat(24), signal_dates: [dates[1].date], threshold,
+      summary: { stocks: list.length, count: list.length, measured: 99 } }
   }
   if (url.pathname.endsWith('/tracking')) {
     const signal = url.searchParams.get('signal_date') || dates[0].date
@@ -57,6 +81,10 @@ try {
       }
       if (!url.pathname.startsWith('/api')) return route.continue()
       const json = fixture(url)
+      if (failDetail && url.pathname.endsWith('/' + rows[0].episode_id)) {
+        failDetail = false
+        return route.fulfill({ status: 503, json: { detail: '稍后再试' } })
+      }
       if (json) return route.fulfill({ json })
     }
     errors.push('Unmocked ' + url.pathname)
@@ -86,6 +114,37 @@ try {
   const checkWidth = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
     [...document.querySelectorAll('.tracking-chart-controls button, .tracking-stats p')].every(el => el.getBoundingClientRect().right <= innerWidth + 1)), true)
   await page.locator('.tracking-stock').first().waitFor()
+  assert.equal(await page.locator('.tracking-stock').count(), 100)
+  assert.equal(await page.locator('.tracking-stock').getByText('候选98').count(), 0)
+  assert.deepEqual(requests, ['/api/v1/market/tracking/episodes'])
+  const firstHistory = page.locator('.tracking-history').first()
+  await firstHistory.locator('summary').click()
+  await firstHistory.getByRole('alert').waitFor()
+  await firstHistory.screenshot({ path: output + '/retry.png' })
+  assert.equal(await page.locator('.tracking-stock').count(), 100)
+  await firstHistory.getByText('重试明细').click()
+  await firstHistory.getByText(/每日观察1/).waitFor()
+  await firstHistory.locator('summary').click()
+  await firstHistory.locator('summary').click()
+  await firstHistory.getByText(/每日观察1/).waitFor()
+  await page.getByRole('button', { name: /查看图表 · 样本股票1/ }).click()
+  await page.getByText(/首见解释1/).waitFor()
+  assert.equal(requests.filter(p => p.endsWith(rows[0].episode_id)).length, 2)
+  assert.equal(requests.filter(p => p.endsWith('/episodes')).length, 1)
+  await page.getByRole('button', { name: /查看图表 · 样本股票2/ }).click()
+  await page.getByText(/首见解释2/).waitFor()
+  for (const sort of ['score', 'return']) {
+    await page.getByLabel('跟踪排序').selectOption(sort)
+    assert.match(await page.locator('.tracking-stock').first().innerText(), /候选98/)
+  }
+  await page.getByLabel('跟踪排序').selectOption('recent')
+  await page.getByLabel('搜索跟踪股票').fill('候选98')
+  for (const [label, value] of [['跟踪候选状态', 'entry'], ['跟踪机会类型', 'base_rebound'], ['跟踪板块', '科创板']]) {
+    await page.getByLabel(label).selectOption(value)
+    assert.equal(await page.locator('.tracking-stock').count(), 1)
+    await page.getByLabel(label).selectOption('')
+  }
+  await page.getByLabel('搜索跟踪股票').fill('')
   await checkWidth()
   const sticky = await page.locator('.tracking-table-wrap').evaluate(el => {
     const first = el.querySelector('tbody td')
@@ -98,6 +157,15 @@ try {
   assert.ok(sticky)
   await button('已归档').click()
   await page.locator('.tracking-stats').getByText(threshold.label, { exact: false }).waitFor()
+  await firstHistory.locator('summary').click()
+  await firstHistory.getByText(/每日观察1/).waitFor()
+  assert.equal(requests.filter(p => p.endsWith(rows[0].episode_id)).length, 3)
+  const freshDetail = page.waitForResponse(response => response.url().includes(rows[0].episode_id))
+  await page.evaluate(() => window.mount(2))
+  await freshDetail
+  await firstHistory.getByText(/每日观察1/).waitFor()
+  assert.equal(requests.filter(p => p.endsWith(rows[0].episode_id)).length, 4)
+  await page.evaluate(() => { window.marker = null })
   await button('按日复盘').click()
   await page.getByText('该交易日快照没有达标标的').waitFor()
   assert.doesNotMatch(await text(), /今日|收盘|调整筛选|点击行|0\s*\/\s*0/)

@@ -1,6 +1,59 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { thresholdText, trackingDates, trackingKey, trackingDisplay, trackingState, trackingSummary, trackingWindow } from './trackingState.js'
+import { createEpisodeDetails, decodeTracking, thresholdText, trackingDates, trackingKey, trackingDisplay, trackingState, trackingSummary, trackingWindow } from './trackingState.js'
+import { opportunityFor } from './opportunities.js'
+
+test('decode all rows before filtering and sorting, keeping badges, zero, gaps and horizon states', () => {
+  const wire = {
+    columns: ['episode_id', 'board', 'startup_phase', 'threshold', 'score', 'follow_up'],
+    thresholds: [{ label: '原门限' }], dictionaries: { board: ['主板', '科创板'] },
+    follow_columns: ['latest_return_pct', 'horizons', 'path'],
+    data: Array.from({ length: 101 }, (_, i) => [String(i), i === 100 ? 1 : 0, 'pullback_resume', 0, i,
+      [i, { 1: 0, 3: 'missing', 5: 'pending' }, [0, null, i]]]),
+  }
+  const { data } = decodeTracking(wire)
+  assert.equal(data.length, 101)
+  assert.equal(wire.data[0][5][1][1], 0)
+  const last = data.find(r => r.board === '科创板')
+  assert.equal(data.sort((a, b) => b.follow_up.latest_return_pct - a.follow_up.latest_return_pct)[0], last)
+  assert.equal(last.episode_id, '100')
+  assert.equal(last.threshold.label, '原门限')
+  assert.equal(opportunityFor(last).key, 'trend_pullback')
+  assert.deepEqual(last.follow_up.path.map(p => p.return_pct), [0, null, 100])
+  assert.deepEqual(last.follow_up.horizons, { 1: { status: 'ready', return_pct: 0 },
+    3: { status: 'missing', return_pct: null }, 5: { status: 'pending', return_pct: null } })
+})
+
+test('disclosure and chart share a single read, retries are isolated, old responses cannot repopulate cache', async () => {
+  const a = { episode_id: 'a' }, b = { episode_id: 'b' }
+  const pending = []
+  const cache = createEpisodeDetails((row, signal) => new Promise((resolve, reject) => pending.push({ row, signal, resolve, reject })))
+  assert.equal(cache.get('a'), undefined)
+  const first = cache.load(a)
+  await cache.load(a)
+  assert.equal(pending.length, 1)
+  const second = cache.load(b)
+  pending[0].resolve({ ...a, observations: [], reason: '原说明' })
+  pending[1].reject(new Error('读取超时'))
+  await Promise.all([first, second])
+  await cache.load(a)
+  await cache.load(b)
+  assert.equal(pending.length, 2)
+  assert.equal(cache.get('b').error, '读取超时')
+  assert.equal(cache.get('a').data.reason, '原说明')
+  const retry = cache.load(b, true)
+  pending[2].resolve({ ...b, observations: [] })
+  await retry
+  assert.ok(cache.get('b').data)
+  cache.clear()
+  assert.equal(cache.get('a'), undefined)
+  const stale = cache.load(a)
+  cache.clear()
+  assert.ok(pending[3].signal.aborted)
+  pending[3].resolve({ ...a, observations: [] })
+  await stale
+  assert.equal(cache.get('a'), undefined)
+})
 
 test('tracking renders the server comparison and precision verbatim or flags a missing rule', () => {
   const rule = { operator: '＞', label: '评分 ＞ 77.5 分（正式共振模式，严格大于）', relation: '跟踪池纳入达标的观察候选和入场候选。' }

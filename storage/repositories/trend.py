@@ -354,7 +354,7 @@ def trading_days(start: str, end: str):
         )]
 
 
-def tracking_history(end: str, limit=120, *, published_only=False):
+def tracking_history(end: str, limit=120, *, published_only=False, code=None):
     """Bounded historical candidates in two reads, including empty scan days."""
     with PgClient(read_only=True) as pg:
         if not pg.fetch_one("SELECT to_regclass('stock.trend_scan') AS name")["name"]:
@@ -366,10 +366,15 @@ def tracking_history(end: str, limit=120, *, published_only=False):
             ORDER BY as_of::date DESC,as_of DESC,created_at DESC,run_id DESC LIMIT %s""", (end, published_only, limit))
         if not runs:
             return []
+        # Filter signals only. An empty scan still breaks a stock's continuity.
+        code_filter = " AND ts_code=%s" if code is not None else ""
+        params = ([r["run_id"] for r in runs],)
+        if code is not None:
+            params += (code,)
         rows = pg.fetch_all(
             f"""SELECT run_id::text,payload - ARRAY['evidence','checks','screen_events']::text[] AS payload FROM stock.trend_signal
-            WHERE run_id=ANY(%s::uuid[]) AND {TRACKING_SCORE_PREDICATE}
-            ORDER BY run_id,ts_code""", ([r["run_id"] for r in runs],))
+            WHERE run_id=ANY(%s::uuid[]) AND {TRACKING_SCORE_PREDICATE}{code_filter}
+            ORDER BY run_id,ts_code""", params)
     grouped = {r["run_id"]: [] for r in runs}
     for row in rows:
         grouped[row["run_id"]].append(row["payload"])

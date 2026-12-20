@@ -1,5 +1,66 @@
 export const trackingViews = { active: '跟踪中', archive: '已归档', daily: '按日复盘' }
 
+// Daily snapshots and older servers already return ordinary row objects.
+export function decodeTracking(report) {
+  if (!report.columns) return report
+  const { columns, dictionaries, follow_columns, data, ...header } = report
+  const fields = columns.map(key => [key, key === 'threshold' ? header.thresholds : dictionaries[key]])
+  const rows = data.map(values => {
+    const row = {}
+    fields.forEach(([key, dictionary], i) => {
+      row[key] = dictionary ? dictionary[values[i]] : values[i]
+    })
+    row.startup = { phase: row.startup_phase }
+    const follow = {}
+    follow_columns.forEach((key, i) => { follow[key] = row.follow_up[i] })
+    const horizons = {}
+    for (const [h, value] of Object.entries(follow.horizons)) {
+      horizons[h] = typeof value === 'number'
+        ? { status: 'ready', return_pct: value } : { status: value, return_pct: null }
+    }
+    follow.horizons = horizons
+    follow.path = follow.path.map(return_pct => ({ return_pct }))
+    row.follow_up = follow
+    return row
+  })
+  return { ...header, data: rows }
+}
+
+// The history disclosure and chart share pending, successful and failed reads.
+export function createEpisodeDetails(read) {
+  const entries = new Map()
+  const listeners = new Set()
+  function publish(id, entry) {
+    entries.set(id, entry)
+    listeners.forEach(listener => listener())
+  }
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    get: id => entries.get(id),
+    async load(row, retry = false) {
+      const id = row.episode_id
+      const current = entries.get(id)
+      if (current && !(retry && current.error)) return
+      const controller = new AbortController()
+      publish(id, { controller })
+      try {
+        const data = await read(row, controller.signal)
+        if (data?.episode_id !== id || !Array.isArray(data.observations)) throw new Error('返回的轮次明细不匹配')
+        if (!controller.signal.aborted) publish(id, { data })
+      } catch (error) {
+        if (!controller.signal.aborted) publish(id, { error: error.message || '无法读取明细' })
+      }
+    },
+    clear() {
+      entries.forEach(entry => entry.controller?.abort())
+      entries.clear()
+    },
+  }
+}
+
 export function thresholdText(rule) {
   if (!rule?.operator || !rule.label) return '门限待核实'
   return [rule.label, rule.relation].filter(Boolean).join(' · ')

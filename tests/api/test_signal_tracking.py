@@ -14,7 +14,8 @@ def client(auth=False):
     return TestClient(app)
 
 
-@pytest.mark.parametrize("path", ["/tracking", "/tracking/episodes", "/tracking/600000.SH?run_id=410395ca-57cc-4f10-bd62-4aeb023f223b"])
+@pytest.mark.parametrize("path", ["/tracking", "/tracking/episodes", "/tracking/episodes/" + "a" * 24,
+                                  "/tracking/600000.SH?run_id=410395ca-57cc-4f10-bd62-4aeb023f223b"])
 def test_tracking_is_authenticated(path):
     assert client(auth=True).get("/api/v1/market" + path).status_code == 401
 
@@ -48,9 +49,35 @@ def test_unavailable_history_returns_404_and_chart_is_pinned_to_run(monkeypatch)
 
 def test_static_episode_route_is_not_mistaken_for_a_stock_code(monkeypatch):
     seen = []
-    monkeypatch.setattr("api.market_api.episode_tracking", lambda view, *, cohort: seen.append((view, cohort)) or {"data": []})
+    monkeypatch.setattr("api.market_api.episode_tracking", lambda view, *, cohort, compact: seen.append((view, cohort, compact)) or {"data": []})
     c = client()
     assert c.get("/api/v1/market/tracking/episodes?view=archive").status_code == 200
     assert c.get("/api/v1/market/tracking/episodes?view=archive&cohort=latest").status_code == 200
-    assert seen == [("archive", None), ("archive", "latest")]
+    assert seen == [("archive", None, True), ("archive", "latest", True)]
     assert c.get("/api/v1/market/tracking/episodes?view=bad").status_code == 422
+
+
+def test_detail_selects_only_the_requested_round_and_rejects_stale_scans(monkeypatch):
+    from skills.trend import episodes
+    from tests.skills.trend.test_episodes import snapshot
+
+    scans = [snapshot("2026-11-10"), snapshot("2026-11-11", empty=True),
+             snapshot("2026-11-12"), snapshot("2026-11-13", eligible=True)]
+    scans[2]["data"][0]["reason"] = "首见说明"
+    scans[3]["data"][0]["reason"] = "确认说明"
+    row = episodes.group_episodes(scans)[1]
+    calls = []
+    monkeypatch.setattr(episodes, "tracking_stock_history", lambda *args: calls.append(args) or scans)
+    path = "/api/v1/market/tracking/episodes/"
+    query = dict(ts_code="600000.SH", as_of="2026-11-13", snapshot_id=episodes._snapshot_id(scans))
+    c = client()
+    assert c.get(path + "invalid", params=query).status_code == 422
+    assert c.get(path + row["episode_id"], params={**query, "ts_code": "bad"}).status_code == 422
+    assert not calls
+    response = c.get(path + row["episode_id"], params=query)
+    assert response.status_code == 200
+    assert response.json() == {field: row[field] for field in ("episode_id", "reason", "observations")}
+    assert calls == [("2026-11-13 15:00:00", "600000.SH")]
+    assert c.get(path + "0" * 24, params=query).status_code == 404
+    scans[-1]["run_id"] = "replacement"
+    assert c.get(path + row["episode_id"], params=query).status_code == 404

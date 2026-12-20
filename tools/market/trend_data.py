@@ -71,6 +71,10 @@ def tracking_history(end):
     return repository.tracking_history(end)
 
 
+def tracking_stock_history(end, code):
+    return repository.tracking_history(end, code=code)
+
+
 def published_tracking_history(end):
     return repository.tracking_history(end, published_only=True)
 
