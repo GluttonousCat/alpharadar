@@ -104,7 +104,7 @@ def market_inputs(all_codes, benchmark):
             (all_codes,),
         )
         or_yoy = pg.fetch_all(
-            "SELECT DISTINCT ON (ts_code) ts_code, or_yoy FROM fin.fina_indicator "
+            "SELECT DISTINCT ON (ts_code) ts_code, or_yoy, end_date, ann_date FROM fin.fina_indicator "
             "WHERE ts_code = ANY(%s) AND report_type = '1' "
             "ORDER BY ts_code, end_date DESC",
             (all_codes,),

@@ -3,17 +3,34 @@ import { platformApi } from './platformApi'
 import { previewQuestion, setStorage } from './lib/storage'
 import Markdownish from './components/Markdownish'
 import TableCopy from './components/TableCopy'
-import { columnClass } from './components/tableData'
+import { columnClass, visibleTableTsv } from './components/tableData'
 import useDialog from './components/useDialog'
 import ForgeModal from './chain/ForgeModal'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
-import { nodeDataDates, memberDataDates } from './chain/dataDates'
+import { DATE_PENDING, chainDataScope, evidenceText, memberShareInfo, nodeDateDiff } from './chain/dataDates'
 import './chain/chain.css'
 
 // Chain page: chain selection -> node card wall (excess/prosperity/members) -> on-demand AI streaming commentary
 function cls(v) { return v == null || v === 0 ? 'na' : v > 0 ? 'up' : 'down' }
 function fmtPct(v) { return v == null ? '—' : `${v > 0 ? '+' : ''}${v}%` }
 const TIER_CLS = { 强: 'strong', 中: 'mid', 弱: 'weak' }
+
+function ChainScope({ scope }) {
+  return <dl className="chain-scope" aria-label="数据口径">
+    {[['行情截止', scope.market], ['财报期', scope.financial], ['研报统计', scope.reports]].map(([label, text]) => (
+      <div key={label}>
+        <dt>{label}：</dt>
+        <dd>{text.split(DATE_PENDING).map((part, i) => (
+          <span key={i}>{i > 0 && <span className="chain-pending">{DATE_PENDING}</span>}{part}</span>
+        ))}</dd>
+      </div>
+    ))}
+  </dl>
+}
+
+function askLabel(mem, nodeName, info) {
+  return `追问${mem.name}（${mem.ts_code}）在「${nodeName}」环节的位置和最新观点，${info.label}`
+}
 
 function memberQuestion(mem, chainName, nodeName) {
   const chain = chainName || '当前产业链'
@@ -73,7 +90,8 @@ function QuestionDialog({ target, visible, onClose }) {
 export default function ChainView({ canEdit = false, visible = true }) {
   const [chains, setChains] = useState([])
   const [active, setActive] = useState(null)
-  const [data, setData] = useState(null)
+  const [analysis, setData] = useState(null)
+  const data = analysis?.chain?.chain_id && analysis.chain.chain_id !== active ? null : analysis
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const [aiText, setAiText] = useState('')
@@ -117,8 +135,8 @@ export default function ChainView({ canEdit = false, visible = true }) {
     // A slow analysis of the chain just left must not overwrite the one selected now.
     const controller = new AbortController()
     platformApi.chainAnalysis(active, undefined, { signal: controller.signal })
-      .then(setData)
-      .catch((e) => { if (e.name !== 'AbortError') setErr(e.message) })
+      .then(result => { if (!controller.signal.aborted) setData(result) })
+      .catch((e) => { if (!controller.signal.aborted && e.name !== 'AbortError') setErr(e.message) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,6 +194,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
   }
 
   const activeMeta = chains.find((c) => c.chain_id === active)
+  const scope = chainDataScope(data)
 
   function askMember(mem, nodeName, trigger) {
     const chainName = data?.chain?.name || activeMeta?.name || ''
@@ -224,6 +243,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
           </button>
         </div>
       </header>
+      {data && !loading && !err && <ChainScope scope={scope} />}
       <div className="chain-head">
         <div className="chain-chips">
           {chains.map((c) => (
@@ -262,8 +282,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
               const m = n.metrics || {}
               const ex = m.excess_120d
               const open = openNode === n.id
-              const dates = nodeDataDates(n)
-              const memberDates = memberDataDates(n.members)
+              const diff = nodeDateDiff(n, scope)
               const memberColumns = open && [
                 undefined, columnClass(n.members.map(m => m.tier)),
                 columnClass(n.members.map(m => m.mainbz_share)),
@@ -296,25 +315,23 @@ export default function ChainView({ canEdit = false, visible = true }) {
                     <span>近 180 天研报 <b>{n.report_heat_6m == null ? '—' : `${n.report_heat_6m} 篇`}</b></span>
                     {n.chain_mentions > 0 && <span>环节提及 <b>{n.chain_mentions}</b></span>}
                   </div>
-                  <div className="chain-time-row">
-                    <span>环节指数与财务 · 数据时点：{dates.metrics}</span>
-                    <span>研报热度 · 数据时点：{dates.reports}</span>
-                  </div>
+                  {diff && <div className="chain-diff-note">{diff}</div>}
                   {!open && <div className="chain-members">
                     {n.members.length > 0 && <span className="chain-ask-label">问预期差</span>}
-                    {n.members.slice(0, 6).map((mem) => (
-                      <button
+                    {n.members.slice(0, 6).map((mem) => {
+                      const info = memberShareInfo(mem)
+                      return <button
                         key={mem.ts_code}
                         className={`member-chip t-${TIER_CLS[mem.tier] || 'weak'}`}
-                        aria-label={`追问${mem.name}的位置和最新观点`}
+                        aria-label={askLabel(mem, n.name, info)}
                         aria-haspopup="dialog"
                         title={mem.evidence}
                         onClick={e => askMember(mem, n.name, e.currentTarget)}
                       >
                         {mem.name}
-                        {mem.mainbz_share != null && <em>{mem.mainbz_share}%</em>}
+                        {info.share && <em>主营占比 {info.share}</em>}
                       </button>
-                    ))}
+                    })}
                     {!n.members.length && <span className="text-dim">暂无匹配标的</span>}
                     {(n.members.length > 0 || n.metrics?.members_used?.length > 0) && (
                       <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={e => askNode(n, e.currentTarget)}>追问环节</button>
@@ -322,12 +339,9 @@ export default function ChainView({ canEdit = false, visible = true }) {
                   </div>}
 
                   {open && <>
-                    {n.members.length > 0 && <TableCopy tableRef={memberTable} />}
+                    {n.members.length > 0 && <TableCopy tableRef={memberTable}
+                      getText={() => evidenceText(data.chain.name, n, scope, visibleTableTsv(memberTable.current))} />}
                     <div id={`chain-evidence-${n.id}`} className="chain-evidence data-table-scroll data-table-long" role="region" aria-label={`${n.name}成员证据`} tabIndex={0}>
-                    <div className="chain-time-row">
-                      <span>成员数据 · 数据时点：{memberDates.text}</span>
-                      <span>{memberDates.note}</span>
-                    </div>
                     {n.members.length ? (
                     <table ref={memberTable} className="grid data-table chain-member-table" aria-label={`${n.name}成员证据`}>
                       <caption>左右滑动查看完整证据与操作</caption>
@@ -336,22 +350,27 @@ export default function ChainView({ canEdit = false, visible = true }) {
                           <th key={label} scope="col" className={memberColumns[i]}>{label}</th>)}</tr>
                       </thead>
                       <tbody>
-                        {n.members.map((mem) => (
-                          <tr key={mem.ts_code}>
+                        {n.members.map((mem) => {
+                          const info = memberShareInfo(mem)
+                          return <tr key={mem.ts_code}>
                             <td><strong>{mem.name}</strong><small>{mem.ts_code}</small></td>
                             <td className={memberColumns[1]}><span className={`tier-dot t-${TIER_CLS[mem.tier] || 'weak'}`}>{mem.tier}</span></td>
-                            <td className={memberColumns[2]}>{mem.mainbz_share != null ? `${mem.mainbz_share}%` : '—'}</td>
+                            <td className={memberColumns[2]}>
+                              {info.share ?? '—'}
+                              <small>{info.period}</small>
+                              <small>{info.amounts}</small>
+                            </td>
                             <td className={memberColumns[3]}>{mem.mainbz_items || '—'}</td>
                             <td className={memberColumns[4]}>{mem.report_hits ?? '—'}</td>
                             <td className={`evi ${memberColumns[5] || ''}`}>{mem.evidence || '—'}</td>
                             <td>
                               <div className="chain-row-actions">
-                                <button className="btn ghost sm" aria-label={`追问${mem.name}的位置和最新观点`} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
-                                <button className="btn ghost sm" aria-label={`在行情中查看${mem.name}`} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
+                                <button className="btn ghost sm" aria-label={askLabel(mem, n.name, info)} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
+                                <button className="btn ghost sm" aria-label={`在行情中查看${mem.name}（${n.name}），${info.label}`} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
                               </div>
                             </td>
                           </tr>
-                        ))}
+                        })}
                       </tbody>
                     </table>
                     ) : <p className="text-dim">暂无匹配标的</p>}

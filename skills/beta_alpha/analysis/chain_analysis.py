@@ -191,9 +191,18 @@ def _load_latest_mainbz() -> Dict[str, Dict]:
     return by_stock
 
 
+def _iso_date(value) -> Optional[str]:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10]).isoformat()
+    except ValueError:
+        return None
+
+
 def _map_mainbz(keywords: List[str]) -> Dict[str, Dict]:
     """Hard evidence from main-business composition: keyword hits in the latest
-    report period, P dimension (in-memory matching); ts_code -> {share, items}"""
+    report period, P dimension. Sales cover all hits, even beyond the top three."""
     data = _load_latest_mainbz()
     kws = [k.lower() for k in keywords]
     out: Dict[str, Dict] = {}
@@ -208,12 +217,14 @@ def _map_mainbz(keywords: List[str]) -> Dict[str, Dict]:
             ):  # same caliber as the original SQL: only items with share >= 5 count
                 continue
             if any(k in item.lower() for k in kws):
-                matched.append((item, share))
+                matched.append((item, share, sales))
         if matched:
             matched.sort(key=lambda x: -x[1])
             out[code] = {
-                "share": round(min(100.0, sum(s for _, s in matched)), 1),
-                "items": [i for i, _ in matched[:3]],
+                "share": round(min(100.0, sum(s for _, s, _ in matched)), 1),
+                "items": [i for i, _, _ in matched[:3]],
+                "total": round(float(d["total"]), 2),
+                "sales": round(float(sum(sales for _, _, sales in matched)), 2),
                 "end_date": d["end_date"],
             }
     return out
@@ -250,13 +261,12 @@ def _load_reports_index() -> List[Dict]:
     return rows
 
 
-def _map_reports(keywords: List[str], days: int = 365) -> Dict[str, int]:
+def _map_reports(keywords: List[str], reports: List[Dict], cutoff: date) -> Dict[str, int]:
     """Report corroboration: count of reports in the last N days whose
     tags/title hit the keywords; ts_code -> hits (in-memory matching)"""
-    cutoff = date.today() - timedelta(days=days)
     kws = [k.lower() for k in keywords]
     hits: Dict[str, int] = {}
-    for r in _load_reports_index():
+    for r in reports:
         pd_ = r.get("publish_date")
         if not pd_ or pd_ < cutoff or not r.get("ts_code"):
             continue
@@ -265,13 +275,12 @@ def _map_reports(keywords: List[str], days: int = 365) -> Dict[str, int]:
     return hits
 
 
-def _node_report_heat(keywords: List[str], days: int = 180) -> int:
+def _node_report_heat(keywords: List[str], reports: List[Dict], cutoff: date) -> int:
     """Segment report heat: count of reports in the last N days repo-wide whose
     tags/title hit the keywords (in-memory matching)"""
-    cutoff = date.today() - timedelta(days=days)
     kws = [k.lower() for k in keywords]
     n = 0
-    for r in _load_reports_index():
+    for r in reports:
         pd_ = r.get("publish_date")
         if not pd_ or pd_ < cutoff:
             continue
@@ -305,10 +314,31 @@ def _node_chain_mentions(keywords: List[str]) -> int:
 # ============================================================
 
 
-def _batch_metrics(codes_by_node: Dict[str, List[str]]) -> Dict[str, Dict]:
+def _financial_scope(codes, indicators: Dict[str, Dict]) -> Dict:
+    periods = {}
+    missing = 0
+    for code in codes:
+        row = indicators.get(code)
+        if row is None:
+            missing += 1
+            continue
+        end = _iso_date(row.get("end_date"))
+        ann = _iso_date(row.get("ann_date"))
+        period = periods.setdefault(end, {"end_date": end, "ann_date": None, "members": 0})
+        period["members"] += 1
+        if ann and ann > (period["ann_date"] or ""):
+            period["ann_date"] = ann
+    ordered = sorted(periods.values(), key=lambda p: p["end_date"] or "", reverse=True)
+    return {"periods": ordered, "missing": missing}
+
+
+def _batch_metrics(
+    codes_by_node: Dict[str, List[str]], *, financial_scope: Optional[Dict] = None
+) -> Dict[str, Dict]:
     """Compute metrics for all chain segments at once: one merged query each for
     quotes/benchmark/valuation/financials, split per segment in memory.
-    Returns {node_id: metrics}; segments with fewer than 2 constituents are skipped."""
+    Returns {node_id: metrics}; segments with fewer than 2 constituents are skipped.
+    Populate financial_scope before discarding the stock-level indicator rows."""
     if not codes_by_node:
         return {}
     all_codes = sorted({c for cs in codes_by_node.values() for c in cs})
@@ -340,9 +370,8 @@ def _batch_metrics(codes_by_node: Dict[str, List[str]]) -> Dict[str, Dict]:
     )
 
     mv_map = {r["ts_code"]: float(r["circ_mv"] or 0) for r in mv}
-    yoy_map = {
-        r["ts_code"]: float(r["or_yoy"]) for r in or_yoy if r["or_yoy"] is not None
-    }
+    indicators = {r["ts_code"]: r for r in or_yoy if r["or_yoy"] is not None}
+    yoy_map = {code: float(r["or_yoy"]) for code, r in indicators.items()}
 
     def _excess(p, b):
         return (1 + p) / (1 + b) - 1 if (p is not None and b is not None) else None
@@ -367,7 +396,14 @@ def _batch_metrics(codes_by_node: Dict[str, List[str]]) -> Dict[str, Dict]:
         port_full = float((1 + wr).prod() - 1)
         port_short = float((1 + wr.tail(EXCESS_SHORT_DAYS)).prod() - 1)
         yoy_vals = [yoy_map[c] for c in cols if c in yoy_map]
+        financial = _financial_scope(cols, indicators)
         out[node_id] = {
+            "as_of": _iso_date(wr.index[-1]),
+            "window_start": _iso_date(wr.index[0]),
+            "trading_days": len(wr),
+            "benchmark_as_of": _iso_date(bdf.index[-1]),
+            "fin_periods": financial["periods"],
+            "fin_missing": financial["missing"],
             "port_ret_120d": round(port_full * 100, 2),
             "excess_120d": round(_excess(port_full, bench_ret) * 100, 2)
             if _excess(port_full, bench_ret) is not None
@@ -380,7 +416,26 @@ def _batch_metrics(codes_by_node: Dict[str, List[str]]) -> Dict[str, Dict]:
             else None,
             "members_used": cols,
         }
+    if financial_scope is not None:
+        used = {code for metrics in out.values() for code in metrics["members_used"]}
+        financial_scope.update(_financial_scope(used, indicators))
     return out
+
+
+def _market_scope(metrics_map, node_count):
+    metrics = metrics_map.values()
+
+    def dates(key):
+        return (m[key] for m in metrics if m[key])
+
+    return {
+        "as_of": max(dates("as_of"), default=None),
+        "window_start": min(dates("window_start"), default=None),
+        "benchmark_as_of": max(dates("benchmark_as_of"), default=None),
+        "trading_days_max": max((m["trading_days"] for m in metrics), default=None),
+        "nodes_with_metrics": len(metrics_map),
+        "nodes_without_metrics": node_count - len(metrics_map),
+    }
 
 
 # ============================================================
@@ -412,12 +467,20 @@ def map_chain_members(
 
     nodes_out: List[Dict] = []
     index_members_map: Dict[str, List[str]] = {}
-    for node in chain.get("nodes", []):
-        if node_filter and node["id"] != node_filter["id"]:
-            continue
+    nodes = [
+        n for n in chain.get("nodes", [])
+        if not node_filter or n["id"] == node_filter["id"]
+    ]
+    today = date.today()
+    heat_start = today - timedelta(days=180)
+    hits_start = today - timedelta(days=365)
+    report_index = _load_reports_index() if nodes else []
+    published = [r["publish_date"] for r in report_index if r.get("publish_date")]
+    data_end = _iso_date(max(published, default=None))
+    for node in nodes:
         kws = [str(k) for k in node.get("keywords", [])]
         mainbz = _map_mainbz(kws)
-        reports = _map_reports(kws)
+        reports = _map_reports(kws, report_index, hits_start)
         sw_list = [str(s) for s in node.get("sw_l2", [])]
 
         members: List[Dict] = []
@@ -447,6 +510,9 @@ def map_chain_members(
                     "ts_code": code,
                     "name": names.get(code, code),
                     "mainbz_share": share,
+                    "mainbz_end_date": _iso_date(mb["end_date"]) if mb else None,
+                    "mainbz_total": mb["total"] if mb else None,
+                    "mainbz_sales": mb["sales"] if mb else None,
                     "mainbz_items": "/".join(mb["items"]) if mb else None,
                     "sw_industry": sw_name if sw_hit else None,
                     "report_hits": hits,
@@ -476,13 +542,14 @@ def map_chain_members(
                 "medium_count": sum(1 for m in members if m["tier"] == "中"),
                 "weak_count": sum(1 for m in members if m["tier"] == "弱"),
                 "metrics": None,
-                "report_heat_6m": _node_report_heat(kws),
+                "report_heat_6m": _node_report_heat(kws, report_index, heat_start),
                 "chain_mentions": _node_chain_mentions(kws),
             }
         )
 
     # Segment metrics computed in one batch (avoids per-segment full-table scans on daily/daily_basic)
-    metrics_map = _batch_metrics(index_members_map)
+    financial = {"periods": [], "missing": 0}
+    metrics_map = _batch_metrics(index_members_map, financial_scope=financial)
     for n in nodes_out:
         n["metrics"] = metrics_map.get(n["id"])
 
@@ -495,6 +562,17 @@ def map_chain_members(
             "edges": chain.get("edges", []),
         },
         "nodes": nodes_out,
+        "data_scope": {
+            "market": _market_scope(metrics_map, len(nodes_out)),
+            "financial": financial,
+            "reports": {
+                "heat": {"start": heat_start.isoformat(), "end": data_end},
+                "hits": {"start": hits_start.isoformat(), "end": data_end},
+                "data_start": _iso_date(min(published, default=None)),
+                "data_end": data_end,
+            },
+            "chain_mentions": {"window": None},
+        },
         "benchmark": BENCHMARK,
         "node_filter": node_filter["id"] if node_filter else None,
     }
