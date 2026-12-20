@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import { setStorage, takeQuestions, returnToSource } from '../lib/storage'
+import { CopyStockCode, marketJumpPlan, TrendScreenNote } from '../lib/capabilities'
 import QuestionPreview from './QuestionPreview'
 import ResultChart from './ResultChart'
 import { buildChartSpec, COL_LABELS, fmtDateCol } from './resultData'
@@ -97,7 +98,7 @@ function openInReports(keyword, onError) {
 
 // The data block never changes parent or key. Chart controls live in a separate,
 // terminal-only block, so appending data preserves table focus and inner scroll.
-const ResultBlock = memo(function ResultBlock({ tb, view, index, variant }) {
+const ResultBlock = memo(function ResultBlock({ tb, view, index, variant, marketPlan }) {
   const titleId = useId()
   const [mode, setMode] = useState('chart')
   const tableRef = useRef(null)
@@ -112,6 +113,7 @@ const ResultBlock = memo(function ResultBlock({ tb, view, index, variant }) {
     const row = tb.data?.find((r) => r.ts_code || r.stock_name || r.name)
     return row ? { code: row.ts_code, name: row.stock_name || row.name } : null
   }, [tb])
+  const locked = variant === 'data' && subject?.code && marketPlan.mode === 'explain'
   const title = view.caption || `数据表 ${index + 1}`
   const copyButton = table.columns.length > 0 && table.rows.length > 0 && (
     <TableCopy label="复制" getText={() => {
@@ -144,22 +146,28 @@ const ResultBlock = memo(function ResultBlock({ tb, view, index, variant }) {
           {mode === 'table' && expandButton}
         </div>
       </>}
-      {variant === 'data' && subject && <div className="chat-result-links">
-        {subject.code && <button type="button" className="btn ghost sm" onClick={() => openInMarket(subject.code, setHandoffError)}>在行情中查看{subject.name ? ` ${subject.name}` : ''}</button>}
+      {variant === 'data' && subject && <div className="chat-result-links" style={locked ? { overflowWrap: 'anywhere' } : undefined}>
+        {subject.code && <button type="button" className="btn ghost sm"
+          aria-disabled={locked || undefined}
+          aria-label={locked ? `在行情中查看${subject.name || subject.code}（当前账号未开放）` : undefined}
+          style={locked ? { color: 'var(--text-dim)', cursor: 'default' } : undefined}
+          onClick={locked ? undefined : () => openInMarket(subject.code, setHandoffError)}>在行情中查看{subject.name ? ` ${subject.name}` : ''}</button>}
+        {locked && <CopyStockCode key={subject.code} name={subject.name} code={subject.code} />}
         {subject.name && <button type="button" className="btn ghost sm" onClick={() => openInReports(subject.name, setHandoffError)}>在研报中心查看 {subject.name}</button>}
       </div>}
+      {locked && <TrendScreenNote className="chat-lock-note" hint={marketPlan.hint} />}
       {handoffError && <div className="chat-error" role="alert">{handoffError}</div>}
     </div>
   )
-}, (a, b) => a.tb === b.tb && a.view === b.view && a.index === b.index && a.variant === b.variant)
+}, (a, b) => a.tb === b.tb && a.view === b.view && a.index === b.index && a.variant === b.variant && a.marketPlan === b.marketPlan)
 
-const ChatResults = memo(function ChatResults({ tables, data, columns, variant }) {
+const ChatResults = memo(function ChatResults({ tables, data, columns, variant, marketPlan }) {
   const blocks = useMemo(() => (tables?.length ? tables : data?.length ? [{ data, columns }] : [])
     .map((tb, index) => ({ tb, index, view: resultView(tb) }))
     .filter(({ view }) => view && (variant === 'data' || view.chart)), [tables, data, columns, variant])
   if (!blocks.length) return null
   return <div className={variant === 'data' ? 'chat-data-region' : 'chat-charts-region'}>
-    {blocks.map(({ tb, view, index }) => <ResultBlock key={index} tb={tb} view={view} index={index} variant={variant} />)}
+    {blocks.map(({ tb, view, index }) => <ResultBlock key={index} tb={tb} view={view} index={index} variant={variant} marketPlan={marketPlan} />)}
   </div>
 })
 
@@ -174,7 +182,7 @@ function AnswerText({ text, streaming }) {
 
 // One transcript entry. While an answer streams only the last entry receives new props,
 // so earlier answers, their tables and charts are not rendered again for every token.
-const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry, onEdit }) {
+const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry, onEdit, marketPlan }) {
   const settled = presentationState(m) === 'settled'
   return (
     <div className={`chat-msg ${m.role}`} data-presentation-state={m.role === 'assistant' ? presentationState(m) : undefined}>
@@ -188,7 +196,7 @@ const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copie
               </div>}
             </div>
             <ResearchProgress message={m} streaming={streaming} />
-            <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="data" />
+            <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="data" marketPlan={marketPlan} />
             {(m.text || (streaming && !settled)) && <div className="chat-interpretation">
               {m.text ? <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}><AnswerText text={m.text} streaming={streaming} /></div>
                 : <div className="chat-typing" aria-label="正在生成解读"><span /><span /><span /></div>}
@@ -215,7 +223,8 @@ const RECONNECT_WINDOW_MS = 60000 // keep reconnecting this long after the last 
 // One frame of a run applied to the answer it belongs to (see harness/loop.py for the protocol).
 // Frame types this page does not know are ignored, so the server can add new ones.
 // Agent chat: natural language -> agent autonomous decision + tool loop (SSE streaming output, multi-turn follow-ups supported)
-export default function AgentChat() {
+export default function AgentChat({ user }) {
+  const marketPlan = marketJumpPlan(user)
   const workspace = useChatWorkspace()
   const { messages, draft: input } = workspace.chat
   const { setInput } = workspace
@@ -674,7 +683,7 @@ export default function AgentChat() {
         onKeyDown={(e) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) programScrollRef.current = null }}
         role="region" aria-label="对话消息" tabIndex={0}>
         <div className="chat-transcript" ref={transcriptRef}>
-        {messages.map((m, i) => <ChatMessage key={i} m={m} index={i}
+        {messages.map((m, i) => <ChatMessage key={i} m={m} index={i} marketPlan={marketPlan}
           streaming={busy && i === messages.length - 1 && m.role === 'assistant'}
           busy={busy} copied={copied === i} retryText={messages[i - 1]?.text}
           onCopy={actions.copy} onRetry={actions.retry} onEdit={actions.edit} />)}

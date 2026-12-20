@@ -3,6 +3,7 @@ import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo
 import { createPortal } from 'react-dom'
 import { platformApi } from '../platformApi'
 import { previewQuestion, takePending } from '../lib/storage'
+import { trendScreenAccess } from '../lib/capabilities'
 import { startPolling } from '../lib/polling'
 import TrendChart from './TrendChart'
 import MarketBreadth from './MarketBreadth'
@@ -62,7 +63,7 @@ function HistoryChart({ code, snapshot }) {
 export default function StockDashboard({ user }) {
   // Screening, signal tracking and the intraday watch stay with the super admin until their
   // logic is redesigned together with the quant strategy; other accounts get the two public tabs.
-  const strategyOwner = user?.is_super_admin === true
+  const strategyOwner = trendScreenAccess(user) === 'allowed'
   const [section, setSection] = useState(strategyOwner ? 'screen' : 'limits')
   const [snapshot, setSnapshot] = useState(null)
   const [freshness, setFreshness] = useState(null)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from './platformApi'
 import { previewQuestion, setStorage } from './lib/storage'
+import { CopyStockCode, marketJumpPlan, TrendScreenNote } from './lib/capabilities'
 import Markdownish from './components/Markdownish'
 import TableCopy from './components/TableCopy'
 import { columnClass, visibleTableTsv } from './components/tableData'
@@ -54,10 +55,21 @@ function goMarket(tsCode, onError) {
   return false
 }
 
-function QuestionDialog({ target, visible, onClose }) {
+function QuestionDialog({ target, visible, onClose, marketPlan }) {
   const [question, setQuestion] = useState(target.question)
   const [error, setError] = useState('')
   const ref = useDialog(visible, onClose)
+  const locked = marketPlan.mode === 'explain'
+
+  function openReports() {
+    if (!setStorage('reports:pending', JSON.stringify({ keyword: target.source.name }))) {
+      setError('无法跳转到研报中心，请手动搜索相关研报。')
+      return
+    }
+    window.dispatchEvent(new Event('reports:pending'))
+    window.location.hash = 'reports'
+    onClose()
+  }
 
   function send() {
     if (previewQuestion(target.source, question.trim(), target.trigger)) {
@@ -73,9 +85,13 @@ function QuestionDialog({ target, visible, onClose }) {
     <label htmlFor="chain-question-text">准备发送的问题</label>
     <textarea id="chain-question-text" value={question} rows={3} onChange={e => setQuestion(e.target.value)} />
     <p>下一步在智能对话中核对来源和会话，再选择排队发送或仅放入草稿。</p>
+    {target.tsCode && locked && <TrendScreenNote className="chain-lock-note" hint={marketPlan.hint} />}
     {error && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{error}</div>}
     <div className="page-actions">
-      {target.tsCode && (
+      {target.tsCode && (locked ? <>
+        <CopyStockCode name={target.source.name} code={target.tsCode} />
+        <button className="btn ghost sm" style={{ overflowWrap: 'anywhere' }} onClick={openReports}>在研报中心查看 {target.source.name}</button>
+      </> :
         <button className="btn ghost" aria-label={target.marketLabel} onClick={() => { if (goMarket(target.tsCode, setError)) onClose() }}>在行情中查看</button>
       )}
       <button className="btn ghost" onClick={onClose}>取消</button>
@@ -84,7 +100,9 @@ function QuestionDialog({ target, visible, onClose }) {
   </dialog>
 }
 
-export default function ChainView({ canEdit = false, visible = true }) {
+export default function ChainView({ canEdit = false, visible = true, user }) {
+  const marketPlan = marketJumpPlan(user)
+  const locked = marketPlan.mode === 'explain'
   const [chains, setChains] = useState([])
   const [active, setActive] = useState(null)
   const [analysis, setData] = useState(null)
@@ -335,6 +353,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
                   </div>}
 
                   {open && <>
+                    {locked && n.members.length > 0 && <TrendScreenNote className="chain-lock-note" hint={marketPlan.hint} />}
                     {n.members.length > 0 && <TableCopy tableRef={memberTable}
                       getText={() => evidenceText(data.chain.name, n, scope, visibleTableTsv(memberTable.current))} />}
                     <div id={`chain-evidence-${n.id}`} className="chain-evidence data-table-scroll data-table-long" role="region" aria-label={`${n.name}成员证据`} tabIndex={0}>
@@ -362,7 +381,12 @@ export default function ChainView({ canEdit = false, visible = true }) {
                             <td>
                               <div className="chain-row-actions">
                                 <button className="btn ghost sm" aria-label={askLabel(mem, n.name, info)} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
-                                <button className="btn ghost sm" aria-label={marketLabel(mem, n.name, info)} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
+                                <button className="btn ghost sm"
+                                  aria-label={marketLabel(mem, n.name, info) + (locked ? '（当前账号未开放）' : '')}
+                                  aria-disabled={locked || undefined}
+                                  style={locked ? { color: 'var(--text-dim)', cursor: 'default' } : undefined}
+                                  onClick={locked ? undefined : () => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
+                                {locked && <CopyStockCode name={mem.name} code={mem.ts_code} />}
                               </div>
                             </td>
                           </tr>
@@ -404,7 +428,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
         </>
       )}
 
-      {askTarget && <QuestionDialog target={askTarget} visible={visible} onClose={() => setAskTarget(null)} />}
+      {askTarget && <QuestionDialog target={askTarget} visible={visible} marketPlan={marketPlan} onClose={() => setAskTarget(null)} />}
       {canEdit && forgeOpen && (
         <ForgeModal visible={visible} onClose={() => setForgeOpen(false)} onCreated={handleCreated} />
       )}

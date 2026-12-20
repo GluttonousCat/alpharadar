@@ -247,10 +247,10 @@ export default function Platform({ user, onLogout }) {
       <main className="main" data-page={nav} data-reports-theme={reportsTheme} inert={narrow && drawerOpen} ref={mainRef} onScroll={(e) => scrollTops.current.set(navRef.current, e.currentTarget.scrollTop)}>
         {[...opened].map((key) => <div key={key} className="page-host" hidden={key !== nav}>
           <FeatureBoundary><Suspense fallback={<PageLoading />}>
-            {key === 'chat' && <AgentChat />}
+            {key === 'chat' && <AgentChat user={user} />}
             {key === 'market' && <StockDashboard key={user.username} user={user} />}
             {key === 'reports' && <Reports visible={nav === key} />}
-            {key === 'chain' && <ChainView visible={nav === key} canEdit={isAdmin} />}
+            {key === 'chain' && <ChainView visible={nav === key} canEdit={isAdmin} user={user} />}
             {key === 'quant' && <PageVisibility.Provider value={nav === key}><QuantDashboard /></PageVisibility.Provider>}
           </Suspense></FeatureBoundary>
         </div>)}
