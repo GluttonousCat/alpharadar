@@ -29,6 +29,42 @@ function pagesLabel(row) {
   return row.page_count > 0 ? `${row.page_count} 页` : '未解析'
 }
 
+function reportRowState(row) {
+  const done = row.analysis_status === 'done'
+  const org = row.org_name?.trim()
+  const target = row.target?.trim()
+  const known = [org && `机构 ${org}`, target && `标的 ${target}`].filter(Boolean).join(' · ')
+  const note = row.extraction_status === 'failed'
+    ? '提取失败，可重新分析'
+    : known || (done ? '' : '待提取机构与标的')
+  return { done, org, target, note }
+}
+
+function ReportRowDownload({ reportId }) {
+  const [downloading, setDownloading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function download(event) {
+    event.stopPropagation()
+    setDownloading(true)
+    setError('')
+    try {
+      await platformApi.downloadReport(reportId)
+    } catch (e) {
+      setError(e.message || '原件暂不可用')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return <>
+    <button type="button" className="btn ghost sm" disabled={downloading} onClick={download}>
+      {downloading ? '下载中…' : '下载原件'}
+    </button>
+    {error && <div role="alert" className="ai-error">原文下载失败，点击「下载原件」重试。{error}</div>}
+  </>
+}
+
 function identity(row) {
   return `#${row.report_id} · ${row.org_name?.trim() || '机构未标注'} · ${row.publish_date || '日期未知'}`
 }
@@ -631,8 +667,10 @@ export default function Reports({ visible = true }) {
                 </tr>
               </thead>
               <tbody>
-                {items.map((r) => (
-                  <tr key={r.report_id} onClick={(event) => {
+                {items.map((r) => {
+                  const { done, org, target, note } = reportRowState(r)
+                  const market = done && r.market?.trim()
+                  return <tr key={r.report_id} onClick={(event) => {
                     event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
                     openDetail(r.report_id, r.title)
                   }}>
@@ -646,30 +684,31 @@ export default function Reports({ visible = true }) {
                       <div className="dim" style={{ fontSize: 12 }}>
                         #{r.report_id} · {sourceLabel(r)} · {pagesLabel(r)} · 语言未知
                       </div>
+                      {note && <div className="report-row-note">{note}</div>}
                       {r.same_editions?.length > 0 && <button className="report-reset" aria-haspopup="dialog"
                         aria-label={`对比疑似同版研报 ${identity(r)}`}
                         onClick={event => { event.stopPropagation(); setComparison(r) }}>疑似同版 · 对比</button>}
                     </td>
-                    <td className="dim">{r.org_name?.trim() || '机构未标注'}</td>
+                    <td className="dim">{done && (org || '机构未标注')}</td>
                     <td>
-                      {r.target
-                        ? <span className="sym">{r.target}</span>
-                        : <span className="dim">—</span>}
+                      {done && (target
+                        ? <span className="sym">{target}</span>
+                        : <span className="dim">无标的</span>)}
                     </td>
-                    <td className="dim">{r.industry || '—'}</td>
-                    <td className="dim">{r.region || '—'}</td>
-                    <td>{r.market
-                      ? <span className="badge">{MARKET_LABEL[r.market] || r.market}</span>
-                      : <span className="dim">—</span>}</td>
-                    <td className="dim">{r.publish_date || '—'}</td>
+                    <td className="dim">{done && (r.industry?.trim() || '无行业')}</td>
+                    <td className="dim">{done && (r.region?.trim() || '无地区')}</td>
+                    <td>{done && (market
+                      ? <span className="badge">{MARKET_LABEL[market] || market}</span>
+                      : <span className="dim">无市场</span>)}</td>
+                    <td className="dim">{r.publish_date || '日期未知'}</td>
                     <td>
-                      <span className={`badge ${r.analysis_status === 'done' ? 'success' : r.analysis_status === 'failed' ? 'danger' : 'warn'}`}>
+                      <span className={`badge ${done ? 'success' : r.analysis_status === 'failed' ? 'danger' : 'warn'}`}>
                         {ANALYSIS_LABEL[r.analysis_status] || '未分析'}
                       </span>
                     </td>
                     <td>
-                      <div className="report-row-actions">
-                        {r.analysis_status === 'done' ? (
+                      <div className={`report-row-actions${done ? '' : ' with-download'}`}>
+                        {done ? (
                           <span className="report-done" aria-hidden="true">查看详情</span>
                         ) : (
                           <button className="btn ghost sm" disabled={busyId != null}
@@ -679,10 +718,11 @@ export default function Reports({ visible = true }) {
                         )}
                         <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}
                           onClick={(e) => { e.stopPropagation(); askChat(r, e.currentTarget) }}>追问</button>
+                        {!done && <ReportRowDownload reportId={r.report_id} />}
                       </div>
                     </td>
                   </tr>
-                ))}
+                })}
               </tbody>
             </table>
             <div className="pager">
