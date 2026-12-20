@@ -22,6 +22,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import PositiveInt
 
 from core.logger import get_logger
 from core.offpeak_queue import enqueue
@@ -83,12 +84,23 @@ async def report_stocks(current: TokenPayload = Depends(get_current_user)):
     return await asyncio.to_thread(catalog.report_stocks)
 
 
+@reports_router.get("/verify")
+async def verify_reports(
+    ids: list[PositiveInt] = Query(..., min_length=1, max_length=100),
+    current: TokenPayload = Depends(get_current_user),
+):
+    if max(ids) > 2147483647:
+        raise HTTPException(422, "研报编号超出范围")
+    return await asyncio.to_thread(catalog.verify_reports, ids)
+
+
 @reports_router.get("/{report_id}")
 async def report_detail(
-    report_id: int, current: TokenPayload = Depends(get_current_user)
+    report_id: int, current: TokenPayload = Depends(get_current_user),
+    citation_page: Optional[int] = Query(None, ge=1, le=2147483647),
 ):
     try:
-        return await asyncio.to_thread(catalog.report_detail, report_id=report_id)
+        return await asyncio.to_thread(catalog.report_detail, report_id=report_id, citation_page=citation_page)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
 

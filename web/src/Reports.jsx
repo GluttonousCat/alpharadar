@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
 import { frameBatcher } from './lib/frameBatch'
@@ -18,7 +19,41 @@ import './reports/reports.css'
 const REPORTS_THEME = 'alpha:reports-theme'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
-const INITIAL_FILTERS = { keyword: '', analysis: 'all', market: 'all' }
+const INITIAL_FILTERS = { keyword: '', ts_code: '', analysis: 'all', market: 'all' }
+
+function sourceLabel(row) {
+  return `${row.source || '来源未知'} · ${row.report_type || '类型未知'}`
+}
+
+function pagesLabel(row) {
+  return row.page_count > 0 ? `${row.page_count} 页` : '未解析'
+}
+
+function identity(row) {
+  return `#${row.report_id} · ${row.org_name?.trim() || '机构未标注'} · ${row.publish_date || '日期未知'}`
+}
+
+function EditionComparison({ row, onClose }) {
+  const dialog = useDialog(true, onClose)
+  return <dialog className="modal report-modal" ref={dialog} aria-label={`对比疑似同版研报 ${identity(row)}`}>
+    <div className="modal-head">
+      <h2>{row.title}</h2>
+      <button className="modal-close" onClick={onClose} aria-label={`关闭对比 ${identity(row)}`}><NavIcon name="close" /></button>
+    </div>
+    <p className="dim">标题与发布日期相同，文件可能不同。每份原件和分析均单独保留。</p>
+    <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(45%, 1fr)', gap: 12, overflowX: 'auto' }}
+      tabIndex={0} role="region" aria-label="同名研报对比">
+      {[row, ...row.same_editions].map(item => <div key={item.report_id} style={{ overflowWrap: 'anywhere' }}>
+        <strong>#{item.report_id}</strong>
+        <div>{item.org_name?.trim() || '机构未标注'}</div>
+        <div>{item.publish_date}</div>
+        <div>{sourceLabel(item)}</div>
+        <div>{pagesLabel(item)}</div>
+        <div>{item.file_size == null ? '大小未知' : `${Number(item.file_size).toLocaleString()} 字节`}</div>
+      </div>)}
+    </div>
+  </dialog>
+}
 
 function onEnter(event, submit) {
   if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -224,16 +259,64 @@ function DetailForecast({ detail }) {
   ) : legacy
 }
 
+export function CitationDetail({ row, page, quote, onClose }) {
+  const dialog = useDialog(true, onClose)
+  const [detail, setDetail] = useState(null)
+  const [error, setError] = useState('')
+  const title = row.title || `研报 #${row.report_id}`
+  const excerpt = detail?.page_excerpt || detail?.content_text
+  const matchedQuote = quote && excerpt?.includes(quote)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    platformApi.reportDetail(row.report_id, { signal, citationPage: page }).then(data => {
+      if (signal.aborted) return
+      if (data.report_id !== row.report_id) throw new Error('返回的研报编号与引用不符')
+      setDetail({ ...data, analysis: parseAnalysis(data.analysis_json) })
+    }).catch(e => { if (!signal.aborted) setError(e.message) })
+    return () => controller.abort()
+  }, [row.report_id, page])
+
+  return createPortal(<dialog className="modal report-modal" ref={dialog} aria-label={`${title} · ${identity(row)}`}>
+    <div className="modal-head">
+      <h2>{title}</h2>
+      <button className="modal-close" onClick={onClose} aria-label={`关闭详情 ${identity(row)}`}><NavIcon name="close" /></button>
+    </div>
+    <div className="report-meta">{identity(row)} · {sourceLabel(row)} · {pagesLabel(row)}</div>
+    {error && <div role="alert" className="ai-error">{error}</div>}
+    {!detail && !error && <div role="status">加载研报…</div>}
+    {detail && <>
+      <div className="report-text">
+        {matchedQuote && <><h3>与正文一致的摘录</h3><pre>{quote}</pre></>}
+        {!detail.page_excerpt && !matchedQuote && <p>未定位到摘录，请核对研报原文。</p>}
+        {excerpt && <>
+          <h3>{detail.page_excerpt ? `引用所指的第 ${page} 页` : '研报正文节选'}</h3>
+          <pre>{excerpt}</pre>
+        </>}
+      </div>
+      {row.has_file && <button className="btn ghost sm" aria-label={`下载原件 ${identity(row)}`}
+        onClick={() => platformApi.downloadReport(row.report_id).catch(e => setError(e.message))}>下载原件</button>}
+      <AnalysisOverview data={detail.analysis} />
+      <DetailForecast detail={detail} />
+    </>}
+  </dialog>, document.body)
+}
+
 // Reports center: Zhixingqiu (知识星球) report library + LLM extraction results
 export default function Reports({ visible = true }) {
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
+  const [code, setCode] = useState('')
+  const [comparison, setComparison] = useState(null)
+  const [matchMode, setMatchMode] = useState(null)
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const { analysis, market } = filters
   const applied = [
-    filters.keyword && `“${filters.keyword}”`,
+    filters.keyword && ((matchMode ? matchMode === 'report_id' : /^#?\d+$/.test(filters.keyword))
+      ? `编号精确匹配 #${filters.keyword.replace(/^#/, '')}` : `标题、作者或机构模糊匹配“${filters.keyword}”`),
+    filters.ts_code && `证券代码 ${filters.ts_code}`,
     analysis !== 'all' && (analysis === 'done' ? '已分析' : '未分析'),
     market !== 'all' && MARKET_LABEL[market],
   ].filter(Boolean)
@@ -266,12 +349,14 @@ export default function Reports({ visible = true }) {
     try {
       const params = {
         keyword: next.keyword || undefined, analysis: next.analysis === 'all' ? undefined : next.analysis,
+        ts_code: next.ts_code || undefined,
         market: next.market === 'all' ? undefined : next.market,
         page: p, page_size: pageSize,
       }
       const res = await platformApi.reports(params, { signal: controller.signal })
       if (controller.signal.aborted) return
       setItems(res.items || [])
+      setMatchMode(res.match_mode)
       setTotal(res.total || 0)
       setPage(p)
     } catch (e) {
@@ -306,7 +391,7 @@ export default function Reports({ visible = true }) {
       try { pending = JSON.parse(raw) } catch { return }
       if (!pending?.keyword) return
       setKeyword(pending.keyword)
-      searchRef.current?.({ keyword: pending.keyword })
+      searchRef.current?.({ keyword: pending.keyword, ts_code: '' })
     }
     take()
     window.addEventListener('reports:pending', take)
@@ -314,9 +399,11 @@ export default function Reports({ visible = true }) {
   }, [])
 
   function search(update = {}) {
-    const next = { ...filters, keyword: keyword.trim(), ...update }
+    const next = { ...filters, keyword: keyword.trim(), ts_code: code.trim().toUpperCase(), ...update }
     setFilters(next)
+    setMatchMode(null)
     setKeyword(next.keyword)
+    setCode(next.ts_code)
     setJumpInput('')
     setItems([])
     load(1, next)
@@ -439,12 +526,16 @@ export default function Reports({ visible = true }) {
           <div className="control report-keyword">
             <input
               className="report-search"
-              aria-label="搜索标题、分析师或机构"
+              aria-label="搜索标题、分析师或机构，也可输入编号或 #编号"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => onEnter(e, search)}
-              placeholder="搜索标题、分析师或机构"
+              placeholder="搜索标题、分析师或机构，或 #编号"
             />
+          </div>
+          <div className="control report-keyword">
+            <input aria-label="证券代码" placeholder="证券代码，如 000001.SZ" size={20}
+              value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => onEnter(e, search)} />
           </div>
           <div className="control">
             <select aria-label="分析状态" value={analysis} onChange={(e) => search({ analysis: e.target.value })}>
@@ -469,8 +560,9 @@ export default function Reports({ visible = true }) {
           {applied.length ? applied.join(' · ') : '全部研报'}
           {loading ? ' · 正在更新…' : !error && ` · 共 ${total.toLocaleString()} 篇`}
           {keyword.trim() !== filters.keyword && <span className="report-draft">关键词待搜索</span>}
+          {code.trim().toUpperCase() !== filters.ts_code && <span className="report-draft">证券代码待搜索</span>}
         </span>
-        {(applied.length > 0 || keyword) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
+        {(applied.length > 0 || keyword || code) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
       </div>
       {handoffError && <div className="ai-error" role="alert">{handoffError}</div>}
       <div className="report-results">
@@ -486,7 +578,7 @@ export default function Reports({ visible = true }) {
         ) : items.length === 0 ? (
           <div className="report-message">
             {page > 1 ? <><strong>本页已没有研报</strong><button className="btn ghost" onClick={() => load(1)}>返回首页</button></>
-              : applied.length ? <><strong>没有匹配的研报</strong><span>更换关键词，或清除筛选查看全部研报。</span></>
+              : applied.length ? <><strong>没有匹配的研报</strong><span>当前筛选条件下没有结果，请调整条件或清除筛选。</span></>
                 : <><strong>暂时没有可查看的研报</strong><span>新研报入库并完成正文提取后会在这里显示。</span><button className="btn ghost" onClick={() => load(1)}>刷新列表</button></>}
           </div>
         ) : (
@@ -505,14 +597,20 @@ export default function Reports({ visible = true }) {
                     openDetail(r.report_id, r.title)
                   }}>
                     <td className="report-title">
-                      <button type="button" className="report-open" aria-haspopup="dialog" title={r.title || undefined} onClick={(event) => {
+                      <button type="button" className="report-open" aria-label={`${r.title || '研报'} · ${identity(r)}`} aria-haspopup="dialog" title={r.title || undefined} onClick={(event) => {
                         event.stopPropagation()
                         openDetail(r.report_id, r.title)
                       }}>
                         {r.title || `研报 #${r.report_id}`}
                       </button>
+                      <div className="dim" style={{ fontSize: 12 }}>
+                        #{r.report_id} · {sourceLabel(r)} · {pagesLabel(r)} · 语言未知
+                      </div>
+                      {r.same_editions?.length > 0 && <button className="report-reset" aria-haspopup="dialog"
+                        aria-label={`对比疑似同版研报 ${identity(r)}`}
+                        onClick={event => { event.stopPropagation(); setComparison(r) }}>疑似同版 · 对比</button>}
                     </td>
-                    <td className="dim">{r.org_name || '—'}</td>
+                    <td className="dim">{r.org_name?.trim() || '机构未标注'}</td>
                     <td>
                       {r.target
                         ? <span className="sym">{r.target}</span>
@@ -571,6 +669,7 @@ export default function Reports({ visible = true }) {
         )}
       </div>
 
+      {visible && comparison && <EditionComparison row={comparison} onClose={() => setComparison(null)} />}
       {detail && (
         <dialog className="modal report-modal" aria-labelledby="report-detail-heading" ref={detailDialog}>
             <div className="modal-head">
@@ -601,9 +700,8 @@ export default function Reports({ visible = true }) {
                 </div>
                 {detail.downloadError && <div role="alert" className="ai-error">原文下载失败，点击「下载原文」重试。{detail.downloadError}</div>}
                 <div className="report-meta">
-                  <span>{detail.org_name || '未知机构'}</span>
+                  <span>{identity(detail)}</span>
                   <span>{detail.author || '未知作者'}</span>
-                  <span>{detail.publish_date || '日期未知'}</span>
                   <span className="badge accent">{detail.report_type || '研报'}</span>
                   {detail.market && <span className="badge">{MARKET_LABEL[detail.market] || detail.market}</span>}
                   {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}

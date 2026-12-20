@@ -1,10 +1,12 @@
 import { memo, useRef } from 'react'
 import TableCopy from './TableCopy'
 import { columnClass } from './tableData'
+import { references } from '../chat/reportReferences'
 
 // Lightweight markdown renderer (shared by AgentChat / ChainView):
 // headings/bold/lists/tables/paragraphs (table rows must be consecutive lines starting with |)
-function Markdownish({ text }) {
+function Markdownish({ text, renderReferences }) {
+  const inline = value => inlineParts(value, renderReferences)
   const lines = (text || '').split('\n')
   const out = []
   let i = 0
@@ -26,7 +28,7 @@ function Markdownish({ text }) {
         block.push(lines[i].trim())
         i++
       }
-      out.push(<MdTable key={k++} block={block} />)
+      out.push(<MdTable key={k++} block={block} inline={inline} />)
       continue
     }
     if (!t) { out.push(<div key={k++} style={{ height: 8 }} />); i++; continue }
@@ -42,7 +44,7 @@ function Markdownish({ text }) {
 }
 
 // Markdown table: rows like "| a | b |" plus a "|---|---|" separator row
-function MdTable({ block }) {
+function MdTable({ block, inline }) {
   const tableRef = useRef(null)
   const rows = block
     .filter((l) => !/^\|?[\s:|-]+\|?$/.test(l))
@@ -69,13 +71,14 @@ function inlineText(parts = []) {
   return parts.map(part => part.props.children).join('')
 }
 
-function inline(t) {
+function inlineParts(t, render = value => value) {
   return t.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g).map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{part.slice(2, -2)}</b>
+    if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{render(part.slice(2, -2))}</b>
     if (part.startsWith('`') && part.endsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part)
+    if (link && references(link[1]).length) return <span key={i}>{render(link[1])}</span>
     if (link && /^https?:\/\//i.test(link[2])) return <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a>
-    return <span key={i}>{part}</span>
+    return <span key={i}>{render(part)}</span>
   })
 }
 

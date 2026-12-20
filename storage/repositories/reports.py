@@ -1,9 +1,39 @@
 """Report catalog persistence. HTTP and model execution stay outside storage."""
 
+import re
+from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 
 from storage.pg import PgClient
+
+
+_VISIBLE = (
+    r"(file_name ~* '\.(pdf|docx?)$' OR (file_name IS NULL AND file_path IS NULL AND content_chars > 0))"
+    " AND extraction_status <> 'pending_ocr'"
+)
+_PAGE_COUNT = "CASE WHEN p.page_count > 0 THEN p.page_count END AS page_count"
+
+
+def _same_editions(pg, rows, source):
+    """Look beyond the current page without changing the filtered list or its count."""
+    titles = {r["title"] for r in rows if (r.get("title") or "").strip() and r.get("publish_date")}
+    groups = defaultdict(list)
+    if titles:
+        visibility = "source = %s" if source else _VISIBLE
+        peers = pg.fetch_all(
+            f"""SELECT m.report_id, m.title, m.publish_date, m.org_name, m.source, m.report_type,
+                       m.file_size, {_PAGE_COUNT}
+                FROM fin.report_meta m LEFT JOIN fin.report_parse p USING (report_id)
+                WHERE title = ANY(%s) AND publish_date IS NOT NULL AND {visibility}
+                ORDER BY m.report_id DESC""",
+            (list(titles), source) if source else (list(titles),),
+        )
+        for peer in peers:
+            groups[peer["title"], peer["publish_date"]].append(peer)
+    for row in rows:
+        group = groups.get((row.get("title"), row.get("publish_date")), [])
+        row["same_editions"] = [p for p in group if p["report_id"] != row["report_id"]]
 
 
 def list_reports(
@@ -30,10 +60,14 @@ def list_reports(
     else:
         # Keep original-file and OCR visibility rules consistent with the
         # pre-refactor catalog, including the explicit-source override.
+        where.append(_VISIBLE)
+    code = (ts_code or "").strip().upper()
+    if code:
         where.append(
-            "(file_name ~* '\\.(pdf|docx?)$' OR (file_name IS NULL AND file_path IS NULL AND content_chars > 0))"
+            "(upper(trim(ts_code)) = %s OR %s = ANY(regexp_split_to_array("
+            "upper(trim(symbols)), '[[:space:]]*,[[:space:]]*')))"
         )
-        where.append("extraction_status <> 'pending_ocr'")
+        args.extend([code, code])
     if market in ("TW股", "台股"):
         where.append("market IN (%s, %s)")
         args.extend(("TW股", "台股"))
@@ -56,7 +90,16 @@ def list_reports(
         if val:
             where.append(f"(',' || COALESCE({col},'') || ',' LIKE %s)")
             args.append(f"%,{val},%")
-    if keyword:
+    keyword = (keyword or "").strip()
+    by_id = re.fullmatch(r"#?([0-9]+)", keyword)
+    if by_id:
+        digits = by_id[1].lstrip("0") or "0"
+        if len(digits) > 10 or int(digits) > 2147483647:
+            where.append("FALSE")
+        else:
+            where.append("report_id = %s")
+            args.append(int(digits))
+    elif keyword:
         where.append(
             "(title ILIKE %s OR COALESCE(author,'') ILIKE %s OR COALESCE(org_name,'') ILIKE %s)"
         )
@@ -73,26 +116,46 @@ def list_reports(
             f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {where_sql}", tuple(args)
         )["n"]
         rows = pg.fetch_all(
-            (
-                "SELECT report_id, topic_id, ts_code, title, author, org_name,"
-                "\n                       target, industry, region, market, "
-                "publish_date, report_type,\n                       source, file_name,"
-                " content_chars, extraction_status,\n                       "
-                "analysis_status, symbols, tags_industries, tags_regions,"
-                "\n                       tags_commodities, tags_themes, tags_targets,"
-                " created_at\n                FROM fin.report_meta WHERE "
-                f"{where_sql}"
-                "\n                ORDER BY COALESCE(publish_date, created_at::date) "
-                "DESC, report_id DESC\n                LIMIT %s OFFSET %s"
-            ),
+            f"""SELECT m.report_id, topic_id, ts_code, title, author, org_name, m.file_size,
+                       {_PAGE_COUNT}, target, industry, region, market, publish_date, report_type,
+                       source, file_name, content_chars, extraction_status, analysis_status,
+                       symbols, tags_industries, tags_regions, tags_commodities, tags_themes,
+                       tags_targets, m.created_at
+                FROM fin.report_meta m LEFT JOIN fin.report_parse p USING (report_id)
+                WHERE {where_sql}
+                ORDER BY COALESCE(publish_date, m.created_at::date) DESC, report_id DESC
+                LIMIT %s OFFSET %s""",
             tuple(args) + (page_size, (page - 1) * page_size),
         )
+        _same_editions(pg, rows, source)
     for r in rows:
         if r.get("publish_date"):
             r["publish_date"] = r["publish_date"].strftime("%Y-%m-%d")
         if r.get("created_at"):
             r["created_at"] = r["created_at"].strftime("%Y-%m-%d %H:%M")
-    return {"total": total, "page": page, "page_size": page_size, "items": rows}
+    return {"total": total, "page": page, "page_size": page_size, "items": rows,
+            "match_mode": "report_id" if by_id else "keyword" if keyword else None}
+
+
+def verify_reports(report_ids: list[int]):
+    ids = list(dict.fromkeys(report_ids))
+    with PgClient(read_only=True) as pg:
+        rows = pg.fetch_all(
+            f"""SELECT m.report_id, m.title, m.org_name, m.publish_date, m.source,
+                       m.report_type, m.file_path, {_PAGE_COUNT}
+                FROM fin.report_meta m LEFT JOIN fin.report_parse p USING (report_id)
+                WHERE m.report_id = ANY(%s)""",
+            (ids,),
+        )
+    found = {}
+    for row in rows:
+        path = row.pop("file_path", None)
+        try:
+            has_file = bool(path and Path(path).is_file())
+        except (OSError, ValueError):
+            has_file = False
+        found[row["report_id"]] = {**row, "exists": True, "has_file": has_file}
+    return {"items": [found.get(rid, {"report_id": rid, "exists": False}) for rid in ids]}
 
 
 def report_tags():
@@ -165,7 +228,17 @@ def _has_unverified_attachment_text(row):
     return row.get("extraction_status") in ("pending", "pending_ocr") or not (path and Path(path).is_file())
 
 
-def report_detail(report_id: int):
+def _page_excerpt(body, page):
+    markers = re.compile(r"^\[\[PDF_PAGE:([1-9]\d*)\]\][ \t]*\r?\n", re.MULTILINE)
+    for marker in markers.finditer(body):
+        if marker[1] == str(page):
+            following = markers.search(body, marker.end())
+            text = body[marker.end():following.start() if following else None].strip()
+            return text[:8000] or None
+    return None
+
+
+def report_detail(report_id: int, citation_page: Optional[int] = None):
     with PgClient(read_only=True) as pg:
         row = pg.fetch_one(
             """SELECT m.report_id, m.topic_id, m.file_id, m.ts_code, m.title, m.author,
@@ -197,7 +270,10 @@ def report_detail(report_id: int):
                 else row[k].strftime("%Y-%m-%d")
             )
     translation = row.pop("content_text_cn", None)
-    row["content_text"] = "" if _has_unverified_attachment_text(row) else (
+    hidden = _has_unverified_attachment_text(row)
+    if citation_page is not None:
+        row["page_excerpt"] = None if hidden else _page_excerpt(row.get("content_text") or "", citation_page)
+    row["content_text"] = "" if hidden else (
         translation or row.get("content_text") or ""
     )[:8000]
     row["forecasts"] = forecasts

@@ -14,6 +14,7 @@ import {
   settleQueue, restoreQueuedDraft, presentationState, updatePresentation, rebuildMessage,
 } from './runState'
 import Markdownish from '../components/Markdownish'
+import ReportAnswer from './ReportAnswer'
 import { splitStable } from '../components/markdownSplit'
 import { frameBatcher } from '../lib/frameBatch'
 import useChatWorkspace from './useChatWorkspace'
@@ -164,7 +165,7 @@ const ChatResults = memo(function ChatResults({ tables, data, columns, variant }
 
 // Finished paragraphs of a streaming answer stay memoized; only the one being written re-parses.
 function AnswerText({ text, streaming }) {
-  if (!streaming) return <AnswerMarkdown text={text} />
+  if (!streaming) return <ReportAnswer text={text} />
   const [stable, tail] = splitStable(text)
   // An empty tail still represents the final blank Markdown line. Omitting it
   // would add 8px when streaming switches to the complete renderer.

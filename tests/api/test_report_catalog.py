@@ -20,6 +20,44 @@ def client():
     return TestClient(app)
 
 
+def test_verify_reports_returns_only_requested_identities(monkeypatch, tmp_path):
+    original = tmp_path / "original.pdf"
+    original.write_bytes(b"file")
+    pg = MagicMock()
+    pg.__enter__.return_value = pg
+    pg.fetch_all.return_value = [
+        dict(report_id=8, page_count=None, file_path=str(tmp_path / "absent")),
+        dict(report_id=7, page_count=4, file_path=str(original), org_name="甲", publish_date=date(2026, 12, 1)),
+    ]
+    factory = MagicMock(return_value=pg)
+    monkeypatch.setattr(repo, "PgClient", factory)
+    http = client()
+    response = http.get("/api/reports/verify?ids=7&ids=9&ids=8&ids=7")
+    assert response.status_code == 200
+    assert response.json()["items"] == [
+        dict(report_id=7, page_count=4, org_name="甲", publish_date="2026-12-01", exists=True, has_file=True),
+        dict(report_id=9, exists=False),
+        dict(report_id=8, page_count=None, exists=True, has_file=False),
+    ]
+    factory.assert_called_once_with(read_only=True)
+    sql, args = pg.fetch_all.call_args.args
+    assert "LEFT JOIN fin.report_parse" in sql and "p.page_count > 0" in sql and args == ([7, 9, 8],)
+    for ids in ([], [0], [2**31], [1] * 101):
+        assert http.get("/api/reports/verify", params={"ids": ids}).status_code == 422
+
+
+@pytest.mark.parametrize("page, expected", [(2, None), (3, "第三页原文")])
+def test_citation_page_uses_original_before_translation_and_truncation(monkeypatch, page, expected):
+    pg = MagicMock()
+    pg.__enter__.return_value = pg
+    pg.fetch_one.return_value = dict(report_id=7, content_text_cn="译文",
+        content_text="[[PDF_PAGE:1]]\n" + "a" * 8500 + "\n[[PDF_PAGE:3]]\n第三页原文\n[[PDF_PAGE:4]]\n其他")
+    pg.fetch_all.return_value = []
+    monkeypatch.setattr(repo, "PgClient", lambda **kwargs: pg)
+    data = client().get(f"/api/reports/7?citation_page={page}").json()
+    assert data["page_excerpt"] == expected and data["content_text"] == "译文"
+
+
 def test_report_reads_execute_outside_event_loop_and_preserve_filter_contract(
     monkeypatch,
 ):
@@ -37,9 +75,10 @@ def test_report_reads_execute_outside_event_loop_and_preserve_filter_contract(
         }
 
     monkeypatch.setattr("api.reports_api.catalog.list_reports", lookup)
-    response = client().get("/api/reports?keyword=test&market=A股&page=2&page_size=15")
+    response = client().get("/api/reports?keyword=test&market=A股&ts_code=000001.SZ&page=2&page_size=15")
     assert response.status_code == 200 and response.json()["page"] == 2
     assert seen[0]["keyword"] == "test" and seen[0]["market"] == "A股"
+    assert seen[0]["ts_code"] == "000001.SZ"
 
 
 def test_detail_not_found_and_original_download_contract(tmp_path, monkeypatch):

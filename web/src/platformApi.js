@@ -77,7 +77,14 @@ export const platformApi = {
     ).toString()
     return request('GET', `/api/reports${qs ? `?${qs}` : ''}`, undefined, options)
   },
-  reportDetail: (id, options = {}) => request('GET', `/api/reports/${id}`, undefined, options),
+  verifyReports: (ids, options = {}) => {
+    const query = new URLSearchParams(ids.map(id => ['ids', String(id)]))
+    return request('GET', `/api/reports/verify?${query}`, undefined, options)
+  },
+  reportDetail: (id, { citationPage, ...options } = {}) => {
+    const query = citationPage ? `?citation_page=${encodeURIComponent(citationPage)}` : ''
+    return request('GET', `/api/reports/${id}${query}`, undefined, options)
+  },
   // Download the original report (authorized fetch blob -> browser save; returns the saved filename)
   downloadReport: async (id) => {
     const res = await authorizedFetch(`/api/reports/${id}/download`)

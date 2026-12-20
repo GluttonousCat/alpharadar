@@ -2,6 +2,7 @@
 
 from storage.repositories.reports import (
     list_reports,
+    verify_reports,
     report_tags,
     report_stocks,
     report_detail,
@@ -16,6 +17,7 @@ from storage.repositories.reports import (
 
 __all__ = [
     "list_reports",
+    "verify_reports",
     "report_tags",
     "report_stocks",
     "report_detail",
