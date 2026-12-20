@@ -2,7 +2,7 @@ import { isReleaseMode } from './chartData'
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { platformApi } from '../platformApi'
-import { setStorage, takePending } from '../lib/storage'
+import { previewQuestion, takePending } from '../lib/storage'
 import { startPolling } from '../lib/polling'
 import TrendChart from './TrendChart'
 import MarketBreadth from './MarketBreadth'
@@ -214,15 +214,13 @@ export default function StockDashboard({ user }) {
   }, [starKey, stars])
   const [jumpNotice, setJumpNotice] = useState('')
   const [chatNotice, setChatNotice] = useState('')
-  const askChat = useCallback((row) => {
+  const askChat = useCallback((row, trigger) => {
     const question = `${row.name}（${row.ts_code}）当前的结构、筛选依据和主要风险是什么？`
     setChatNotice('')
-    if (!setStorage('chat:pending', question)) {
+    if (!previewQuestion({ type: 'stock', name: row.name, ts_code: row.ts_code }, question, trigger)) {
       setChatNotice(question)
       return
     }
-    window.dispatchEvent(new Event('chat:pending'))
-    window.location.hash = 'chat'
   }, [])
   // Another page asks to open one stock here by writing { ts_code } and firing market:pending.
   useEffect(() => {
@@ -344,7 +342,7 @@ export default function StockDashboard({ user }) {
         <div className="trend-detail-panel" ref={detailRef} tabIndex={-1} role="region" aria-label={selected ? `${selected.name} 走势与筛选依据` : '个股详情'}>
           {selected ? <>
             <button className="trend-back" onClick={backToList}>返回股票列表</button>
-            <div className="trend-stock-title"><div><h2>{selected.name} <small>{selected.ts_code} · {selected.board || "未分类"}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h2><p>{selected.indices.map((i) => INDICES[i] || i).join(' / ')} <span>· 名单日期 {selected.membership_date}</span></p></div><div className="trend-selected-tags"><ScreenVersionBadge version={snapshot.version} /><OpportunityBadge value={selected} /><span className={`trend-state ${selected.eligible ? 'passed' : ''}`}>{selected.state}</span><button className="btn ghost sm" onClick={() => askChat(selected)} aria-label={`就 ${selected.name} 向智能对话追问`}>追问</button></div></div>
+            <div className="trend-stock-title"><div><h2>{selected.name} <small>{selected.ts_code} · {selected.board || "未分类"}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h2><p>{selected.indices.map((i) => INDICES[i] || i).join(' / ')} <span>· 名单日期 {selected.membership_date}</span></p></div><div className="trend-selected-tags"><ScreenVersionBadge version={snapshot.version} /><OpportunityBadge value={selected} /><span className={`trend-state ${selected.eligible ? 'passed' : ''}`}>{selected.state}</span><button className="btn ghost sm" onClick={e => askChat(selected, e.currentTarget)} aria-label={`就 ${selected.name} 向智能对话追问`}>追问</button></div></div>
             {selected.parent_trend_label && <p className="trend-parent-info"><b>母趋势：{selected.parent_trend_label}</b>{selected.parent_pullback_bars > 0 && <span> · 已观察回调 {selected.parent_pullback_bars} 根日K</span>}{selected.local_trigger_label && <span> · 触发：{selected.local_trigger_label}</span>}<small>日K背景截至 {dateLabel(selected.parent_context_end)}；保留原信号状态与风险检查。</small></p>}
             {dualMode && <p className="trend-startup-info">原信号类型：{selected.pattern_label || '等待有效形态'} · {mtfMode ? '60F趋势 → 日K入场' : `筛选周期：${SCREEN_TIMEFRAME}`}</p>}
             {freshMode && (!riskMode || selected.pattern !== 'trend_pullback') && selected.trend60?.origin && <p className="trend-startup-info">{selected.trend60.kind} · 60F起点 {dateLabel(selected.trend60.origin)} · 第 {selected.trend60.age_bars} 根 / 推进 {selected.trend60.bullish_count} 阳 · 距起点 {number(selected.trend60.gain_atr)} ATR。首阳是观察线索，须等日K确认，不代表已见底。</p>}

@@ -375,7 +375,7 @@ async function handoffs() {
   await page.locator('.chain-card-head').click()
   await fail(page.getByRole('button', { name: '在行情中查看验收公司' }), 'chain', '无法跳转到行情页，请手动搜索该股票。')
   await page.getByRole('button', { name: '追问验收公司的位置和最新观点' }).click()
-  await fail(page.getByRole('button', { name: '前往对话并提问' }), 'chain', '无法打开对话，请复制问题后到智能对话中提问。', 'Space')
+  await fail(page.getByRole('button', { name: '前往对话预览' }), 'chain', '无法打开对话，请复制问题后到智能对话中提问。', 'Space')
   await fail(page.locator('dialog').getByRole('button', { name: '在行情中查看验收公司' }), 'chain', '无法跳转到行情页，请手动搜索该股票。')
   await page.keyboard.press('Escape')
   await nav(page, 'market')
@@ -446,7 +446,7 @@ async function successes() {
     if (['question', 'dialog-market'].includes(action)) await page.getByRole('button', { name: '追问验收公司的位置和最新观点' }).click()
     const button = {
       member: () => page.getByRole('button', { name: '在行情中查看验收公司' }),
-      question: () => page.getByRole('button', { name: '前往对话并提问' }),
+      question: () => page.getByRole('button', { name: '前往对话预览' }),
       'dialog-market': () => page.locator('dialog[open]').getByRole('button', { name: '在行情中查看验收公司' }),
       report: () => page.getByRole('button', { name: /向智能对话追问/ }),
       stock: () => page.getByRole('button', { name: '就 验收公司 向智能对话追问' }),
@@ -457,6 +457,17 @@ async function successes() {
     await page.waitForURL(`**/#${destination}`)
     const evidence = await page.evaluate(() => ({ events: window.__recovery.events, writes: window.__recovery.writes.filter((key) => key.endsWith(':pending')) }))
     assert.deepEqual(evidence, { events: [pending], writes: [pending] })
+    if (destination === 'chat') {
+      const dialog = page.getByRole('dialog', { name: '追问预览' })
+      await dialog.waitFor()
+      assert.match(await dialog.innerText(), action === 'report' ? /隔离研报[\s\S]*报告 ID 1/ : /验收公司.*600001.SH/)
+      assert.equal(await calls(page, '/api/v1/agent/runs'), 0)
+      await page.keyboard.press('Escape')
+      await page.waitForURL(`**/#${hash}`)
+      const trigger = action === 'question' ? page.getByRole('button', { name: '追问验收公司的位置和最新观点' }) : button
+      await page.waitForFunction(el => document.activeElement === el, await trigger.elementHandle())
+      assert.equal(await calls(page, '/api/v1/agent/runs'), 0)
+    }
     record(`交接成功契约 ${action}`, { ...evidence, hash: `#${destination}` })
     await close(session)
   }

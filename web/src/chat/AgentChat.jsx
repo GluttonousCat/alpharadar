@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
-import { setStorage, takePending } from '../lib/storage'
+import { setStorage, takeQuestions, returnToSource } from '../lib/storage'
+import QuestionPreview from './QuestionPreview'
 import ResultChart from './ResultChart'
 import { buildChartSpec, COL_LABELS, fmtDateCol } from './resultData'
 import { chartSummary, chartTable, formatCell, tableTsv, dataScopeText, chartScopeText, longTextColumns } from './resultTable'
@@ -8,7 +9,10 @@ import ResearchProgress from './ResearchProgress'
 import { chatNumericColumns, visibleColumns } from '../components/tableData'
 import TableCopy from '../components/TableCopy'
 import { applyEvent } from './runEvents'
-import { applyToRunMessage, canContinue, queueQuestion, settleQueue, restoreQueuedDraft, presentationState, updatePresentation, rebuildMessage } from './runState'
+import {
+  applyToRunMessage, canContinue, questions, appendDraft, cancelQuestion, resumeQueue, queueQuestion,
+  settleQueue, restoreQueuedDraft, presentationState, updatePresentation, rebuildMessage,
+} from './runState'
 import Markdownish from '../components/Markdownish'
 import { splitStable } from '../components/markdownSplit'
 import { frameBatcher } from '../lib/frameBatch'
@@ -216,7 +220,11 @@ export default function AgentChat() {
   const { setInput } = workspace
   const [copied, setCopied] = useState(null)
   const [copyError, setCopyError] = useState('')
+  const [previews, setPreviews] = useState([])
+  const previewId = useRef(0)
+  const preview = previews[0]
   const [handoffError, setHandoffError] = useState('')
+  const [queueStatus, setQueueStatus] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
   // The answers being written, one per conversation: {runId, seq, close(), ...}. A run lives on
   // the server and goes on when the page closes; close() only stops following it. Keeping them
@@ -272,7 +280,10 @@ export default function AgentChat() {
   useLayoutEffect(() => {
     const el = inputRef.current
     el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
+    // A lazy chat can mount under a hidden page while the user is elsewhere.
+    // Keep its native row height until it becomes measurable again.
+    const height = el.scrollHeight
+    if (height) el.style.height = `${height}px`
   }, [input, empty])
 
   useLayoutEffect(() => {
@@ -336,24 +347,47 @@ export default function AgentChat() {
     catch { setCopyError('复制失败，请选中文字后手动复制') }
   }
 
-  // Cross-page linkage: other pages (e.g. chain-view stock chips) write chat:pending then jump here, auto-sending the question
-  // The page stays mounted, so a question can also arrive while it is open.
+  // Both lazy mount and cached-page events only open previews. Never send on receipt.
   useEffect(() => {
     let timer
     const take = () => {
       clearTimeout(timer)
-      // Defer the side effect so StrictMode's setup/cleanup replay does not
-      // consume the question and immediately abort its only request.
+      // Defer the destructive read until after StrictMode's effect replay.
       timer = setTimeout(() => {
-        const pending = takePending('chat:pending')
+        const pending = takeQuestions()
         if (!pending.ok) { setHandoffError('无法读取待发送问题，请在输入框中手动提问。'); return }
-        if (pending.value) latest.current.send(pending.value)
+        if (pending.questions.length) {
+          setHandoffError('')
+          const incoming = pending.questions.map(question => ({ ...question, id: ++previewId.current }))
+          setPreviews(items => [...items, ...incoming])
+        }
       }, 0)
     }
     take()
     window.addEventListener('chat:pending', take)
     return () => { clearTimeout(timer); window.removeEventListener('chat:pending', take) }
   }, [])
+
+  function closePreview(cancelled = false) {
+    setPreviews(items => items.slice(1))
+    if (cancelled && previews.length === 1) returnToSource(preview.origin)
+  }
+
+  async function confirmPreview({ text, mode, target, action }) {
+    if (action === 'keep') { closePreview(true); return }
+    const id = target === 'new' ? await workspace.create() : workspace.chat.id
+    if (!id) return '未新建会话。请确认移除最早的会话，或先处理其中的运行和待发问题。'
+    const chat = workspace.getChat(id)
+    if (!chat) return '目标会话已不存在，请重新选择。'
+    const consumeDraft = preview.fromInput && chat.draft === preview.draft
+    if (mode === 'draft') {
+      workspace.transformChat(id, current => appendDraft(consumeDraft ? { ...current, draft: '' } : current, text))
+    } else {
+      send(text, id, false, { action, consumeDraft })
+    }
+    closePreview()
+    if (mode === 'draft') requestAnimationFrame(() => inputRef.current?.focus())
+  }
 
   function scrollToBottom() {
     programScrollRef.current = null
@@ -386,7 +420,12 @@ export default function AgentChat() {
     if (stickRef.current) offsets.delete(workspace.chat.id)
     else offsets.set(workspace.chat.id, scrollRef.current.scrollTop)
     if (id) workspace.select(id)
-    else if (!(await workspace.create())) return
+    else if (!(await workspace.create())) {
+      const oldest = workspace.chats.at(-1)
+      if (oldest.queued || oldest.messages.at(-1)?.pending) setHandoffError('最早的会话仍有运行或待发问题，请先处理后再新建。')
+      return
+    }
+    setHandoffError('')
     if (historyOpen) closeHistory()
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true })
   }
@@ -432,18 +471,30 @@ export default function AgentChat() {
     if (question) latest.current.send(question, chatId, true)
   }
 
-  async function send(text, targetId = workspace.chat.id, automatic = false) {
+  async function send(text, targetId = workspace.chat.id, automatic = false, decision) {
     const chatId = targetId
     const chat = workspace.getChat(chatId)
     if (!chat) return
     const q = (text ?? chat.draft).trim()
     if (!q) return
-    if (following(chatId) || chat.messages.at(-1)?.pending) {
+    const waiting = following(chatId) || chat.messages.at(-1)?.pending
+    if (!automatic && !decision && chat.queued && (waiting || text == null)) {
+      const item = { id: ++previewId.current, local: true, text: q, fromInput: text == null, draft: chat.draft }
+      setPreviews(items => [...items, item])
+      return
+    }
+    const clearDraft = text == null || decision?.consumeDraft
+    const replace = decision?.action === 'replace'
+    if (waiting || (!automatic && decision && chat.queued && !replace)) {
       const run = runsRef.current.get(chatId)
-      workspace.transformChat(chatId, (current) => ({ ...queueQuestion(current, q, Boolean(run?.failed || run?.lostAt)), draft: text == null ? '' : current.draft }))
+      workspace.transformChat(chatId, (current) => ({
+        ...queueQuestion(current, q, Boolean(run?.failed || run?.lostAt), decision?.action),
+        draft: clearDraft ? '' : current.draft,
+      }))
       return
     }
     if (chatId === workspace.chat.id) {
+      setQueueStatus('')
       setCopied(null)
       setCopyError('')
       if (!automatic) scrollToBottom()
@@ -451,7 +502,8 @@ export default function AgentChat() {
     const startedAt = Date.now()
     workspace.transformChat(chatId, (current) => ({
       ...current, title: current.messages.length ? current.title : q.slice(0, 28),
-      draft: text == null ? '' : current.draft, queueNote: '',
+      draft: clearDraft ? '' : current.draft, queueNote: '',
+      queued: replace ? null : current.queued,
       messages: [...current.messages, { role: 'user', text: q }, { role: 'assistant', text: '', stage: '', startedAt, pending: true, presentationState: 'live' }].slice(-MESSAGE_LIMIT),
     }))
     const starting = { closed: false, stopping: false, close() { this.closed = true } }
@@ -465,7 +517,8 @@ export default function AgentChat() {
       if (!starting.closed) {
         updateLast(chatId, (msg) => ({ ...updatePresentation(msg, 'subscription_finalized'), pending: false, error: err.message, notice: starting.stopping ? '已停止生成' : msg.notice }))
         workspace.transformChat(chatId, (current) => {
-          const kept = err.status === 409 && !current.queued ? queueQuestion(current, q, true) : current
+          const conflict = err.status === 409 && (automatic || current.queued?.text !== q)
+          const kept = conflict ? queueQuestion(current, q, true, 'retry') : current
           return settleQueue(kept, { ...starting, failed: true })
         })
       }
@@ -582,6 +635,7 @@ export default function AgentChat() {
   }
   useLayoutEffect(() => { latest.current = { copyAnswer, editQuestion, send, setInput, stop, following, finishQueue, chatId: workspace.chat.id } })
 
+  const queues = [workspace.chat, ...workspace.chats.filter(c => c.id !== workspace.chat.id)].filter(c => c.queued)
   return (
     <div className="chat-workspace">
       {historyOpen && <button type="button" className="history-backdrop" aria-label="关闭对话历史" tabIndex={-1} onClick={closeHistory} />}
@@ -631,15 +685,27 @@ export default function AgentChat() {
           scrollToBottom()
           scrollRef.current.focus({ preventScroll: true })
         }}>↓ 回到最新</button>}
-        {workspace.chat.queued && <div className="composer-note queue-note" role="status">
-          <span>{workspace.chat.queued.paused ? '追问已保留，自动发送已暂停' : '已排队，回答结束后自动发送'}：{workspace.chat.queued.text}</span>
-          {workspace.chat.queued.paused && !busy && <button type="button" onClick={() => {
-            const q = workspace.chat.queued.text
-            workspace.updateChat(workspace.chat.id, 'queued', null)
-            send(q)
-          }}>发送</button>}
-          <button type="button" onClick={() => workspace.updateChat(workspace.chat.id, 'queued', null)}>取消</button>
+        {queues.length > 0 && <div role="status" aria-label="待发问题" style={{ maxHeight: '20dvh', overflow: 'auto' }}>
+          {queues.map(chat => questions(chat).map((q, index) => (
+            <div key={`${chat.id}-${index}`} className="composer-note queue-note" data-current={chat.id === workspace.chat.id}>
+              <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                {chat.id === workspace.chat.id ? '当前会话' : '后台会话'} · {chat.title} · {index + 1}
+                {chat.queued.paused ? ' 已暂停' : ' 已排队，回答成功后发送'}：{q}
+              </span>
+              {index === 0 && chat.queued.paused && !running.has(chat.id) && <button type="button" title="发送首条并恢复后续排队" onClick={() => {
+                if (workspace.getChat(chat.id)?.queued !== chat.queued || following(chat.id)) return
+                workspace.transformChat(chat.id, resumeQueue)
+                send(q, chat.id, true)
+              }}>发送</button>}
+              <button type="button" onClick={() => {
+                if (workspace.getChat(chat.id)?.queued !== chat.queued) return
+                workspace.transformChat(chat.id, current => cancelQuestion(current, index))
+                setQueueStatus(chat.id !== workspace.chat.id ? `已取消「${chat.title}」第 ${index + 1} 条追问。` : '')
+              }}>取消</button>
+            </div>
+          )))}
         </div>}
+        {queueStatus && <div className="composer-note" role="status">{queueStatus}</div>}
         {workspace.chat.queueNote && <div className="composer-note" role="status">{workspace.chat.queueNote}</div>}
         <form className="chat-input-shell" onSubmit={(e) => { e.preventDefault(); send() }}>
           <textarea
@@ -674,6 +740,8 @@ export default function AgentChat() {
       </div>}
       </div>
       </div>
+      {preview && <QuestionPreview key={preview.id} item={preview} chat={workspace.chat} busy={busy || !!messages.at(-1)?.pending}
+        onCancel={() => closePreview(true)} onConfirm={confirmPreview} />}
       {workspace.dialog}
     </div>
   )

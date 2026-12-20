@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { canContinue, queueQuestion, restoreQueuedDraft, settleQueue, progressCounts, waitSeconds, formatWait, presentationState, updatePresentation, rebuildMessage } from './runState.js'
 import { numericColumn } from './resultPresentation.js'
 import { applyEvent } from './runEvents.js'
-import { applyToRunMessage } from './runState.js'
+import { applyToRunMessage, questions, cancelQuestion, resumeQueue, appendDraft, reportSource, sourceLabel, questionText, reportNotice } from './runState.js'
 
 test('run lookup updates the last matching run even before newer answers', () => {
   const messages = [{ runId: 'A', text: 'old' }, { runId: 'A', text: 'target' }, { runId: 'B', text: 'new' }]
@@ -22,10 +22,11 @@ test('missing run never calls updater or changes messages; unknown run falls bac
   assert.equal(applyToRunMessage(messages, 'B', (m) => m), messages)
 })
 
-test('single queued question is replaced while other conversation fields survive', () => {
+test('a second question appends in FIFO order without changing other conversation fields', () => {
   const chat = { id: 'A', draft: 'draft', messages: [] }
   const queued = queueQuestion(queueQuestion(chat, 'first'), 'second')
-  assert.equal(queued.queued.text, 'second')
+  assert.deepEqual(questions(queued), ['first', 'second'])
+  assert.deepEqual(questions(settleQueue(queued, { status: 'completed' })), ['second'])
   assert.equal(queued.draft, 'draft')
   assert.equal(queued.messages, chat.messages)
 })
@@ -242,4 +243,45 @@ test('numeric alignment keeps dates, names, identifiers and mixed columns textua
   assert.equal(numericColumn('value', rows), true)
   assert.equal(numericColumn('ratio', rows), true)
   for (const col of ['code', 'end_date', 'name', 'mixed', 'missing']) assert.equal(numericColumn(col, rows), false)
+})
+
+test('same-title reports keep distinct IDs in preview and after rewriting the whole question', () => {
+  const report = { title: '行业周报', publish_date: '2026-12-18', org_name: '甲机构', content_chars: 0, analysis_status: 'none' }
+  const sources = [101, 102].map(report_id => reportSource({ ...report, report_id }))
+  assert.notEqual(sourceLabel(sources[0]), sourceLabel(sources[1]))
+  const texts = sources.map(source => questionText({ source, text: '改写后的问题' }))
+  assert.notEqual(...texts)
+  assert.match(texts[0], /report_id=101.*2026-12-18.*甲机构】\n改写后的问题/)
+  assert.match(reportNotice(sources[0]), /正文未就绪.*分析未就绪/)
+  assert.equal(reportNotice({ ...sources[1], content_chars: 320, analysis_status: 'done' }), '')
+})
+
+test('draft only appends without sending, cancelling a preview preserves the original queue', () => {
+  const chat = queueQuestion({ draft: '原草稿', messages: [] }, '排队中')
+  const draft = appendDraft(chat, '新问题')
+  assert.equal(draft.draft, '原草稿\n\n新问题')
+  assert.deepEqual(draft.messages, [])
+  assert.equal(draft.queued, chat.queued)
+  assert.equal(queueQuestion(chat, '放弃', false, 'keep'), chat)
+})
+
+test('only explicit replacement discards the queue, single cancellation retains neighbors', () => {
+  const chat = ['一', '二', '三'].reduce((c, text) => queueQuestion(c, text), {})
+  assert.deepEqual(questions(cancelQuestion(chat, 1)), ['一', '三'])
+  assert.deepEqual(questions(queueQuestion(chat, '四', false, 'replace')), ['四'])
+  assert.deepEqual(questions(cancelQuestion(chat, 0)), ['二', '三'])
+  assert.deepEqual(questions(cancelQuestion(chat, 2)), ['一', '二'])
+})
+
+test('legacy queue survives reload, failure pauses all, resume claims one, stop restores every draft', () => {
+  const legacy = { draft: '草稿', queued: { text: '一', paused: false } }
+  const chat = JSON.parse(JSON.stringify(queueQuestion(legacy, '二')))
+  const paused = settleQueue(chat, { failed: true })
+  const appended = queueQuestion(paused, '三')
+  assert.equal(appended.queued.paused, true)
+  assert.deepEqual(questions(settleQueue(appended, { status: 'completed' })), ['一', '二', '三'])
+  assert.deepEqual(questions(resumeQueue(appended)), ['二', '三'])
+  assert.equal(resumeQueue(appended).queued.paused, false)
+  assert.equal(settleQueue(appended, { stopping: true }).draft, '草稿\n\n一\n\n二\n\n三')
+  assert.deepEqual(questions(queueQuestion(chat, '冲突', true, 'retry')), ['冲突', '一', '二'])
 })

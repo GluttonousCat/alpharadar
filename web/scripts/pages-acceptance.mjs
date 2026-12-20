@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const base = new URL(process.env.PAGES_TEST_URL || 'http://127.0.0.1:5174')
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname) && !base.username && !base.password, 'Only a local frontend URL is allowed')
-const output = '../output/pages-verification'
+const output = process.env.PAGES_OUTPUT_DIR || '../output/pages-verification'
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-features=LocalNetworkAccessChecks'] })
 const results = { emptyStates: {}, layouts: [], interactions: {}, dates: {}, errors: [], resizeNotifications: [], unmocked: [] }
@@ -129,6 +129,10 @@ async function accessibility() {
     const nativeFetch = window.fetch.bind(window)
     window.fetch = (input, options) => {
       const url = new URL(typeof input === 'string' ? input : input.url, location.href)
+      // SignalTracking now reads episodes through authorizedFetch for its request ID.
+      if (url.pathname === '/api/v1/market/tracking/episodes' && url.searchParams.get('view') === 'active') {
+        return Promise.resolve(Response.json(window.__b9mocks.marketTrackingEpisodes))
+      }
       if (url.pathname.startsWith('/api')) {
         window.__b9unknown.push(url.pathname)
         throw new Error(`Unmocked fetch: ${url.pathname}`)
@@ -503,7 +507,12 @@ try {
     const state = await page.evaluate(() => ({ writes: window.__pagesFixture.writes, events: window.__pagesFixture.events }))
     assert.equal(state.events, blocked ? 0 : 1)
     assert.equal(state.writes.length, blocked ? 0 : 1)
-    if (!blocked) assert.match(state.writes[0].value, /验收公司（600001.SH）当前的结构/)
+    if (!blocked) {
+      const [pending] = JSON.parse(state.writes[0].value).questions
+      assert.deepEqual(pending.source, { type: 'stock', name: '验收公司', ts_code: '600001.SH' })
+      assert.match(pending.text, /验收公司（600001.SH）当前的结构/)
+      assert.equal(pending.mode, 'draft')
+    }
     else {
       assert.equal(new URL(page.url()).hash, '#market', 'Storage failure must keep the source page')
       assert.deepEqual(await page.evaluate(() => window.__pagesFixture.windowErrors.filter((message) => message !== 'ResizeObserver loop completed with undelivered notifications.')), [], 'Storage failure must not throw (layout notifications are collected separately)')

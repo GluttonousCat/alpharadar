@@ -48,7 +48,7 @@ export default function useChatWorkspace() {
       } catch {
         // The quota is finite and answers carry tables: drop the oldest other conversations
         // until the newest work fits, instead of losing everything on the next reload.
-        const oldestFirst = workspace.chats.filter((c) => c.id !== workspace.active).reverse()
+        const oldestFirst = workspace.chats.filter((c) => c.id !== workspace.active && !c.queued).reverse()
         let dropped = 0
         let saved = false
         while (!saved && dropped <= oldestFirst.length) {
@@ -110,6 +110,7 @@ export default function useChatWorkspace() {
     create: async () => {
       if (workspace.chats.length >= CHAT_LIMIT) {
         const oldest = workspace.chats.at(-1)
+        if (oldest.queued || oldest.messages.at(-1)?.pending) return false
         const ok = await confirm({
           title: '新建对话',
           message: `本浏览器只保留最近 ${CHAT_LIMIT} 个对话。新建后会移除最早的「${oldest.title}」${oldest.draft ? '及未发送的草稿' : ''}。`,
@@ -121,7 +122,7 @@ export default function useChatWorkspace() {
       if (workspace.chats.length >= CHAT_LIMIT - 1) setRemoved(null)
       const next = newConversation()
       publish((w) => ({ ...w, active: next.id, chats: [next, ...w.chats].slice(0, CHAT_LIMIT) }))
-      return true
+      return next.id
     },
     rename: (title) => updateChat(chat.id, 'title', title),
     removed,
@@ -129,9 +130,9 @@ export default function useChatWorkspace() {
       const index = workspace.chats.findIndex((c) => c.id === id)
       if (index < 0) return
       const item = workspace.chats[index]
-      if (item.draft && !(await confirm({
+      if ((item.draft || item.queued) && !(await confirm({
         title: '删除对话',
-        message: `「${item.title}」里有未发送的草稿，一起删除吗？`,
+        message: `「${item.title}」里有未发送的内容，一起删除吗？`,
         confirmLabel: '一起删除',
         danger: true,
       }))) return

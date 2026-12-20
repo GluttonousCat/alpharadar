@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from './platformApi'
-import { setStorage } from './lib/storage'
+import { previewQuestion, setStorage } from './lib/storage'
 import Markdownish from './components/Markdownish'
 import TableCopy from './components/TableCopy'
 import { columnClass } from './components/tableData'
@@ -46,9 +46,7 @@ function QuestionDialog({ target, visible, onClose }) {
   const ref = useDialog(visible, onClose)
 
   function send() {
-    if (setStorage('chat:pending', question.trim())) {
-      window.location.hash = 'chat'
-      window.dispatchEvent(new Event('chat:pending'))
+    if (previewQuestion(target.source, question.trim(), target.trigger)) {
       onClose()
     } else {
       setError('无法打开对话，请复制问题后到智能对话中提问。')
@@ -60,14 +58,14 @@ function QuestionDialog({ target, visible, onClose }) {
     <p>{target.subtitle}</p>
     <label htmlFor="chain-question-text">准备发送的问题</label>
     <textarea id="chain-question-text" value={question} rows={3} onChange={e => setQuestion(e.target.value)} />
-    <p>将在智能对话中自动发送。若有回答正在生成，问题会先填入输入框。</p>
+    <p>下一步在智能对话中核对来源和会话，再选择排队发送或仅放入草稿。</p>
     {error && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{error}</div>}
     <div className="page-actions">
       {target.tsCode && (
         <button className="btn ghost" aria-label={`在行情中查看${target.name}`} onClick={() => { if (goMarket(target.tsCode, setError)) onClose() }}>在行情中查看</button>
       )}
       <button className="btn ghost" onClick={onClose}>取消</button>
-      <button className="btn" onClick={send} disabled={!question.trim()}>前往对话并提问</button>
+      <button className="btn" onClick={send} disabled={!question.trim()}>前往对话预览</button>
     </div>
   </dialog>
 }
@@ -179,24 +177,28 @@ export default function ChainView({ canEdit = false, visible = true }) {
 
   const activeMeta = chains.find((c) => c.chain_id === active)
 
-  function askMember(mem, nodeName) {
+  function askMember(mem, nodeName, trigger) {
     const chainName = data?.chain?.name || activeMeta?.name || ''
     setAskTarget({
       title: `${mem.name} · 追问`,
       subtitle: [mem.ts_code, mem.evidence].filter(Boolean).join(' · '),
+      trigger,
+      source: { type: 'chain', chain: chainName, node: nodeName, name: mem.name, ts_code: mem.ts_code },
       question: memberQuestion(mem, chainName, nodeName),
       tsCode: mem.ts_code,
       name: mem.name,
     })
   }
 
-  function askNode(node) {
+  function askNode(node, trigger) {
     const chainName = data?.chain?.name || activeMeta?.name || ''
     const indexCount = node.metrics?.members_used?.length
     setAskTarget({
       title: `${node.name} · 追问环节`,
       subtitle: [chainName, `强 ${node.strong_count ?? '—'} 只 · 中 ${node.medium_count ?? '—'} 只`,
         indexCount ? `指数 ${indexCount} 只` : ''].filter(Boolean).join(' · '),
+      trigger,
+      source: { type: 'chain', chain: chainName, node: node.name, members: (node.members || []).slice(0, 3).map(m => m.name).join('、') },
       question: nodeQuestion(node, chainName),
       name: node.name,
     })
@@ -307,7 +309,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
                         aria-label={`追问${mem.name}的位置和最新观点`}
                         aria-haspopup="dialog"
                         title={mem.evidence}
-                        onClick={() => askMember(mem, n.name)}
+                        onClick={e => askMember(mem, n.name, e.currentTarget)}
                       >
                         {mem.name}
                         {mem.mainbz_share != null && <em>{mem.mainbz_share}%</em>}
@@ -315,7 +317,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
                     ))}
                     {!n.members.length && <span className="text-dim">暂无匹配标的</span>}
                     {(n.members.length > 0 || n.metrics?.members_used?.length > 0) && (
-                      <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={() => askNode(n)}>追问环节</button>
+                      <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={e => askNode(n, e.currentTarget)}>追问环节</button>
                     )}
                   </div>}
 
@@ -344,7 +346,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
                             <td className={`evi ${memberColumns[5] || ''}`}>{mem.evidence || '—'}</td>
                             <td>
                               <div className="chain-row-actions">
-                                <button className="btn ghost sm" aria-label={`追问${mem.name}的位置和最新观点`} aria-haspopup="dialog" onClick={() => askMember(mem, n.name)}>追问</button>
+                                <button className="btn ghost sm" aria-label={`追问${mem.name}的位置和最新观点`} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
                                 <button className="btn ghost sm" aria-label={`在行情中查看${mem.name}`} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
                               </div>
                             </td>

@@ -5,7 +5,8 @@ import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { platformApi } from './platformApi'
-import { setStorage, takePending } from './lib/storage'
+import { previewQuestion, takePending } from './lib/storage'
+import { reportSource } from './chat/runState'
 import { claimSections, insightTitles } from './reports/claimSections'
 import SourceQuote from './reports/SourceQuote'
 import StructuredForecast from './reports/StructuredForecast'
@@ -321,15 +322,12 @@ export default function Reports({ visible = true }) {
     load(1, next)
   }
 
-  function askChat(r) {
-    const title = r.title || `研报 #${r.report_id}`
-    if (!setStorage('chat:pending', `「${title}」这篇研报的核心观点、盈利预测和主要风险是什么？`)) {
+  function askChat(r, trigger) {
+    if (!previewQuestion(reportSource(r), '这篇研报的核心观点、盈利预测和主要风险是什么？', trigger)) {
       setHandoffError('无法打开对话，请复制研报标题后到智能对话中提问。')
       return
     }
     setHandoffError('')
-    window.dispatchEvent(new Event('chat:pending'))
-    window.location.hash = 'chat'
   }
 
   function doJump() {
@@ -542,7 +540,7 @@ export default function Reports({ visible = true }) {
                           </button>
                         )}
                         <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}
-                          onClick={(e) => { e.stopPropagation(); askChat(r) }}>追问</button>
+                          onClick={(e) => { e.stopPropagation(); askChat(r, e.currentTarget) }}>追问</button>
                       </div>
                     </td>
                   </tr>
