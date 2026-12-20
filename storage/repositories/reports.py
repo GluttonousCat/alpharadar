@@ -52,28 +52,25 @@ def list_reports(
 ):
     page = max(1, page)
     page_size = min(max(1, page_size), 100)
-    where = ["1=1"]
-    args: list = []
+    scope = ["1=1"]
+    scope_args: list = []
     if source:
-        where.append("source = %s")
-        args.append(source)
+        scope.append("source = %s")
+        scope_args.append(source)
     else:
         # Keep original-file and OCR visibility rules consistent with the
         # pre-refactor catalog, including the explicit-source override.
-        where.append(_VISIBLE)
+        scope.append(_VISIBLE)
     code = (ts_code or "").strip().upper()
     if code:
-        where.append(
+        scope.append(
             "(upper(trim(ts_code)) = %s OR %s = ANY(regexp_split_to_array("
             "upper(trim(symbols)), '[[:space:]]*,[[:space:]]*')))"
         )
-        args.extend([code, code])
-    if market in ("TW股", "台股"):
-        where.append("market IN (%s, %s)")
-        args.extend(("TW股", "台股"))
-    elif market:
-        where.append("market = %s")
-        args.append(market)
+        scope_args.extend([code, code])
+
+    where = []
+    args: list = []
     if industry:
         where.append(
             "(industry = %s OR ',' || COALESCE(tags_industries,'') || ',' LIKE %s)"
@@ -110,10 +107,22 @@ def list_reports(
         where.append(
             "(analysis_status IS NULL OR analysis_status NOT IN ('done','failed'))"
         )
-    where_sql = " AND ".join(where)
+
+    def predicates(market_sql=None, market_args=()):
+        middle = [market_sql] if market_sql else []
+        return " AND ".join([*scope, *middle, *where]), (*scope_args, *market_args, *args)
+
+    if market in ("TW股", "台股"):
+        where_sql, params = predicates("market IN (%s, %s)", ("TW股", "台股"))
+    elif market:
+        where_sql, params = predicates("market = %s", (market,))
+    else:
+        where_sql, params = predicates()
+    order_by = "ORDER BY COALESCE(publish_date, m.created_at::date) DESC, report_id DESC"
+    unclassified_count, unclassified = 0, []
     with PgClient(read_only=True) as pg:
         total = pg.fetch_one(
-            f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {where_sql}", tuple(args)
+            f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {where_sql}", params
         )["n"]
         rows = pg.fetch_all(
             f"""SELECT m.report_id, topic_id, ts_code, title, author, org_name, m.file_size,
@@ -123,17 +132,29 @@ def list_reports(
                        tags_targets, m.created_at
                 FROM fin.report_meta m LEFT JOIN fin.report_parse p USING (report_id)
                 WHERE {where_sql}
-                ORDER BY COALESCE(publish_date, m.created_at::date) DESC, report_id DESC
+                {order_by}
                 LIMIT %s OFFSET %s""",
-            tuple(args) + (page_size, (page - 1) * page_size),
+            params + (page_size, (page - 1) * page_size),
         )
         _same_editions(pg, rows, source)
-    for r in rows:
+        if market:
+            missing_sql, missing_params = predicates("(market IS NULL OR market = '')")
+            unclassified_count = pg.fetch_one(
+                f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {missing_sql}", missing_params
+            )["n"]
+            unclassified = pg.fetch_all(
+                f"""SELECT report_id, title, publish_date, file_name, analysis_status
+                    FROM fin.report_meta m WHERE {missing_sql}
+                    {order_by} LIMIT 20""",
+                missing_params,
+            )
+    for r in rows + unclassified:
         if r.get("publish_date"):
             r["publish_date"] = r["publish_date"].strftime("%Y-%m-%d")
         if r.get("created_at"):
             r["created_at"] = r["created_at"].strftime("%Y-%m-%d %H:%M")
     return {"total": total, "page": page, "page_size": page_size, "items": rows,
+            "market_unclassified_count": unclassified_count, "market_unclassified": unclassified,
             "match_mode": "report_id" if by_id else "keyword" if keyword else None}
 
 

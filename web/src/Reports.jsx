@@ -302,9 +302,41 @@ export function CitationDetail({ row, page, quote, onClose }) {
   </dialog>, document.body)
 }
 
+function UnclassifiedReports({ preview, openDetail }) {
+  const [expanded, setExpanded] = useState(false)
+  const listId = useId()
+  if (!preview) return null
+
+  const { count, rows } = preview
+  return <div className="report-unclassified">
+    <div className="report-unclassified-heading">
+      <span>还有 {count} 篇市场待识别，未计入当前筛选结果</span>
+      <button type="button" className="report-reset" aria-expanded={expanded} aria-controls={listId}
+        onClick={() => setExpanded(value => !value)}>{expanded ? '收起待核实' : '查看待核实'}</button>
+    </div>
+    <div id={listId} role="region" aria-label="市场待识别记录" hidden={!expanded}>
+      <div>这些记录尚未识别市场，不会被归入任何市场</div>
+      {rows.map(row => {
+        const title = row.title?.trim() || row.file_name || '未命名研报'
+        return <button key={row.report_id} type="button" className="report-unclassified-row"
+          aria-haspopup="dialog" onClick={event => {
+            event.currentTarget.focus({ preventScroll: true })
+            openDetail(row.report_id, title)
+          }}>
+          <span>#{row.report_id} ·</span>
+          <span className="report-unclassified-title" title={title}>{title}</span>
+          <span>· {row.publish_date || '日期未知'}</span>
+        </button>
+      })}
+      {count > rows.length && <div>仅显示前 20 条，共 {count} 篇</div>}
+    </div>
+  </div>
+}
+
 // Reports center: Zhixingqiu (知识星球) report library + LLM extraction results
 export default function Reports({ visible = true }) {
   const [items, setItems] = useState([])
+  const [unclassified, setUnclassified] = useState(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
@@ -345,6 +377,7 @@ export default function Reports({ visible = true }) {
     const controller = new AbortController()
     listRequest.current = controller
     setLoading(true)
+    setUnclassified(null)
     setError(null)
     try {
       const params = {
@@ -356,6 +389,12 @@ export default function Reports({ visible = true }) {
       const res = await platformApi.reports(params, { signal: controller.signal })
       if (controller.signal.aborted) return
       setItems(res.items || [])
+      if (next.market !== 'all' && res.market_unclassified_count > 0) {
+        setUnclassified({
+          count: res.market_unclassified_count,
+          rows: (res.market_unclassified || []).slice(0, 20),
+        })
+      }
       setMatchMode(res.match_mode)
       setTotal(res.total || 0)
       setPage(p)
@@ -563,6 +602,7 @@ export default function Reports({ visible = true }) {
           {code.trim().toUpperCase() !== filters.ts_code && <span className="report-draft">证券代码待搜索</span>}
         </span>
         {(applied.length > 0 || keyword || code) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
+        <UnclassifiedReports preview={unclassified} openDetail={openDetail} />
       </div>
       {handoffError && <div className="ai-error" role="alert">{handoffError}</div>}
       <div className="report-results">
