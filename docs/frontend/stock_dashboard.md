@@ -110,6 +110,34 @@ B6 判定顺序与实际文案：
 
 在 web 执行 `npm.cmd test` 196 项通过（含新增 5 项），`npm.cmd run build` 成功，改动文件 lint 通过。跟踪 API、计时、轮次与按日定向测试 31 项通过。`python -m workflows.diagnostics.check_boundaries` 无违规，`python -m pytest tests/test_boundaries.py` 6 项通过。全量 `python -m pytest` 为 2097 通过、30 预期失败、16 未选、1 失败、4 警告。唯一失败为工作区原有新增的 `tests/harness/test_loop.py:89` 通用问答提示词断言，单独复跑同样失败，本次未改问答模块。
 
+#### 2026-12-20 F01 配置库只读测量（建连受阻）
+
+仅在明确获准读取当前项目配置库时，独立运行 `python -m skills.trend.measure_tracking --allow-configured-db-readonly`。未指定日期，依次取跟踪中、最新归档、默认按日复盘。原 `--local-test-copy` 仍需显式回环配置，两个选项互斥。启动时仅在标准错误输出一次目标标识，标准输出每个视图一行 JSON。连接参数追加 `default_transaction_read_only=on`，保留仓储只读事务，游标检查单条 SELECT，检测到写路径即终止。领域计时沿用 `stage_timings.total`，成功后另计 FastAPI JSON 编码耗时与未压缩正文 UTF-8 字节数，不含 HTTP 传输。脚本不施加浏览器 30 秒响应头超时。
+
+本次命令退出码 1。三个视图均在 `completed_calendar` 建立连接时出现 `OperationalError`。仅建连复核得到 Windows 10013（Permission denied），未建立数据库会话，未执行 SQL。三次的 `as_of`、`cohort`、`response_bytes`、`serialization_ms` 均为 `null`。下表只记录失败前的墙钟耗时，不能据此定位原请求的慢段。
+
+| 阶段（毫秒） | active | archive | daily |
+| --- | ---: | ---: | ---: |
+| dispatch | 0.047 | 0.033 | 0.042 |
+| completed_calendar（建连失败） | 2.639 | 16.300 | 0.894 |
+| 后续读取、计算、编码 | 未执行 | 未执行 | 未执行 |
+
+| 视图 | snapshots | episodes | stocks | exit_batches | rows | 响应字节 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| active | 0 | 0 | 0 | 0 | 0 | 未生成 |
+| archive | 0 | 0 | 0 | 0 | 0 | 未生成 |
+| daily | 0 | 0 | 0 | 0 | 0 | 未生成 |
+
+计数均为初始化值，实际规模未知。daily 未到可用日期查询，故没有 `available_dates` 字段。
+
+| 视图 | request_id | 失败前 total（毫秒） | 30,000 毫秒减失败耗时 | 成功响应与阈值之差 |
+| --- | --- | ---: | ---: | --- |
+| active | `7311923f575b45e3a4a4b19221fd39d0` | 2.685 | 29,997.315 | 未测得 |
+| archive | `cc5b56d222554491a1a21db17c3f7ae6` | 16.334 | 29,983.666 | 未测得 |
+| daily | `6ad7ccfbe2f04df590acd335b19b9f1a` | 0.935 | 29,999.065 | 未测得 |
+
+这些差值只表示失败发生在客户端阈值之前，不能推断成功请求是否超时。读取、计算、序列化的耗时占比仍待在允许连接该库的环境中复测。离线验证通过，`python -m pytest tests/skills/trend tests/api` 共 352 项，`python -m workflows.diagnostics.check_boundaries` 无违规，`python -m pytest tests/test_boundaries.py` 共 6 项。
+
 ### 2026-12-18 M1-B / B6 隔离验收
 
 `web/scripts/pages-acceptance.mjs` 在隔离 Edge 中 mock 全部 API，未匹配请求即失败；不连接真实后端。实测左右空态一致，非筛选空态没有清筛选按钮；503 后即时 freshness 请求仅一次，显示生成提示和原重试按钮。正常追问写入 `chat:pending`、派发事件并跳转 `#chat`；模拟写入抛错时仍派发、跳转，跨页提示可见且可关闭。
