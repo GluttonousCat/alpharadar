@@ -41,11 +41,11 @@ export default function ClosingReview({ revision }) {
         {lowMajority.length > 0 && <p>其中 {lowMajority.map(r => r.industry).join('、')} 有过半有效个股创 20 日收盘新低。</p>}
         <span className="limit-source">沪深非 ST 池 {report.universe} 只 · {rows.length} 个二级行业 · {report.unclassified} 只缺少行业归属</span>
       </div>
-      <div className="limit-detail"><div className="limit-detail-head"><h2>行业明细</h2></div>
+      <div className="limit-detail"><div className="limit-detail-head"><h2 id="closing-sectors-heading">行业明细</h2></div>
         <div className="limit-tiers">{filters.filter(k => counts[k] || k === filter).map(k =>
           <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k} <span>{counts[k]}</span></button>)}</div>
-        <div className="limit-table-scroll"><table className="limit-table"><thead><tr>
-          {['行业','参与情况','加权涨幅','个股中位数','上涨 / 有效','创收盘新低 / 可比','最大正贡献股','剔除后涨幅'].map(k => <th key={k}>{k}</th>)}
+        <div className="limit-table-scroll" tabIndex={0} role="region" aria-labelledby="closing-sectors-heading"><table className="limit-table" aria-labelledby="closing-sectors-heading"><thead><tr>
+          {['行业','参与情况','加权涨幅','个股中位数','上涨 / 有效','创收盘新低 / 可比','最大正贡献股','剔除后涨幅'].map(k => <th scope="col" key={k}>{k}</th>)}
         </tr></thead><tbody>{visible.map(r => <tr key={r.industry}><td>{r.industry}</td><td>{r.state}</td>
           <td>{pct(r.weighted)}</td><td>{pct(r.median)}</td><td>{r.advances} / {r.count}</td><td>{r.lows} / {r.history}</td>
           <td>{r.leader || '—'}</td><td>{pct(r.ex_leader)}</td></tr>)}</tbody></table></div>

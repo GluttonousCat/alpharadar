@@ -172,30 +172,30 @@ export default function Monitor() {
           })}
         </section>
 
-        <section className="mon-panel">
-          <h3>活跃会话</h3>
+        <section className="mon-panel" tabIndex={0} role="region" aria-labelledby="monitor-sessions-heading">
+          <h3 id="monitor-sessions-heading">活跃会话</h3>
           {sessions.length === 0 && <p className="mon-dim">暂无 (重启后清零)</p>}
-          <table className="mon-table">
+          <table className="mon-table" aria-labelledby="monitor-sessions-heading">
             <tbody>
               {sessions.slice(0, 8).map((s, i) => (
                 <tr key={i}>
-                  <td><span className={`path-badge ${s.path}`}>{PATH_LABEL[s.path] || s.path}</span></td>
+                  <th scope="row" style={{ textAlign: 'inherit', color: 'inherit', padding: '4px 6px', borderBottom: '1px solid var(--line)' }}><span className={`path-badge ${s.path}`}>{PATH_LABEL[s.path] || s.path}</span></th>
                   <td className="mon-ellipsis" title={s.text}>{s.text || '—'}</td>
                   <td className="num">R{s.rounds || 0}</td>
                   <td className="num">{s.tools || 0} 工具</td>
                   <td className="num">{ago(s.start)}</td>
-                  <td><span className={`st-dot ${s.status}`} /></td>
+                  <td><span className={`st-dot ${s.status}`} role="img" aria-label={({ running: '运行中', done: '已完成', completed: '已完成', error: '失败', failed: '失败' })[s.status] || '未知状态'} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </section>
 
-        <section className="mon-panel">
-          <h3>工具排行</h3>
+        <section className="mon-panel" tabIndex={0} role="region" aria-labelledby="monitor-tools-heading">
+          <h3 id="monitor-tools-heading">工具排行</h3>
           {tools.length === 0 && <p className="mon-dim">暂无调用</p>}
-          <table className="mon-table">
-            <thead><tr><th>工具</th><th className="num">调用</th><th className="num">失败</th><th className="num">均耗时</th></tr></thead>
+          <table className="mon-table" aria-labelledby="monitor-tools-heading">
+            <thead><tr><th scope="col">工具</th><th scope="col" className="num">调用</th><th scope="col" className="num">失败</th><th scope="col" className="num">均耗时</th></tr></thead>
             <tbody>
               {tools.map(([name, v]) => (
                 <tr key={name} className={v.fails > 0 ? 'has-fail' : ''}>
@@ -209,11 +209,11 @@ export default function Monitor() {
           </table>
         </section>
 
-        <section className="mon-panel">
-          <h3>LLM 用途</h3>
+        <section className="mon-panel" tabIndex={0} role="region" aria-labelledby="monitor-llm-heading">
+          <h3 id="monitor-llm-heading">LLM 用途</h3>
           {llms.length === 0 && <p className="mon-dim">暂无调用</p>}
-          <table className="mon-table">
-            <thead><tr><th>用途</th><th className="num">调用</th><th className="num">失败</th><th className="num">tokens</th></tr></thead>
+          <table className="mon-table" aria-labelledby="monitor-llm-heading">
+            <thead><tr><th scope="col">用途</th><th scope="col" className="num">调用</th><th scope="col" className="num">失败</th><th scope="col" className="num">tokens</th></tr></thead>
             <tbody>
               {llms.map(([p, v]) => (
                 <tr key={p} className={v.fails > 0 ? 'has-fail' : ''}>
@@ -239,13 +239,13 @@ export default function Monitor() {
           ))}
         </section>
 
-        <section className="mon-panel">
-          <h3>数据新鲜度</h3>
-          <table className="mon-table">
+        <section className="mon-panel" tabIndex={0} role="region" aria-labelledby="monitor-freshness-heading">
+          <h3 id="monitor-freshness-heading">数据新鲜度</h3>
+          <table className="mon-table" aria-labelledby="monitor-freshness-heading">
             <tbody>
               {(pg.freshness || []).map((r) => (
                 <tr key={r.table_name}>
-                  <td>{r.table_name}</td>
+                  <th scope="row" style={{ textAlign: 'inherit', color: 'inherit', padding: '4px 6px', borderBottom: '1px solid var(--line)' }}>{r.table_name}</th>
                   <td className="num">{r.updated_at ? ago(new Date(r.updated_at).getTime() / 1000) : '—'}</td>
                 </tr>
               ))}

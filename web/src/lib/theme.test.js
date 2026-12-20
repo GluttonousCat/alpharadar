@@ -62,7 +62,7 @@ test('navigation text and selection stay legible on the dark rail', () => {
 })
 
 test('reports keep dark surfaces, readable statuses and a high-contrast search action', () => {
-  const reports = { ...declared, ...declarations('.main[data-page="reports"]') }
+  const reports = { ...declared, ...declarations('.main[data-page="reports"]:not([data-reports-theme="light"])') }
   assert.ok(contrast('--bg', '--nav-text', reports) >= 10)
   for (const ink of ['--text', '--text-2', '--text-dim', '--text-faint', '--accent-soft',
     '--success', '--gold', '--danger', '--violet']) {

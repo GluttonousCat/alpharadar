@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import useDialog from '../components/useDialog'
 import { reviewTemplate } from './templateReview'
+import { acceptEvent, beginAttempt } from '../reports/streamRecovery'
 
 // New-chain modal: dual channels — LLM-generated draft (editable) / hand-written YAML; server validates before saving
 export default function ForgeModal({ visible, onClose, onCreated }) {
@@ -12,6 +13,7 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
   const [report, setReport] = useState(null)
   const [rounds, setRounds] = useState(0)
   const [err, setErr] = useState('')
+  const [generationError, setGenerationError] = useState('')
   const [saving, setSaving] = useState(false)
   const [review, setReview] = useState(null)
   const [confirm, setConfirm] = useState('')
@@ -22,7 +24,10 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
   const wasReviewing = useRef(false)
   const dialog = useDialog(visible, requestClose)
 
-  useEffect(() => () => forgeRef.current?.abort(), [])
+  useEffect(() => () => {
+    forgeRef.current?.handle.abort()
+    forgeRef.current = null
+  }, [])
   useLayoutEffect(() => {
     if (!visible) return
     if (confirm || review) decision.current?.focus()
@@ -45,22 +50,35 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
       setConfirm('generate')
       return
     }
-    setConfirm(''); setBusy(true); setErr(''); setStages([]); setReport(null); setRounds(0)
-    const handle = platformApi.forgeChainRaw(t, (ev) => {
+    const attempt = beginAttempt(forgeRef.current, t)
+    if (!attempt) return
+    forgeRef.current?.handle.abort()
+    forgeRef.current = attempt
+    if (generationError) draft.current?.focus({ preventScroll: true })
+    setConfirm(''); setBusy(true); setErr(''); setGenerationError(''); setStages([])
+    // The validation report belongs to the old YAML until replacement data arrives.
+    function receive(ev) {
+      const next = acceptEvent(forgeRef.current, attempt, ev, navigator.onLine)
+      if (!next) return
+      forgeRef.current = next
       if (ev.type === 'stage') {
         setStages((s) => [...s.map((x) => ({ ...x, ok: true })), { message: ev.message, ok: false }])
       } else if (ev.type === 'data') {
         setYamlText(ev.yaml || '')
         setReport(ev.report || null)
         setRounds(ev.rounds || 0)
-      } else if (ev.type === 'error') {
-        setErr(ev.message || '生成失败')
       }
-    })
-    forgeRef.current = handle
-    handle.promise
-      .catch((e) => setErr(e.message))
-      .finally(() => { setBusy(false); setStages((s) => s.map((x) => ({ ...x, ok: true }))) })
+      if (!next.pending) {
+        setBusy(false)
+        if (next.error) setGenerationError(next.error)
+        else setStages((s) => s.map((x) => ({ ...x, ok: true })))
+      }
+    }
+    attempt.handle = platformApi.forgeChainRaw(t, receive)
+    const end = (error) => {
+      if (!attempt.handle.signal.aborted) receive({ type: 'end', error })
+    }
+    attempt.handle.promise.then(end, end)
   }
 
   async function save() {
@@ -100,7 +118,7 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
           <input
             id="chain-theme"
             value={theme}
-            onChange={(e) => setTheme(e.target.value)}
+            onChange={(e) => { setTheme(e.target.value); setGenerationError('') }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) generate() }}
             placeholder="例如磷化工、存储或低空经济"
             disabled={busy || saving || Boolean(confirm || review)}
@@ -112,8 +130,8 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
         {stages.length > 0 && (
           <div className="agent-steps">
             {stages.map((s, i) => (
-              <div key={i} className={`agent-step ${s.ok ? 'ok' : 'active'}`}>
-                <span className="agent-dot">{s.ok ? '✓' : ''}</span>{s.message}
+              <div key={i} className={`agent-step ${s.ok ? 'ok' : busy ? 'active' : 'failed'}`}>
+                <span className="agent-dot">{s.ok ? '✓' : busy ? '' : '×'}</span>{s.message}
               </div>
             ))}
           </div>
@@ -150,6 +168,10 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
           </div>
         )}
       </div>
+      {generationError && !confirm && !review && <div className="chain-error stream-retry" role="alert">
+        <span>{generationError}</span>
+        <button className="btn ghost" aria-label="重试锻造" disabled={saving} onClick={generate}>重试</button>
+      </div>}
       {err && <div className="chain-error" role="alert">{err}</div>}
       {confirm ? <div className="forge-actions" role="alert">
         <span ref={decision} tabIndex={-1}>{confirm === 'discard' ? '关闭后，未保存的主题和草稿会丢失。' : '重新生成会替换当前草稿。'}</span>

@@ -6,6 +6,15 @@
 .quant-strategies p { color: var(--text-dim); font-size: 12px; line-height: 1.9; }
 .quant-notice { border: 1px solid var(--border); border-radius: 8px; background: var(--accent-wash); color: var(--text-2); padding: 9px 14px; line-height: 1.8; font-size: 12px; margin-bottom: var(--gap); }
 .quant-notice.error { color: var(--danger); padding: 13px; }
+.quant-notice-more { margin-bottom: var(--gap); }
+.quant-notice-more > summary { cursor: pointer; color: var(--accent-soft); font-size: 12px; padding: 2px; }
+.quant-notice-more[open] > summary { margin-bottom: 8px; }
+.quant-notice-more .quant-notice { margin-bottom: 8px; }
+.quant-notice-more .quant-notice:last-child { margin-bottom: 0; }
+.quant-skeleton .quant-cards span.skeleton-block { height: 11px; width: 46%; border-radius: 4px; }
+.quant-skeleton .quant-cards strong.skeleton-block { height: 24px; width: 62%; margin: 10px 0 8px; border-radius: 6px; }
+.quant-skeleton .quant-cards small.skeleton-block { height: 10px; width: 70%; border-radius: 4px; }
+.quant-skeleton-chart { height: 340px; border-radius: var(--r-md); }
 .quant-section-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin: 22px 0 14px; }
 .quant-section-title h2, .quant-panel > h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .quant-section-title > span { color: var(--text-faint); font-size: 11px; }

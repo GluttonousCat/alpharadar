@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from './platformApi'
+import { setStorage } from './lib/storage'
 import Markdownish from './components/Markdownish'
+import TableCopy from './components/TableCopy'
+import { columnClass } from './components/tableData'
 import useDialog from './components/useDialog'
 import ForgeModal from './chain/ForgeModal'
+import { acceptEvent, beginAttempt } from './reports/streamRecovery'
+import { nodeDataDates, memberDataDates } from './chain/dataDates'
 import './chain/chain.css'
 
 // Chain page: chain selection -> node card wall (excess/prosperity/members) -> on-demand AI streaming commentary
@@ -10,30 +15,58 @@ function cls(v) { return v == null || v === 0 ? 'na' : v > 0 ? 'up' : 'down' }
 function fmtPct(v) { return v == null ? '—' : `${v > 0 ? '+' : ''}${v}%` }
 const TIER_CLS = { 强: 'strong', 中: 'mid', 弱: 'weak' }
 
-function QuestionDialog({ member, visible, onClose }) {
-  const [question, setQuestion] = useState(`${member.name}的预期差`)
+function memberQuestion(mem, chainName, nodeName) {
+  const chain = chainName || '当前产业链'
+  const scope = nodeName ? `${chain}「${nodeName}」环节` : chain
+  return `${mem.name}（${mem.ts_code}）在${scope}里的位置和最新观点？`
+}
+
+function nodeQuestion(node, chainName) {
+  const chain = chainName || '当前产业链'
+  const top = (node.members || []).slice(0, 3).map((m) => m.name).join('、')
+  return top
+    ? `${chain}「${node.name}」环节（${top} 等）的位置和最新观点？`
+    : `${chain}「${node.name}」环节的位置和最新观点？`
+}
+
+function goMarket(tsCode, onError) {
+  if (setStorage('market:pending', JSON.stringify({ ts_code: tsCode }))) {
+    // Cross-page contract with the market page: write the target, notify, then switch hash.
+    window.dispatchEvent(new Event('market:pending'))
+    window.location.hash = 'market'
+    return true
+  }
+  onError('无法跳转到行情页，请手动搜索该股票。')
+  return false
+}
+
+function QuestionDialog({ target, visible, onClose }) {
+  const [question, setQuestion] = useState(target.question)
   const [error, setError] = useState('')
   const ref = useDialog(visible, onClose)
 
   function send() {
-    try {
-      sessionStorage.setItem('chat:pending', question.trim())
+    if (setStorage('chat:pending', question.trim())) {
       window.location.hash = 'chat'
       window.dispatchEvent(new Event('chat:pending'))
       onClose()
-    } catch {
+    } else {
       setError('无法打开对话，请复制问题后到智能对话中提问。')
     }
   }
 
   return <dialog className="modal chain-question" ref={ref} aria-labelledby="question-title">
-    <h2 id="question-title">{member.name} · 问预期差</h2>
-    <p>{member.ts_code}{member.evidence && ` · ${member.evidence}`}</p>
+    <h2 id="question-title">{target.title}</h2>
+    <p>{target.subtitle}</p>
     <label htmlFor="chain-question-text">准备发送的问题</label>
     <textarea id="chain-question-text" value={question} rows={3} onChange={e => setQuestion(e.target.value)} />
     <p>将在智能对话中自动发送。若有回答正在生成，问题会先填入输入框。</p>
-    {error && <div role="alert" className="chain-error">{error}</div>}
-    <div className="page-actions"><button className="btn ghost" onClick={onClose}>取消</button>
+    {error && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{error}</div>}
+    <div className="page-actions">
+      {target.tsCode && (
+        <button className="btn ghost" aria-label={`在行情中查看${target.name}`} onClick={() => { if (goMarket(target.tsCode, setError)) onClose() }}>在行情中查看</button>
+      )}
+      <button className="btn ghost" onClick={onClose}>取消</button>
       <button className="btn" onClick={send} disabled={!question.trim()}>前往对话并提问</button>
     </div>
   </dialog>
@@ -47,10 +80,13 @@ export default function ChainView({ canEdit = false, visible = true }) {
   const [err, setErr] = useState('')
   const [aiText, setAiText] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const aiHeading = useRef(null)
+  const memberTable = useRef(null)
   const [openNode, setOpenNode] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [forgeOpen, setForgeOpen] = useState(false)
-  const [member, setMember] = useState(null)
+  const [askTarget, setAskTarget] = useState(null)
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogKey, setCatalogKey] = useState(0)
   const aiRef = useRef(null)
@@ -96,36 +132,82 @@ export default function ChainView({ canEdit = false, visible = true }) {
     // Closing the stream no longer stops the answer on the server; cancel the run explicitly.
     const runId = aiRef.current?.runId
     if (runId) platformApi.agentCancelRun(runId).catch(() => {})
-    aiRef.current?.abort()
+    aiRef.current?.handle.abort()
     aiRef.current = null
     setAiBusy(false)
+    setAiError('')
   }
 
-  function askAI() {
-    if (!data || aiBusy) return
+  function askAI(retry = false) {
+    if (!data) return
+    // Regeneration gets a new session. A retry replays the exact failed request.
+    const request = retry ? aiRef.current?.request : {
+      chain: active, text: `${data.chain.name}全景解读`, session: `chain-${active}-${Date.now()}`,
+    }
+    if (request?.chain !== active) return
+    const attempt = beginAttempt(aiRef.current, request)
+    if (!attempt) return
     stopAI()
-    setAiText(''); setAiBusy(true)
-    // A new session per request: "regenerate" must not answer on top of the previous turn.
-    const handle = platformApi.agentStreamRaw(
-      `${data.chain.name}全景解读`, `chain-${active}-${Date.now()}`, (ev) => {
-        if (ev.run_id && handle) handle.runId = ev.type === 'done' ? null : ev.run_id
-        if (ev.type === 'delta') setAiText((t) => (ev.replace ? ev.text : t + ev.text))
-        else if (ev.type === 'error') setAiText((t) => `${t}\n解读失败，${ev.message}`)
-      })
-    aiRef.current = handle
-    handle.promise
-      .catch((e) => { if (aiRef.current === handle) setAiText((t) => t + `\n解读失败，${e.message}`) })
-      .finally(() => { if (aiRef.current === handle) setAiBusy(false) })
+    aiRef.current = attempt
+    if (retry) aiHeading.current?.focus({ preventScroll: true })
+    else setAiText('')
+    setAiBusy(true)
+    let received = false
+    function receive(ev) {
+      const next = acceptEvent(aiRef.current, attempt, ev, navigator.onLine)
+      if (!next) return
+      aiRef.current = next
+      if (ev.type === 'done') next.runId = null
+      else if (ev.run_id) next.runId = ev.run_id
+      if (ev.type === 'delta') {
+        const replace = !received || ev.replace
+        received = true
+        setAiText((t) => replace ? ev.text : t + ev.text)
+      }
+      if (!next.pending) {
+        if (next.error) setAiError(next.error)
+        else if (!received) setAiText('')
+        setAiBusy(false)
+      }
+    }
+    attempt.handle = platformApi.agentStreamRaw(request.text, request.session, receive)
+    const end = (error) => {
+      if (!attempt.handle.signal.aborted) receive({ type: 'end', error })
+    }
+    attempt.handle.promise.then(end, end)
   }
 
   const activeMeta = chains.find((c) => c.chain_id === active)
+
+  function askMember(mem, nodeName) {
+    const chainName = data?.chain?.name || activeMeta?.name || ''
+    setAskTarget({
+      title: `${mem.name} · 追问`,
+      subtitle: [mem.ts_code, mem.evidence].filter(Boolean).join(' · '),
+      question: memberQuestion(mem, chainName, nodeName),
+      tsCode: mem.ts_code,
+      name: mem.name,
+    })
+  }
+
+  function askNode(node) {
+    const chainName = data?.chain?.name || activeMeta?.name || ''
+    const indexCount = node.metrics?.members_used?.length
+    setAskTarget({
+      title: `${node.name} · 追问环节`,
+      subtitle: [chainName, `强 ${node.strong_count ?? '—'} 只 · 中 ${node.medium_count ?? '—'} 只`,
+        indexCount ? `指数 ${indexCount} 只` : ''].filter(Boolean).join(' · '),
+      question: nodeQuestion(node, chainName),
+      name: node.name,
+    })
+  }
 
   return (
     <div className="chain-page page-frame">
       <header className="page-head">
         <div>
           <h1>行业挖掘</h1>
-          <p>{data ? `基准 ${data.benchmark || '未提供'} · 流通市值加权 · 行情截止日未提供` : '按产业链环节比较超额收益与研报热度'}</p>
+          <p>{data ? `基准 ${data.benchmark || '未提供'} · 流通市值加权` : '按产业链环节比较超额收益与研报热度'}</p>
         </div>
         <div className="page-actions">
           {/* Saving replaces a chain every account shares, so only administrators get the entry. */}
@@ -135,7 +217,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
           <button className="btn ghost" onClick={() => active ? setRefreshKey(k => k + 1) : setCatalogKey(k => k + 1)} disabled={loading || catalogLoading}>
             {loading ? '计算中…' : '刷新'}
           </button>
-          <button className="btn" onClick={askAI} disabled={!data || aiBusy}>
+          <button className="btn" onClick={() => askAI()} disabled={!data || aiBusy}>
             {aiBusy ? '解读生成中…' : 'AI 解读本链'}
           </button>
         </div>
@@ -164,7 +246,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
         )}
       </div>
 
-      {err && <div role="alert" className="chain-error">{err}　请点击刷新重试。</div>}
+      {err && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{err}　请点击刷新重试。</div>}
       {loading && (
         <div className="chain-loading" role="status">
           <span className="spinner-dot" /> 三源映射与环节指数计算中 (约数秒)…
@@ -178,6 +260,15 @@ export default function ChainView({ canEdit = false, visible = true }) {
               const m = n.metrics || {}
               const ex = m.excess_120d
               const open = openNode === n.id
+              const dates = nodeDataDates(n)
+              const memberDates = memberDataDates(n.members)
+              const memberColumns = open && [
+                undefined, columnClass(n.members.map(m => m.tier)),
+                columnClass(n.members.map(m => m.mainbz_share)),
+                columnClass(n.members.map(m => m.mainbz_items)),
+                columnClass(n.members.map(m => m.report_hits)),
+                columnClass(n.members.map(m => m.evidence)), undefined,
+              ]
               return (
                 <div key={n.id} className={`chain-card ${open ? 'open' : ''}`}>
                   <button className="chain-card-head" aria-expanded={open}
@@ -203,67 +294,90 @@ export default function ChainView({ canEdit = false, visible = true }) {
                     <span>近 180 天研报 <b>{n.report_heat_6m == null ? '—' : `${n.report_heat_6m} 篇`}</b></span>
                     {n.chain_mentions > 0 && <span>环节提及 <b>{n.chain_mentions}</b></span>}
                   </div>
+                  <div className="chain-time-row">
+                    <span>环节指数与财务 · 数据时点：{dates.metrics}</span>
+                    <span>研报热度 · 数据时点：{dates.reports}</span>
+                  </div>
                   {!open && <div className="chain-members">
                     {n.members.length > 0 && <span className="chain-ask-label">问预期差</span>}
                     {n.members.slice(0, 6).map((mem) => (
                       <button
                         key={mem.ts_code}
                         className={`member-chip t-${TIER_CLS[mem.tier] || 'weak'}`}
-                        aria-label={`问${mem.name}的预期差`}
+                        aria-label={`追问${mem.name}的位置和最新观点`}
                         aria-haspopup="dialog"
                         title={mem.evidence}
-                        onClick={() => setMember(mem)}
+                        onClick={() => askMember(mem, n.name)}
                       >
                         {mem.name}
                         {mem.mainbz_share != null && <em>{mem.mainbz_share}%</em>}
                       </button>
                     ))}
                     {!n.members.length && <span className="text-dim">暂无匹配标的</span>}
+                    {(n.members.length > 0 || n.metrics?.members_used?.length > 0) && (
+                      <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={() => askNode(n)}>追问环节</button>
+                    )}
                   </div>}
-                  {open && (
-                    <div id={`chain-evidence-${n.id}`} className="chain-evidence" role="region" aria-label={`${n.name}成员证据`} tabIndex={0}>
+
+                  {open && <>
+                    {n.members.length > 0 && <TableCopy tableRef={memberTable} />}
+                    <div id={`chain-evidence-${n.id}`} className="chain-evidence data-table-scroll data-table-long" role="region" aria-label={`${n.name}成员证据`} tabIndex={0}>
+                    <div className="chain-time-row">
+                      <span>成员数据 · 数据时点：{memberDates.text}</span>
+                      <span>{memberDates.note}</span>
+                    </div>
                     {n.members.length ? (
-                    <table className="grid chain-member-table">
-                      <caption>左右滑动查看完整证据和提问入口</caption>
+                    <table ref={memberTable} className="grid data-table chain-member-table" aria-label={`${n.name}成员证据`}>
+                      <caption>左右滑动查看完整证据与操作</caption>
                       <thead>
-                        <tr><th>标的</th><th>档位</th><th>主营占比</th><th>主营业务</th><th>近一年研报</th><th>证据</th><th>提问</th></tr>
+                        <tr>{['标的', '档位', '主营占比', '主营业务', '近一年研报', '证据', '操作'].map((label, i) =>
+                          <th key={label} scope="col" className={memberColumns[i]}>{label}</th>)}</tr>
                       </thead>
                       <tbody>
                         {n.members.map((mem) => (
                           <tr key={mem.ts_code}>
                             <td><strong>{mem.name}</strong><small>{mem.ts_code}</small></td>
-                            <td><span className={`tier-dot t-${TIER_CLS[mem.tier] || 'weak'}`}>{mem.tier}</span></td>
-                            <td>{mem.mainbz_share != null ? `${mem.mainbz_share}%` : '—'}</td>
-                            <td>{mem.mainbz_items || '—'}</td>
-                            <td>{mem.report_hits ?? '—'}</td>
-                            <td className="evi">{mem.evidence || '—'}</td>
-                            <td><button className="btn ghost sm" aria-label={`问${mem.name}的预期差`} aria-haspopup="dialog" onClick={() => setMember(mem)}>问预期差</button></td>
+                            <td className={memberColumns[1]}><span className={`tier-dot t-${TIER_CLS[mem.tier] || 'weak'}`}>{mem.tier}</span></td>
+                            <td className={memberColumns[2]}>{mem.mainbz_share != null ? `${mem.mainbz_share}%` : '—'}</td>
+                            <td className={memberColumns[3]}>{mem.mainbz_items || '—'}</td>
+                            <td className={memberColumns[4]}>{mem.report_hits ?? '—'}</td>
+                            <td className={`evi ${memberColumns[5] || ''}`}>{mem.evidence || '—'}</td>
+                            <td>
+                              <div className="chain-row-actions">
+                                <button className="btn ghost sm" aria-label={`追问${mem.name}的位置和最新观点`} aria-haspopup="dialog" onClick={() => askMember(mem, n.name)}>追问</button>
+                                <button className="btn ghost sm" aria-label={`在行情中查看${mem.name}`} onClick={() => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                     ) : <p className="text-dim">暂无匹配标的</p>}
                     </div>
-                  )}
+                  </>}
                 </div>
               )
             })}
           </div>
 
-          {(aiText || aiBusy) && (
+          {(aiText || aiBusy || aiError) && (
             <div className="chain-ai">
-              <div className="chain-ai-head">
+              <div className="chain-ai-head" ref={aiHeading} tabIndex={-1}>
                 AI 解读
                 {aiBusy && <span className="spinner-dot" />}
-                {!aiBusy && aiText && (
-                  <button className="btn ghost sm" onClick={askAI}>重新生成</button>
+                {!aiBusy && !aiError && aiText && (
+                  <button className="btn ghost sm" onClick={() => askAI()}>重新生成</button>
                 )}
               </div>
-              <div className={`chat-bubble md ${aiBusy ? 'streaming' : ''}`}>
+              {(aiText || aiBusy) && <div className={`chat-bubble md ${aiBusy ? 'streaming' : ''}`}>
                 {aiText ? <Markdownish text={aiText} /> : (
                   <div className="chat-bubble typing"><span></span><span></span><span></span></div>
                 )}
-              </div>
+              </div>}
+              {aiError && <div className="chain-error stream-retry" role="alert">
+                <span>{aiError}</span>
+                <button className="btn ghost" aria-label="重试解读" onClick={() => askAI(true)}>重试</button>
+              </div>}
             </div>
           )}
 
@@ -273,7 +387,7 @@ export default function ChainView({ canEdit = false, visible = true }) {
         </>
       )}
 
-      {member && <QuestionDialog member={member} visible={visible} onClose={() => setMember(null)} />}
+      {askTarget && <QuestionDialog target={askTarget} visible={visible} onClose={() => setAskTarget(null)} />}
       {canEdit && forgeOpen && (
         <ForgeModal visible={visible} onClose={() => setForgeOpen(false)} onCreated={handleCreated} />
       )}

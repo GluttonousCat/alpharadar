@@ -84,8 +84,7 @@
 .trend-board input:focus, .trend-board select:focus { border-color: var(--accent-soft); }
 .trend-filter-bar { display: flex; align-items: stretch; gap: 6px; }
 .trend-filter-toggle, .trend-back { display: none; }
-.trend-filters { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; }
-.trend-filters select:nth-child(3) { grid-column: 1/-1; }
+.trend-filters { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); margin-top: 6px; }
 .trend-search:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 .trend-search input:focus-visible { outline: none; }
 .trend-search svg { flex: none; }
@@ -94,14 +93,14 @@
 .trend-search { display: flex; flex: 1; min-width: 0; align-items: center; background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-sm); padding-left: 12px; color: var(--text-dim); }
 .trend-board select:hover, .trend-search:hover { border-color: var(--border-strong); }
 .trend-search input { border: 0; width: 100%; background: transparent; }
-.trend-tabs { display: flex; border-bottom: 1px solid var(--border); padding-bottom: 6px; gap: 2px; flex-wrap: wrap; }
-.trend-tabs button { flex: 1 0 38px; background: transparent; border: 0; color: var(--text-dim); padding: 7px 0; cursor: pointer; font-size: 12px; border-radius: 5px; }
+.trend-tabs { display: flex; border-bottom: 1px solid var(--border); padding-bottom: 6px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.trend-tabs button { flex: 0 0 auto; background: transparent; border: 0; color: var(--text-dim); padding: 7px 10px; cursor: pointer; font-size: 12px; border-radius: 5px; white-space: nowrap; }
 .trend-tabs button.active { background: var(--accent-tint-solid); color: var(--accent-strong); font-weight: 600; }
 .trend-list-heading { display: flex; align-items: center; padding: 5px 0; gap: 4px; font-size: 12px; color: var(--text-dim); }
 .trend-list-heading > span { min-width: 0; }
 .trend-list-heading > span > span { white-space: nowrap; }
-.trend-list-heading > select { min-width: 76px; flex: 0 1 94px; max-width: 100px; text-overflow: ellipsis; margin-left: auto; border: 0; font-size: 12px; padding: 4px; background: transparent; }
-.trend-list-heading > button { width: 29px; height: 29px; padding: 0; display: grid; place-items: center; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); cursor: pointer; border-radius: 4px; }
+.trend-filter-bar > select { min-width: 76px; flex: 0 1 104px; max-width: 112px; text-overflow: ellipsis; border: 0; font-size: 12px; padding: 4px; background: transparent; color: var(--text-2); }
+.trend-export { width: 32px; flex: none; padding: 0; display: grid; place-items: center; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); cursor: pointer; border-radius: 4px; }
 .trend-stock-list { height: clamp(380px, 100dvh - 265px, 694px); overflow-y: auto; margin: 0 -10px; }
 .trend-stock-row { display: flex; align-items: center; padding: 2px 6px; border-bottom: 1px solid var(--line); }
 .trend-stock-row.selected { background: var(--accent-tint-solid); }
@@ -112,7 +111,7 @@
 .trend-stock-row.selected .trend-stock-select .trend-accent { color: var(--accent-strong); }
 .trend-board .opportunity-badge { font-size: 12px; line-height: 1.4; }
 .trend-board .trend-stock-row button:focus-visible { outline-offset: -2px; }
-.trend-tabs button:not(.active):hover, .trend-list-heading > button:hover, .trend-chart-period button:not(.on):not(:disabled):hover, .trend-chart-reset:not(:disabled):hover { background: var(--bg-4); color: var(--text); }
+.trend-tabs button:not(.active):hover, .trend-export:hover, .trend-chart-period button:not(.on):not(:disabled):hover, .trend-chart-reset:not(:disabled):hover { background: var(--bg-4); color: var(--text); }
 .trend-stock-select { min-width: 0; flex: 1; background: transparent; border: 0; display: flex; justify-content: space-between; gap: 6px; color: var(--text); text-align: left; padding: 6px 4px; cursor: pointer; }
 .trend-stock-select > span { min-width: 0; }
 .trend-stock-select > span:last-child { text-align: right; flex-shrink: 0; max-width: 43%; }
@@ -175,6 +174,11 @@
 .trend-checks > div > span { color: var(--text-faint); font-size: 14px; }.trend-checks > div.passed > span { color: var(--success); }
 .trend-checks b { font-size: 12px; font-weight: 500; color: var(--text-2); }.trend-checks small { display: block; color: var(--text-faint); font-size: 12px; line-height: 1.7; margin-top: 4px; }
 .trend-placeholder { min-height: 440px; display: grid; place-items: center; color: var(--text-dim); font-size: 13px; padding: 25px; }
+/* An empty list leaves the detail panel blank: say why and offer the way out. */
+.trend-placeholder.trend-guide { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; line-height: 1.8; }
+.trend-guide-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.trend-term { border-bottom: 1px dotted var(--border-strong); cursor: help; }
+.trend-term-legend { margin: 8px 0 0; font-size: 12px; color: var(--text-faint); line-height: 1.7; }
 .trend-method { border: 1px solid var(--border); border-radius: 8px; margin-top: 20px; background: var(--bg-2); }
 .trend-method > button { display: flex; justify-content: space-between; padding: 17px 20px; width: 100%; border: 0; background: transparent; color: var(--text-2); cursor: pointer; font-size: 12px; text-align: left; }
 .trend-method small { margin-left: 14px; color: var(--text-faint); font-size: 12px; }
@@ -215,8 +219,8 @@
   .trend-warehouse, .trend-freshness summary, .trend-as-of { gap: 4px 10px; padding: 8px 10px; }
   .trend-breadth { padding: 8px 10px; }
   .trend-checks { grid-template-columns: 1fr; }
-  .trend-tabs button, .trend-list-heading > button, .trend-list-heading > select { min-height: 36px; }
-  .trend-list-heading > button { width: 36px; }
+  .trend-tabs button, .trend-export, .trend-filter-bar > select { min-height: 36px; }
+  .trend-export { width: 36px; }
 }
 @container market (max-width: 695px) {
   .trend-overview { grid-template-columns: minmax(0, 1fr); }
@@ -265,7 +269,7 @@
   .trend-stock-panel { padding: 8px 8px 0; }
   .trend-stock-list { margin: 0 -8px; }
   .trend-list-heading > span { text-wrap: balance; }
-  .trend-list-heading > select { max-width: 85px; }
+  .trend-filter-bar > select { max-width: 85px; }
   .trend-star { width: 30px; }
   .trend-chart-toolbar, .trend-chart-legend { gap: 6px; }
   .trend-ohlc > time { flex-basis: 100%; }
@@ -282,10 +286,15 @@
   .trend-search { padding-left: 0; }
   .trend-list-heading > span > span:last-child { display: block; }
   .trend-list-heading .screen-version { margin-bottom: 2px; }
-  .trend-board .trend-list-heading > select { max-width: 80px; }
+  .trend-board .trend-filter-bar > select { max-width: 80px; }
   .trend-chart-period button { padding-inline: 8px; }
   .trend-history-range button { padding-inline: 4px; }
   .trend-stock-select > span:last-child { max-width: 38%; }
   .trend-stock-select small { font-variant-numeric: tabular-nums; }
   .trend-metrics { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 700px) {
+  .main .trend-board :is(button, .btn, input, select, summary, a) { min-height: 44px; }
+  .trend-board :is(.trend-export, .trend-star, .trend-chart a) { min-width: 44px; }
 }

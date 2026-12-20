@@ -24,6 +24,7 @@
 
 | 历史问题 | 根因 | 处理 |
 |---|---|---|
+| B9 会话圆点只靠颜色，四张表缺名称及表头范围 | 空 span 未提供状态语义，面板横滚无法显式聚焦 | 会话圆点补 role=img 与运行中/已完成/失败名称；表格关联既有标题，面板补 region/tabIndex；无列头的两表复用首格为行头并保持原样式 |
 | 断流仍显示实时，暂停仍写每 2 秒更新 | 把启用订阅当作已收数据，摘要频率固定 | 收到有效状态后标记连接并记录本地接收时间。断线显示重连，保留 3 秒重试并允许手动重试。暂停时隐藏频率，日志仍使用独立的刷新机制 |
 | 看不到后台正在做什么 | 原页面仅有进程内Agent指标和PG新鲜度 | 增加跨进程持久任务、阶段、事件和本地日志 |
 | PG探测慢时整页首帧迟迟不出 | 原SSE逐帧同步等待探测结果 | 单独后台探测，先返回本地状态；旧探测结果显式标记 |
@@ -49,3 +50,13 @@
 - 8208后端已重启：真实管理员鉴权下state/logs/SSE均返回200，未登录401、任意日志来源400；静态首页与构建产物一致。实测状态接口约150ms，已能看到启动补漏研报流水线及子任务的真实阶段。
 
 2026-11-18规范补充：日志与行情页复用`web/src/lib/polling.js`，请求完成后再排下一轮，离页统一中断；旧`/crawl/status`读取同一持久任务观测，手动话题采集也写入观测，不再返回永远为空的内存字典。
+
+### 2026-12-18 B9 可访问性验证
+
+真实 Monitor 由内存 monitorStream 回调供给合成状态，四张表与其滚动面板关联原标题。两张无列头的表复用首个数据格为 scope=row，并保留原字体、对齐、内边距及边框。running/done/error 圆点的 role=img 与运行中/已完成/失败名称通过 DOM 实测；原 `.error` 全局内边距造成失败圆点变大是既有视觉问题，本批按约束保持，待视觉批次授权修复。
+
+本次在 web 执行 `npm.cmd test`：140 passed、0 failed；`npm.cmd run lint` 无诊断；`npm.cmd run build` 成功。设置已有 `PLAYWRIGHT_MODULE` 后运行 `node scripts/pages-acceptance.mjs`（无 B9_BASELINE）退出 0，原有断言及 B9 严格断言通过；`node scripts/chat-acceptance.mjs`（CHAT_TEST_URL 指向同一本地 Vite）退出 0，共 32 条结果记录。完整证据在 `output/pages-verification/browser-results.json` 与 `output/chat-verification/browser-results.json`。
+
+B9 共 17 场景、31 次表格实例和 30 次滚动区观测；Tab 顺序、边界退出、原 Esc 行为及 2px solid 焦点通过。日期输入原生分段焦点单列；12 个有实际横向溢出的区域通过方向键滚动。以修改前源码在相同夹具和 390/700/1055 宽度下对照，51 组表格计算样式比较覆盖对齐、斑马背景、sticky、限高、字号与内边距，差异 0，结果见 `output/b9-verification/visual-comparison.json`。
+
+读屏软件与物理触屏：**未执行**。静态语义与隔离键盘测试不等同于读屏验收；未访问真实后端或数据库，未运行 smoke-pages，未提交、推送或部署。

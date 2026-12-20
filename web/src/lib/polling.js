@@ -7,13 +7,17 @@ export function startPolling(load, {
   let timer
   let pending = false
   let stopped = false
+  let loaded = false
   const tick = async () => {
     if (stopped || pending) return
     clearTimeout(timer)
-    if (pauseWhenHidden && visibility?.hidden) return
+    // A view that never loaded would sit on its first spinner for as long as it stays hidden,
+    // so the first read always runs; only the repeated polls wait for the view to be visible.
+    if (pauseWhenHidden && loaded && visibility?.hidden) return
     pending = true
     try {
       await load(controller.signal)
+      loaded = true
     } catch (error) {
       if (!controller.signal.aborted) onError(error)
     } finally {

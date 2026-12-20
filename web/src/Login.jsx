@@ -1,19 +1,22 @@
 import { useState } from 'react'
 import { platformApi, auth } from './platformApi'
 import NavIcon from './components/NavIcon'
+import { draftRecovery } from './lib/storage'
 import brandMark from './assets/favicon.svg?no-inline'
 
 // Login/register page: authenticated platform entry
 // Validation rules: username must be alphanumeric/underscore only and >=6 chars; password >=8 chars
 const USERNAME_RE = /^[A-Za-z0-9_]{6,}$/
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, expired = false }) {
   const [mode, setMode] = useState('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [showPwd, setShowPwd] = useState(false)
-  const [msg, setMsg] = useState(null) // {type: 'error'|'ok', text}
+  const [msg, setMsg] = useState(() => expired ? { type: 'info', text: draftRecovery.persisted
+    ? '登录已过期，请重新登录。未发送的草稿和对话记录仍保存在本机浏览器，重新登录后可以看到。'
+    : '登录已过期，请重新登录。浏览器存储不可用，未发送的草稿仅在本次页面内保留，请使用同一账户重新登录。' } : null)
   const [busy, setBusy] = useState(false)
 
   function validate() {
@@ -109,7 +112,7 @@ export default function Login({ onLogin }) {
             </div>
           </div>
 
-          {msg && <div role="alert" className={`login-msg ${msg.type}`}>{msg.text}</div>}
+          {msg && <div role={msg.type === 'error' ? 'alert' : 'status'} className={`login-msg ${msg.type}`}>{msg.text}</div>}
 
           <button className="btn login-btn" type="submit" disabled={busy}>
             {busy ? '请稍候…' : mode === 'login' ? '登录' : '注册并登录'}

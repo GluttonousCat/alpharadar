@@ -27,6 +27,24 @@ const trancheText = (config) => {
 }
 const PAGE_SIZE = 30
 
+// Report notices: the research disclaimer stays on screen, the rest opens on demand so the
+// equity chart is not pushed below the fold by a stack of banners.
+function ReportNotices({ items }) {
+  if (!items.length) return null
+  return <details className="quant-notice-more">
+    <summary>另有 {items.length} 条口径与提示</summary>
+    {items.map((item) => <div className="quant-notice" key={item.key}>{item.node}</div>)}
+  </details>
+}
+
+// Before the first report arrives the page must still look like a report, not an empty area.
+function ReportSkeleton() {
+  return <div className="quant-skeleton" role="status" aria-label="正在读取回测报告">
+    <div className="quant-cards">{[0, 1, 2, 3].map((i) => <div key={i}><span className="skeleton-block" /><strong className="skeleton-block" /><small className="skeleton-block" /></div>)}</div>
+    <section className="quant-panel"><div className="quant-section-title"><h2>资金净值</h2></div><div className="quant-skeleton-chart skeleton-block" /></section>
+  </div>
+}
+
 function EntryDisclosure({ evidence }) {
   const { style, growth } = evidence || {}
   if (!growth) return style ? <small>买入风格 · {style}</small> : null
@@ -55,8 +73,8 @@ function PoolParameters({ detail }) {
     {!!policies.length && <details className="quant-pool-terms">
       <summary>查看各市场状态下的仓位、加仓和止盈参数</summary>
       <p>按回测中实际出现的决策参数列出。同一状态可能因风险控制暂停开仓。分批比例为计划值，实际成交见逐笔明细。</p>
-      <div className="quant-scroll"><table className="quant-table">
-        <thead><tr><th>状态</th><th>总仓上限</th><th>风险系数</th><th>开仓 / 加仓</th><th>入场风险上限</th><th>分批买入</th><th>止盈门槛</th><th>基础卖出比例</th><th>保护门槛</th></tr></thead>
+      <div className="quant-scroll" tabIndex={0} role="region" aria-label="市场状态执行参数"><table className="quant-table" aria-label="市场状态执行参数">
+        <thead><tr><th scope="col">状态</th><th scope="col">总仓上限</th><th scope="col">风险系数</th><th scope="col">开仓 / 加仓</th><th scope="col">入场风险上限</th><th scope="col">分批买入</th><th scope="col">止盈门槛</th><th scope="col">基础卖出比例</th><th scope="col">保护门槛</th></tr></thead>
         <tbody>{policies.map((p, i) => <tr key={i}>
           <td>{marketStates[p.state] || p.state}</td><td>{percent(p.exposure_cap * 100)}</td><td>{number(p.risk_multiplier)}</td>
           <td>{p.risk_multiplier === 0 ? '暂停买入' : p.allow_add ? '可开仓、加仓' : '仅开仓'}</td>
@@ -79,13 +97,13 @@ function TradeDetails({ trade }) {
       {proof.prior_amount20 != null && <> · 前 20 日均成交额 {amount(proof.prior_amount20)} 元</>}</p>
     <p>计划买入 {weights(trade.entry_weights)}{!!trade.exit_weights?.length && <> · 锁定卖出 {weights(trade.exit_weights)}</>}
       {trade.initial_stop != null && <> · 初始止损线 {number(trade.initial_stop, 4)} · 最后防守线 {number(trade.exit_stop, 4)}（复权口径）</>}</p>
-    <table className="quant-table">
-      <thead><tr><th>决策时间</th><th>成交时间</th><th>方向 / 原因</th><th>股数</th><th>成交价（元）</th><th>金额（元）</th><th>费用（元）</th><th>已兑现盈亏（元）</th></tr></thead>
+    <div className="quant-scroll" tabIndex={0} role="region" aria-label={`${trade.name || trade.ts_code}分笔成交`}><table className="quant-table" aria-label={`${trade.name || trade.ts_code}分笔成交`}>
+      <thead><tr><th scope="col">决策时间</th><th scope="col">成交时间</th><th scope="col">方向 / 原因</th><th scope="col">股数</th><th scope="col">成交价（元）</th><th scope="col">金额（元）</th><th scope="col">费用（元）</th><th scope="col">已兑现盈亏（元）</th></tr></thead>
       <tbody>{fills.map((f, i) => <tr key={i}>
         <td>{moment(f.decision_time)}</td><td>{moment(f.time)}</td><td>{f.side === 'buy' ? '买入' : '卖出'} · {tradeTrigger(f.reason)}</td>
         <td>{amount(f.quantity)}</td><td>{number(f.price, 4)}</td><td>{amount(f.notional)}</td><td>{amount(f.fee)}</td><td>{amount(f.pnl)}</td>
       </tr>)}</tbody>
-    </table>
+    </table></div>
   </details>
 }
 
@@ -95,10 +113,10 @@ function PoolTrades({ rows, open = false, total = rows.length, children }) {
       <h2>{open ? `未平仓 · ${total} 只` : `已平仓 · ${total} 笔`}</h2>
       <span>{open ? '按最后报价估值，未模拟清仓' : '首笔开仓至末笔平仓为一个周期，盈亏已扣各笔费用'}</span>
     </div>
-    {!!rows.length && <div className="quant-scroll"><table className="quant-table quant-pool-trades">
-      <thead><tr><th>股票 / 形态</th><th>开仓依据</th><th>首笔开仓</th>
-        {open ? <><th>最后报价</th><th>持仓市值</th><th>浮动盈亏</th><th>已兑现盈亏</th></>
-          : <><th>末笔平仓</th><th>平仓原因</th><th>净盈亏</th><th>净收益率</th></>}
+    {!!rows.length && <div className="quant-scroll" tabIndex={0} role="region" aria-label={open ? '未平仓持仓' : '已平仓成交'}><table className="quant-table quant-pool-trades" aria-label={open ? '未平仓持仓' : '已平仓成交'}>
+      <thead><tr><th scope="col">股票 / 形态</th><th scope="col">开仓依据</th><th scope="col">首笔开仓</th>
+        {open ? <><th scope="col">最后报价</th><th scope="col">持仓市值</th><th scope="col">浮动盈亏</th><th scope="col">已兑现盈亏</th></>
+          : <><th scope="col">末笔平仓</th><th scope="col">平仓原因</th><th scope="col">净盈亏</th><th scope="col">净收益率</th></>}
       </tr></thead>
       {rows.map((t, i) => <tbody key={`${t.ts_code}-${t.entry_time}-${i}`}>
         <tr>
@@ -197,6 +215,32 @@ export default function QuantDashboard() {
   const config = detail?.config?.base || detail?.config
   const hasBenchmark = (code) => detail?.equity?.some((point) => point.benchmarks?.[code] != null)
 
+  // Notices that only qualify a healthy report fold away; anything that invalidates it stays visible.
+  const notices = []
+  const alerts = []
+  if (detail) {
+    if (detail.universe_mode === 'observed_only') notices.push({ key: 'observed', node: <>系统最早取得名单：{moment(detail.diagnostics.first_observed_at)}。名单取得之前的信号已剔除；若没有有效交易样本，零收益不能用来判断策略效果。</> })
+    if (detail.diagnostics.input_source) notices.push({ key: 'input', node: detail.diagnostics.input_source })
+    if (!detail.workspace_spec && isSwing(detail)) {
+      const failed = detail.diagnostics.training_qualified === false
+      const bucket = failed ? alerts : notices
+      bucket.push({ key: 'swing', node: <>主板60F参数研究 · {failed ? '开发段未通过收益或风险门槛，保留失败研究供检查。' : '参数与执行规则按报告冻结；历史收益不代表未来收益。'} 5%是目标，计划止损不是实际损失保证。</> })
+    }
+    if (detail.diagnostics.superseded) alerts.push({ key: 'superseded', node: <>此批结果已被替代：{detail.diagnostics.superseded_reason}。保留原始结果供核查，不应用于评价当前策略。</> })
+    if (detail.diagnostics.excess_pp != null) notices.push({ key: 'excess', node: <>同期沪深300 {percent(detail.diagnostics.benchmark_pct)}　·　策略超额 {number(detail.diagnostics.excess_pp)} 个百分点
+      {detail.current_target && <div>{detail.universe_mode === 'combined'
+        ? <>
+          {isElastic ? '当前账户' : '沪深合并账户'}的区间扣费收益至少为 {detail.current_target.minimum_net_pct}%，
+          相对沪深300的超额收益{detail.current_target.excess_strict ? '须超过' : '至少为'} {detail.current_target.minimum_excess_pp} 个百分点。
+          {detail.current_target.maximum_drawdown_pct != null && <>日线和 60F 收盘最大回撤均不得超过 {detail.current_target.maximum_drawdown_pct}%。</>}
+          按未四舍五入的数值计算，本期{detail.current_target.met ? '已达标' : '未达标'}。
+        </>
+        : '此报告用于分组对照，策略目标以沪深合并账户的区间净收益和超额收益验收。'}</div>}
+      {detail.diagnostics.first_half && <div>上半年截至 {detail.diagnostics.first_half.end}，组合 {percent(detail.diagnostics.first_half.net_pct)}，同期沪深300 {percent(detail.diagnostics.first_half.benchmark_pct)}。</div>}
+      {detail.diagnostics.exposure_matched_pct != null && <div>按策略前一日仓位持有沪深300，其余留现金，同期收益 {percent(detail.diagnostics.exposure_matched_pct)}（未扣指数交易费）。</div>}
+    </> })
+  }
+
   return <div className="quant-page page-frame">
     <header className="page-head"><div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>{tab === 'results' && <div className="page-actions"><button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>{workspaceSelected && <button className="btn ghost" onClick={() => { setRunId(''); setPage(0) }}>查看正式回测</button>}</div>}</header>
     <nav className="page-tabs" aria-label="量化工作区"><button aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button><button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button></nav>
@@ -205,31 +249,18 @@ export default function QuantDashboard() {
     {tab === 'results' && <>
     {error && <div className="quant-notice error" role="alert">{error}</div>}
     <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>
+    {(busy || loadingDetail) && !detail && <ReportSkeleton />}
     {!runs.length && !runId.startsWith('workspace:') && !busy && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
     {(runs.length > 0 || runId.startsWith('workspace:')) && <>
       {!workspaceSelected && <div className="quant-section-title"><h2>60F 双形态</h2><label>回测版本与股票池 <select value={runId} onChange={(e) => selectReport(runs.find((r) => r.run_id === e.target.value))}>
         {!runId && <option value="" disabled>请选择历史报告</option>}
         {runs.map((r) => <option key={r.run_id} value={r.run_id}>{r.strategy_version} · {reportLabel(r)}{r.strategy_version === 'v1.2' && (r.diagnostics?.allocation_revision ? ' · 行业领先与缺口守稳' : ' · 原筛选基线')}{r.end_date && ` · ${r.end_date}`}{r.diagnostics?.superseded && ' · 已替代'}</option>)}
       </select></label></div>}
-      {loadingDetail && <div className="quant-empty">正在读取净值与成交明细…</div>}
       {detail && <>
         <div className="quant-section-title"><h2>{detail.workspace_spec?.name || names[detail.strategy_id] || reportLabel(detail)} · {period(detail.timeframe)}</h2><span>{detail.start} — {detail.end} · {mode(detail.universe_mode)}</span></div>
-        {detail.universe_mode === 'observed_only' && <div className="quant-notice">系统最早取得名单：{moment(detail.diagnostics.first_observed_at)}。名单取得之前的信号已剔除；若没有有效交易样本，零收益不能用来判断策略效果。</div>}
-        {detail.diagnostics.input_source && <div className="quant-notice">{detail.diagnostics.input_source}</div>}
+        {alerts.map((item) => <div className="quant-notice error" key={item.key} role="alert">{item.node}</div>)}
+        <ReportNotices items={notices} />
         {detail.workspace_spec && <section className="quant-panel quant-rule-preview"><h2>本次运行的策略规则</h2><ol>{summarizeDraft(detail.workspace_spec).map((line) => <li key={line}>{line}</li>)}</ol><details><summary>查看冻结配置</summary><pre>{JSON.stringify(detail.workspace_spec, null, 2)}</pre></details></section>}
-        {!detail.workspace_spec && isSwing(detail) && <div className={`quant-notice${detail.diagnostics.training_qualified === false ? ' error' : ''}`}>主板60F参数研究 · {detail.diagnostics.training_qualified === false ? '开发段未通过收益或风险门槛，保留失败研究供检查。' : '参数与执行规则按报告冻结；历史收益不代表未来收益。'} 5%是目标，计划止损不是实际损失保证。</div>}{detail.diagnostics.superseded && <div className="quant-notice error">此批结果已被替代：{detail.diagnostics.superseded_reason}。保留原始结果供核查，不应用于评价当前策略。</div>}
-        {detail.diagnostics.excess_pp != null && <div className="quant-notice">同期沪深300 {percent(detail.diagnostics.benchmark_pct)}　·　策略超额 {number(detail.diagnostics.excess_pp)} 个百分点
-          {detail.current_target && <div>{detail.universe_mode === 'combined'
-            ? <>
-              {isElastic ? '当前账户' : '沪深合并账户'}的区间扣费收益至少为 {detail.current_target.minimum_net_pct}%，
-              相对沪深300的超额收益{detail.current_target.excess_strict ? '须超过' : '至少为'} {detail.current_target.minimum_excess_pp} 个百分点。
-              {detail.current_target.maximum_drawdown_pct != null && <>日线和 60F 收盘最大回撤均不得超过 {detail.current_target.maximum_drawdown_pct}%。</>}
-              按未四舍五入的数值计算，本期{detail.current_target.met ? '已达标' : '未达标'}。
-            </>
-            : '此报告用于分组对照，策略目标以沪深合并账户的区间净收益和超额收益验收。'}</div>}
-          {detail.diagnostics.first_half && <div>上半年截至 {detail.diagnostics.first_half.end}，组合 {percent(detail.diagnostics.first_half.net_pct)}，同期沪深300 {percent(detail.diagnostics.first_half.benchmark_pct)}。</div>}
-          {detail.diagnostics.exposure_matched_pct != null && <div>按策略前一日仓位持有沪深300，其余留现金，同期收益 {percent(detail.diagnostics.exposure_matched_pct)}（未扣指数交易费）。</div>}
-        </div>}
         <section className="quant-cards"><div><span>组合总收益</span><strong className={metrics.total_return_pct >= 0 ? 'quant-gain' : 'quant-loss'}>{percent(metrics.total_return_pct)}</strong><small>包含未平仓估值</small></div><div><span>最大回撤</span><strong>{percent(metrics.max_drawdown_pct)}</strong><small>每日收盘净值口径</small></div><div><span>盈利因子 / 胜率</span><strong>{number(metrics.profit_factor)} <small>/ {percent(metrics.win_rate_pct)}</small></strong><small>仅统计完整已平仓周期{metrics.worst_trade_return_pct != null && <> · 最差 {percent(metrics.worst_trade_return_pct)}</>}</small></div><div><span>平均仓位 / 费用</span><strong>{percent(metrics.average_exposure_pct)}</strong><small>累计费用 {amount(metrics.total_fees)} 元</small></div></section>
         <section className="quant-panel"><div className="quant-section-title"><h2>资金净值</h2><span>起点归一为1 · 价格指数基准不含分红</span></div><EquityChart data={detail.equity} initialCash={config.initial_cash} /><div className="quant-chart-legend"><span>● 策略</span><span>● 中证1000{!hasBenchmark('000852.SH') && '（未提供）'}</span><span>● 沪深300{!hasBenchmark('000300.SH') && '（未提供）'}</span></div></section>
         {isElastic ? <ElasticMethod detail={detail} />
@@ -252,8 +283,8 @@ export default function QuantDashboard() {
             <div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div>
           </PoolTrades>
         </> : <>
-        <section className="quant-panel"><div className="quant-section-title"><h2>已平仓成交 · {metrics.closed_trades} 笔</h2><span>{config.exit_policy === "tranches" ? "按累计投入成本计算完整周期净收益；分笔费用已扣除" : "每笔收益已扣双边费用"}</span></div><div className="quant-scroll"><table className="quant-table"><thead><tr><th>股票 / 类型</th><th>买入</th><th>卖出</th><th>退出原因</th><th>净盈亏</th><th>净收益率</th></tr></thead><tbody>{detail.trades.map((t, i) => <tr key={`${t.ts_code}-${t.entry_time}-${i}`}><td>{t.name}<small>{t.ts_code}</small>{t.family === 'custom_rule' ? <small>组合规则触发</small> : <OpportunityBadge value={t} />}{t.entry_evidence && (!isElastic || t.entry_evidence.opportunity_lane) && <details><summary>{t.entry_evidence.source === 'rules-v1' ? '查看触发条件' : '查看60F前置结构'}</summary>{t.entry_evidence.source === 'rules-v1' ? <p>{describeRule(t.entry_evidence.rule)} · 触发于 {moment(t.entry_evidence.triggered_at)}</p> : t.entry_evidence.opportunity_lane ? <p>{({ sector: '行业领先', gap: '深跌缺口承接', peer: '同行相对强度', steps: '阶梯缩量回调' })[t.entry_evidence.opportunity_lane]}</p> : t.entry_evidence.source === 'ordered-60f' ? <p>推进起点 {moment(t.entry_evidence.impulse_start)} → 高点 {moment(t.entry_evidence.impulse_peak)}；第 {t.entry_evidence.pullback_round} 次回调转强。</p> : <p>背离后的低点测试、测试量能收缩及60F收复确认。</p>}</details>}</td><td>{moment(t.entry_time)}<small>{number(t.entry_price)} 元{t.fills ? "（首笔）" : ""}</small>{isElastic && <EntryDisclosure evidence={t.entry_evidence} />}</td><td>{moment(t.exit_time)}<small>{number(t.exit_price)} 元{t.fills ? "（末笔）" : ""}</small><TrancheFills fills={t.fills} /></td><td>{t.reason === 'stop_loss' && detail.workspace_spec?.mode === 'rules' ? '计划止损' : reasons[t.reason] || t.reason}{t.market_grace_used && <small>市场共跌时曾多观察一日</small>}</td><td className={t.pnl >= 0 ? 'quant-gain' : 'quant-loss'}>{amount(t.pnl)}</td><td>{percent(t.return_pct)}</td></tr>)}</tbody></table></div>{!detail.trades.length && <p className="quant-empty">暂无已平仓交易。</p>}<div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div></section>
-        {!!detail.open_positions.length && <section className="quant-panel"><h2>未平仓 · {detail.open_positions.length} 只</h2><p className="quant-caption">按末次已知报价估值，期末不强行伪造卖出。</p><div className="quant-scroll"><table className="quant-table"><thead><tr><th>股票</th><th>买入时间</th><th>持仓估值</th><th>浮动盈亏</th><th>最后报价</th></tr></thead><tbody>{detail.open_positions.map((p) => <tr key={p.ts_code}><td>{p.name}<small>{p.ts_code}</small>{p.family === 'custom_rule' ? <small>组合规则持仓</small> : <OpportunityBadge value={p} />}</td><td>{moment(p.entry_time)}{isElastic && <EntryDisclosure evidence={p.entry_evidence} />}<TrancheFills fills={p.fills} /></td><td>{amount(p.market_value)}</td><td>{amount(p.unrealized_pnl)}{p.partial_realized_pnl != null && <small>已兑现 {amount(p.partial_realized_pnl)} 元</small>}</td><td>{moment(p.last_quote)}</td></tr>)}</tbody></table></div></section>}
+        <section className="quant-panel"><div className="quant-section-title"><h2 id="quant-closed-heading">已平仓成交 · {metrics.closed_trades} 笔</h2><span>{config.exit_policy === "tranches" ? "按累计投入成本计算完整周期净收益；分笔费用已扣除" : "每笔收益已扣双边费用"}</span></div><div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-closed-heading"><table className="quant-table" aria-labelledby="quant-closed-heading"><thead><tr><th scope="col">股票 / 类型</th><th scope="col">买入</th><th scope="col">卖出</th><th scope="col">退出原因</th><th scope="col">净盈亏</th><th scope="col">净收益率</th></tr></thead><tbody>{detail.trades.map((t, i) => <tr key={`${t.ts_code}-${t.entry_time}-${i}`}><td>{t.name}<small>{t.ts_code}</small>{t.family === 'custom_rule' ? <small>组合规则触发</small> : <OpportunityBadge value={t} />}{t.entry_evidence && (!isElastic || t.entry_evidence.opportunity_lane) && <details><summary>{t.entry_evidence.source === 'rules-v1' ? '查看触发条件' : '查看60F前置结构'}</summary>{t.entry_evidence.source === 'rules-v1' ? <p>{describeRule(t.entry_evidence.rule)} · 触发于 {moment(t.entry_evidence.triggered_at)}</p> : t.entry_evidence.opportunity_lane ? <p>{({ sector: '行业领先', gap: '深跌缺口承接', peer: '同行相对强度', steps: '阶梯缩量回调' })[t.entry_evidence.opportunity_lane]}</p> : t.entry_evidence.source === 'ordered-60f' ? <p>推进起点 {moment(t.entry_evidence.impulse_start)} → 高点 {moment(t.entry_evidence.impulse_peak)}；第 {t.entry_evidence.pullback_round} 次回调转强。</p> : <p>背离后的低点测试、测试量能收缩及60F收复确认。</p>}</details>}</td><td>{moment(t.entry_time)}<small>{number(t.entry_price)} 元{t.fills ? "（首笔）" : ""}</small>{isElastic && <EntryDisclosure evidence={t.entry_evidence} />}</td><td>{moment(t.exit_time)}<small>{number(t.exit_price)} 元{t.fills ? "（末笔）" : ""}</small><TrancheFills fills={t.fills} /></td><td>{t.reason === 'stop_loss' && detail.workspace_spec?.mode === 'rules' ? '计划止损' : reasons[t.reason] || t.reason}{t.market_grace_used && <small>市场共跌时曾多观察一日</small>}</td><td className={t.pnl >= 0 ? 'quant-gain' : 'quant-loss'}>{amount(t.pnl)}</td><td>{percent(t.return_pct)}</td></tr>)}</tbody></table></div>{!detail.trades.length && <p className="quant-empty">暂无已平仓交易。</p>}<div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div></section>
+        {!!detail.open_positions.length && <section className="quant-panel"><h2 id="quant-open-heading">未平仓 · {detail.open_positions.length} 只</h2><p className="quant-caption">按末次已知报价估值，期末不强行伪造卖出。</p><div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-open-heading"><table className="quant-table" aria-labelledby="quant-open-heading"><thead><tr><th scope="col">股票</th><th scope="col">买入时间</th><th scope="col">持仓估值</th><th scope="col">浮动盈亏</th><th scope="col">最后报价</th></tr></thead><tbody>{detail.open_positions.map((p) => <tr key={p.ts_code}><td>{p.name}<small>{p.ts_code}</small>{p.family === 'custom_rule' ? <small>组合规则持仓</small> : <OpportunityBadge value={p} />}</td><td>{moment(p.entry_time)}{isElastic && <EntryDisclosure evidence={p.entry_evidence} />}<TrancheFills fills={p.fills} /></td><td>{amount(p.market_value)}</td><td>{amount(p.unrealized_pnl)}{p.partial_realized_pnl != null && <small>已兑现 {amount(p.partial_realized_pnl)} 元</small>}</td><td>{moment(p.last_quote)}</td></tr>)}</tbody></table></div></section>}
         </>}
       </>}
     </>}

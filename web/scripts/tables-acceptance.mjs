@@ -1,0 +1,385 @@
+// Run from web against a loopback-only Vite server. Fixtures mirror B9 without
+// changing its keyboard, region or table assertions.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const require = createRequire(import.meta.url)
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const base = new URL('http://127.0.0.1:5176')
+const output = '../output/b8-verification/' + new Date().toISOString().replace(/[:.]/g, '-')
+await mkdir(output, { recursive: true })
+const widths = [390, 700, 1055, 1440]
+const results = { errors: [], console: [], unmocked: [], excluded: {}, checks: [] }
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-features=LocalNetworkAccessChecks'] })
+try {
+  results.browser = browser.version()
+  const context = await browser.newContext({ viewport: { width: 1055, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' })
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== base.origin || url.pathname.startsWith('/api')) {
+      results.unmocked.push(`${route.request().method()} ${url.pathname}`)
+      return route.abort()
+    }
+    if (route.request().resourceType() === 'document') {
+      const response = await route.fetch()
+      return route.fulfill({ response, body: (await response.text()).replace('<script type="module" src="/src/main.jsx"></script>', '') })
+    }
+    return route.continue()
+  })
+  const page = await context.newPage()
+  const redact = text => text.replace(/\?[^\s'"]+/g, '?[redacted]')
+  page.on('pageerror', (error) => results.errors.push(redact(error.message)))
+  page.on('console', (message) => {
+    results.console.push({ type: message.type(), text: redact(message.text()) })
+    if (message.type() === 'error') results.errors.push(redact(message.text()))
+  })
+  await page.goto(base.origin)
+  await page.evaluate(async () => {
+    window.__b8unknown = []
+    window.addEventListener('error', (event) => window.__b8unknown.push(event.message))
+    const nativeFetch = window.fetch.bind(window)
+    window.fetch = (input, options) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href)
+      if (url.pathname.startsWith('/api')) {
+        window.__b8unknown.push(url.pathname)
+        throw new Error(`Unmocked fetch: ${url.pathname}`)
+      }
+      return nativeFetch(input, options)
+    }
+    localStorage.setItem('aiass_user', JSON.stringify({ user_id: 'b8-fixture', username: '隔离验收', role: 'admin' }))
+    await Promise.all(['/src/styles/tokens.css', '/src/styles/base.css', '/src/styles/components.css', '/src/styles/shell.css', '/src/quant/quant.css', '/src/market/dashboard.css'].map((path) => import(/* @vite-ignore */ path)))
+    const React = (await import('/node_modules/.vite/deps/react.js')).default
+    const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default
+    const { platformApi } = await import('/src/platformApi.js')
+    const calls = window.__b8calls = []
+    const report = { report_id: 1, title: '隔离研报', analysis_status: 'done', analysis_json: null, forecasts: [2, 0].map((forecast_value) => ({ forecast_type: 'eps', forecast_period: '2027E', forecast_value, forecast_unit: '元', raw_text: '预测依据' })) }
+    const rows = [1, 2].map((n) => ({ ts_code: `60000${n}.SH`, name: `隔离股票${n}`, episode_id: `e${n}`, first_run_id: 'fixture', first_seen: `2026-12-${19 - n}`, observations: [], seen_count: 1, score: 80, follow_up: { path: [], horizons: {}, latest_return_pct: null } }))
+    const defaults = { name: '隔离策略', universe: 'mainboard', mode: 'template', entry: { family: 'both', min_body_atr: .2, min_volume_ratio: .8, cooldown_bars: 12, min_risk_pct: .8, max_risk_pct: 4, min_daily_amount: 30000000 }, execution: { initial_cash: 100000, entry_plan: 'single', exit_plan: 'single', max_positions: 10, position_weight: .1, risk_budget_pct: .35, exit_policy: 'protected', take_profit_r: 3, max_holding_bars: 20, profit_first_pct: 5, profit_second_pct: 8 } }
+    const fill = { time: '2026-12-18T10:00:00', decision_time: '2026-12-17T15:00:00', side: 'buy', quantity: 100, price: 10, notional: 1000, fee: 5, pnl: 0, reason: 'probe' }
+    const trade = { ts_code: '600001.SH', name: '隔离股票', entry_time: fill.time, exit_time: fill.time, last_quote: fill.time, entry_price: 10, exit_price: 10, pnl: 0, return_pct: 0, market_value: 1000, unrealized_pnl: 0, fills: [fill], buy_legs: 1, sell_legs: 0, fees: 5 }
+    const legacy = { run_id: 'legacy', strategy_id: 'dual_volume_release', strategy_version: 'v1.6', universe_mode: 'combined', timeframe: '60F', start: '2026-01-01', end: '2026-12-18', config: defaults.execution, diagnostics: { warnings: [] }, metrics: { closed_trades: 1 }, equity: [], trades: [trade], open_positions: [trade] }
+    const pool = { ...legacy, run_id: 'pool', strategy_id: 'dual_volume_elastic', strategy_version: 'v2.0', execution_version: 'elastic-2-0-pool', diagnostics: { access_mode: 'pool' }, equity: [{ date: '2026-12-18', equity: 100000, decision_policy: { state: 'full', exposure_cap: .8, risk_multiplier: 1, allow_add: true, entry_weights: [.5, .3, .2], exit_weights: [.2, .3, .5], take_profit_pct: [5, 8] } }] }
+    const monitor = { metrics: { sessions: ['running', 'done', 'error'].map((status) => ({ status, path: 'fast', text: `隔离会话 ${status} ${'复核研报预测出处与模型执行轨迹'.repeat(3)}`, start: Date.now() / 1000 })), tools: { fixture: { calls: 1, fails: 0, ms: 10 } }, llm: { agent: { calls: 1, fails: 0, pt: 1, ct: 1 } } }, pg: { ok: true, pipeline: {}, freshness: [{ table_name: '隔离数据', updated_at: '2026-12-18' }] } }
+    const mocks = {
+      chains: { chains: [{ chain_id: 'sample', name: '隔离产业链' }] },
+      chainAnalysis: { chain: { name: '隔离产业链' }, nodes: [{
+        id: 'node', name: '测试环节', members: Array.from({ length: 24 }, (_, i) => ({
+          ts_code: 'sample' + i, name: '标的' + i, tier: '强', mainbz_share: i,
+          mainbz_items: '细分业务', report_hits: i, evidence: '主营业务证据与占比核对',
+        })),
+      }] },
+      reports: { items: [report], total: 1 }, reportDetail: report,
+      marketTrackingEpisodes: { data: rows, summary: { count: 2, stocks: 2, measured: 0 }, as_of: '2026-12-18' },
+      marketTrackingChart: { data: [] },
+      marketClosingReview: { dates: ['2026-12-18'], day: '2026-12-18', universe: 10, unclassified: 0, sectors: [{ industry: '隔离行业', state: '多数共涨', count: 10, lows: 0, history: 10, advances: 8, weighted: 1, median: 1 }] },
+      marketLimitBoard: { dates: ['2026-12-18'], expected_date: '2026-12-18', history: [], snapshot: { trade_date: '2026-12-18', market: { advancing: 1, declining: 1, flat: 0, turnover: 1000 }, pools: Object.fromEntries(['up', 'broken', 'down'].map((pool) => [pool, [{ ts_code: '600001.SH', name: '隔离股票', board: '主板', streak: 1, change_pct: 10, price: 10 }]])) } },
+      listUsers: { items: [{ user_id: 'b8-fixture', username: '隔离账号', role: 'admin', is_active: true }, { user_id: '2', username: '测试用户', role: 'user', is_active: false }] },
+      monitorStream: (onEvent) => { queueMicrotask(() => onEvent({ state: monitor })); return { promise: new Promise(() => {}), abort() {} } },
+      quantAvailability: { available_end: '2026-12-18' },
+      quantWorkspace: { defaults, drafts: [], tasks: [{ id: 'fixture', spec: defaults, request: { start: '2026-01-01', end: '2026-12-18' }, created_at: '2026-12-18', status: 'completed' }] },
+      quantStrategies: { data: [{ id: legacy.strategy_id, version: legacy.strategy_version, name: '隔离报告' }] },
+      quantBacktests: { data: [legacy] }, quantBacktest: () => mocks.quantBacktests.data[0],
+    }
+    for (const key of Object.keys(platformApi)) platformApi[key] = (...args) => {
+      calls.push(key)
+      if (!(key in mocks)) {
+        window.__b8unknown.push(key)
+        throw new Error(`Unmocked component method: ${key}`)
+      }
+      const result = typeof mocks[key] === 'function' ? mocks[key](...args) : mocks[key]
+      return key === 'monitorStream' ? result : Promise.resolve(result)
+    }
+    const root = createRoot(document.getElementById('root'))
+    window.__b8mount = async (path, props = {}) => {
+      root.render(null)
+      await new Promise(requestAnimationFrame)
+      const { default: Component } = await import(/* @vite-ignore */ path)
+      root.render(React.createElement(Component, props))
+    }
+    window.__b8mocks = mocks
+    window.__b8pool = pool
+    window.__b8fills = [fill]
+    window.__copy = []
+    Object.defineProperty(navigator, 'clipboard', { value: { async writeText(value) {
+      if (window.__reject) throw new Error('mock denied')
+      window.__copy.push(value)
+    } } })
+    const table = { columns: ['stock_name', 'end_date', 'revenue'], data: Array.from({ length: 24 }, (_, i) => 2000 + i).map((year) => ({ stock_name: '隔离公司', end_date: `${year}-12-31`, revenue: year * 1000 })) }
+    localStorage.setItem('radar:chats:b8-fixture', JSON.stringify({ version: 1, active: 'b8', chats: [{ id: 'b8', title: '隔离数据', draft: '', messages: [{ role: 'user', text: '隔离问题' }, { role: 'assistant', text: '| 指标 | 数值 |\n|---|---|\n| 收入 | 1 |', tables: [table] }] }] }))
+  })
+
+  page.setDefaultTimeout(6000)
+  const mount = (path, props) => page.evaluate(([path, props]) => window.__b8mount('/src/' + path + '.jsx', props), [path, props])
+  async function resize(width) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  async function capture(name, selector, count = 1) {
+    const tables = page.locator(selector)
+    await tables.first().waitFor({ state: 'attached' })
+    assert.equal(await tables.count(), count, name)
+    for (const width of widths) {
+      await resize(width)
+      const styles = await tables.evaluateAll(elements => {
+        const keys = ['display', 'textAlign', 'fontVariantNumeric', 'fontSize', 'fontWeight', 'padding', 'position',
+          'top', 'left', 'zIndex', 'backgroundColor', 'borderBottom', 'whiteSpace', 'overflow', 'maxHeight']
+        const style = el => {
+          const computed = getComputedStyle(el)
+          return keys.map(key => computed[key])
+        }
+        return elements.map(table => ({
+          table: style(table), parent: style(table.parentElement),
+          rows: Array.from(table.rows, row => [style(row), ...Array.from(row.cells, style)]),
+        }))
+      })
+      assert.ok(styles.every(t => t.rows.length > 0))
+      results.excluded[width] ??= {}
+      results.excluded[width][name] = styles
+    }
+  }
+  await mount('Reports')
+  await capture('reports', '.report-table')
+  await mount('market/SignalTracking', { industries: {} })
+  await page.locator('.tracking-stock').nth(1).waitFor()
+  await capture('tracking', '.tracking-table')
+  await mount('market/ClosingReview')
+  await capture('closing', '.limit-table')
+  await mount('market/LimitBoard')
+  await capture('limit', '.limit-table')
+  for (const [pool, name] of [['broken', '炸板家数'], ['down', '跌停家数']]) {
+    await page.getByRole('button', { name: new RegExp(name) }).click()
+    await capture(pool, '.limit-table')
+  }
+  await mount('market/MarketBreadth', { value: { day: { advance: .5, median_pct: 0 }, hour: { advance: .5, median_pct: 0 }, observed_returns: 10 } })
+  await capture('breadth', '.trend-breadth > table')
+  await mount('monitor/Monitor')
+  await page.getByRole('button', { name: 'Agent监控', exact: true }).click()
+  await capture('monitor', '.mon-table', 4)
+  await mount('quant/StrategyWorkspace', { active: true })
+  await capture('workspace', '.quant-history table')
+  await page.evaluate(() => window.__b8mount('/src/quant/TrancheFills.jsx', { fills: window.__b8fills }))
+  await page.locator('summary').click()
+  await capture('tranches', '.quant-table')
+  await mount('quant/QuantDashboard')
+  await page.getByRole('button', { name: '回测报告', exact: true }).click()
+  await page.locator('#quant-closed-heading').waitFor()
+  for (const summary of await page.locator('.quant-tranche-fills > summary').all()) await summary.click()
+  await capture('legacy', 'table.quant-table:visible', 4)
+  await page.evaluate(() => { window.__b8mocks.quantBacktests.data = [window.__b8pool] })
+  await mount('quant/QuantDashboard')
+  await page.getByRole('button', { name: '回测报告', exact: true }).click()
+  await page.locator('.quant-pool-trades').first().waitFor()
+  for (const summary of await page.locator('.quant-pool-terms > summary, .quant-pool-fills > summary').all()) await summary.click()
+  await capture('pool', 'table.quant-table:visible', 5)
+  results.digests = widths.map(width => createHash('sha256').update(JSON.stringify(results.excluded[width])).digest('hex'))
+  console.log(results.digests)
+  // Captured before B8 on the same local Edge with the above fixtures. The raw
+  // computed properties remain in browser-results.json for independent comparison.
+  const baseline = [
+    'e3b885dd269e62ec2c990709c016fff4f60c3c6ec7e54f660b9579bce7a5a558',
+    'f43e2f6c9f4b2150d03903ed002f1b6b1e59e0e764b0c28db80cd007e6b97eb4',
+    '53e84c3aaaa91b906d8882473bae7e77d59f34b7c46c49e6df00d784eb51c337',
+    '52e72a64d3a4ba3b2a29631058a6bc559c78534cc5402ac05e50d0bad2f3a8e0',
+  ]
+  assert.deepEqual(results.digests, baseline, 'Excluded tables changed')
+  results.excludedDifferences = 0
+
+  async function inspect(name, selector, numeric, long = false) {
+    const table = page.locator(selector)
+    await table.waitFor()
+    const region = table.locator('..')
+    const tools = name === 'chat' ? page.locator('.chat-table-block .data-table-tools')
+      : page.locator('.data-table-tools')
+    const button = tools.getByRole('button')
+    assert.equal(await tools.getByRole('button', { name: name === 'chat' ? '复制' : '复制表格', exact: true }).count(), 1)
+    assert.equal(await button.innerText(), name === 'chat' ? '复制' : '复制表格')
+    for (const width of widths) {
+      await resize(width)
+      const card = name === 'users' && width <= 1050
+      const label = name + '-' + width
+      const data = await table.evaluate(t => {
+        const r = t.parentElement
+        r.scrollTo(0, 0)
+        const head = t.tHead.rows[0]
+        const [odd, even] = t.tBodies[0].rows
+        const style = el => getComputedStyle(el)
+        const color = key => {
+          const node = document.createElement('span')
+          node.style.color = 'var(--' + key + ')'
+          r.append(node)
+          const value = style(node).color
+          node.remove()
+          return value
+        }
+        const alignment = row => Array.from(row.cells, cell => [style(cell).textAlign, style(cell).fontVariantNumeric])
+        const named = el => el.getAttribute('aria-label') || document.getElementById(el.getAttribute('aria-labelledby'))?.textContent
+        const doc = document.documentElement
+        return {
+          viewport: [doc.scrollWidth, doc.clientWidth], region: [r.tabIndex, r.role, named(r)], name: named(t),
+          header: Array.from(head.cells, cell => [cell.scope, style(cell).position, style(cell).backgroundColor,
+            style(cell).borderBottom, style(cell).top, style(cell).zIndex]),
+          align: [head, ...t.tBodies[0].rows].map(alignment),
+          stripe: [odd, even].map(row => style(row).backgroundColor),
+          line: style(odd.cells[0]).borderBottom, display: style(odd).display, motion: style(odd).transitionDuration,
+          max: style(r).maxHeight, overflow: style(r).overflowY, overscroll: style(r).overscrollBehaviorY,
+          height: r.clientHeight, content: r.scrollHeight, rows: t.rows.length,
+          pinned: style(odd.cells[0]).position, clip: style(t).overflow, caption: t.caption && style(t.caption).display,
+          colors: Object.fromEntries(['bg-2', 'bg-3', 'accent-wash', 'border', 'line'].map(key => [key, color(key)])),
+        }
+      })
+      results.checks.push({ label, data })
+      assert.equal(data.viewport[0], data.viewport[1], label)
+      assert.deepEqual(data.region.slice(0, 2), [0, 'region'])
+      assert.ok(data.region[2] && data.name)
+      assert.equal(data.motion, '0s')
+      const colors = data.colors
+      assert.deepEqual(data.stripe, [colors['bg-2'], colors[card ? 'bg-2' : 'bg-3']], label)
+      assert.equal(data.display, card ? 'grid' : 'table-row')
+      for (const [i, header] of data.header.entries()) {
+        assert.deepEqual(header.slice(0, 4), ['col', card ? 'static' : 'sticky', colors['bg-3'], '1px solid ' + colors.border], label)
+        if (!card) {
+          assert.equal(header[4], '0px')
+          assert.equal(header[5], i === 0 && data.pinned === 'sticky' ? '2' : '1')
+        }
+        for (const row of data.align) {
+          assert.equal(row[i][0], numeric.includes(i) ? 'right' : 'left', label + ' column ' + i)
+          if (numeric.includes(i)) assert.equal(row[i][1], 'tabular-nums')
+        }
+      }
+      if (!card) assert.equal(data.line, '1px solid ' + colors.line)
+      if (name === 'chain' && width <= 700) {
+        assert.equal(data.pinned, 'sticky')
+        assert.equal(data.caption, 'table-caption')
+      }
+      if (name === 'chain' && width >= 1055) assert.equal(data.caption, 'none')
+      if (name === 'structured' && width <= 700) {
+        assert.equal(data.pinned, 'sticky')
+        assert.equal(data.clip, 'clip')
+        const delta = await table.evaluate(t => {
+          const r = t.parentElement
+          r.scrollLeft = r.scrollWidth
+          const left = t.tBodies[0].rows[0].cells[0].getBoundingClientRect().left - r.getBoundingClientRect().left
+          return { left, offset: r.scrollLeft }
+        })
+        assert.ok(delta.offset > 0 && Math.abs(delta.left) <= 1, JSON.stringify(delta))
+      }
+      if (long) {
+        assert.deepEqual([data.max, data.overflow, data.overscroll], ['320px', 'auto', 'contain'])
+        assert.ok(data.content > data.height)
+        await region.focus()
+        await page.keyboard.press('ArrowDown')
+        await page.waitForFunction(sel => document.querySelector(sel).parentElement.scrollTop > 0, selector)
+        const scroll = await table.evaluate(t => {
+          const r = t.parentElement
+          r.scrollTop = r.scrollHeight
+          r.scrollLeft = r.scrollWidth
+          const top = t.tHead.rows[0].cells[0].getBoundingClientRect().top - r.getBoundingClientRect().top - r.clientTop
+          const left = t.tBodies[0].rows[0].cells[0].getBoundingClientRect().left - r.getBoundingClientRect().left - r.clientLeft
+          return { top, left, offset: r.scrollTop }
+        })
+        data.scroll = scroll
+        assert.ok(scroll.offset > 0 && Math.abs(scroll.top) <= 1, label + JSON.stringify(scroll))
+        if (data.pinned === 'sticky') assert.ok(Math.abs(scroll.left) <= 1)
+      } else {
+        assert.equal(data.max, 'none')
+        assert.ok(data.content <= data.height + 1, label)
+      }
+      await region.evaluate(r => r.scrollTo(0, 0))
+      const row = table.locator('tbody tr').nth(1)
+      await row.locator('td').first().hover()
+      assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), colors['accent-wash'], label)
+      await page.mouse.move(0, 0)
+      if (name === 'chain' || name === 'users') {
+        await row.locator('button').first().focus()
+        assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), colors['accent-wash'])
+      }
+      await button.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Shift+Tab')
+      const focus = await button.evaluate(el => [el === document.activeElement, el.matches(':focus-visible'),
+        getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineWidth, getComputedStyle(el).minHeight,
+        getComputedStyle(el).transitionDuration, el.matches('.btn.ghost:not(.sm)')])
+      data.focus = focus
+      assert.deepEqual(focus, [true, true, 'solid', '2px', width <= 700 ? '44px' : '36px', '0s', true], label)
+      await region.evaluate(r => r.scrollTo(0, 0))
+      await page.screenshot({ path: output + '/' + label + '.png' })
+      // Hide a fixture column after the visual check. The clipboard must follow
+      // the rendered columns even when the raw chat model still has that field.
+      const expected = await table.evaluate(t => {
+        for (const row of t.rows) row.cells[1].style.display = 'none'
+        return Array.from(t.rows, row => Array.from(row.cells).filter((_, i) => i !== 1)
+          .map(cell => cell.innerText.trim().replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n')
+      })
+      await page.evaluate(() => { window.__reject = false; window.__copy = [] })
+      await page.keyboard.press('Enter')
+      const status = tools.getByRole('status')
+      assert.equal(await status.textContent(), '已复制')
+      assert.equal(await tools.locator('button').innerText(), '已复制')
+      assert.deepEqual(await page.evaluate(() => window.__copy), [expected], label)
+      await table.evaluate(t => { for (const row of t.rows) row.cells[1].style.removeProperty('display') })
+      await page.evaluate(() => { window.__reject = true })
+      await page.keyboard.press('Space')
+      assert.equal(await status.textContent(), '复制失败，请选中表格内容后手动复制')
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth))
+      data.copy = { Enter: 'success', Space: 'denied', hiddenColumnOmitted: true }
+      // Clear feedback without waiting out the live region on every viewport.
+      await page.evaluate(() => { window.__reject = false })
+      await page.keyboard.press('Enter')
+      assert.equal(await status.textContent(), '已复制')
+      assert.equal(await page.evaluate(() => window.__copy.at(-1).split('\n')[0].split('\t').length), data.header.length)
+    }
+  }
+
+  await mount('UserAdmin', { currentUserId: 'b8-fixture' })
+  await inspect('users', '.user-grid', [])
+  await page.locator('.user-grid button').click()
+  await page.locator('.confirm-dialog[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.confirm-dialog[open]').waitFor({ state: 'hidden' })
+  assert.ok(!await page.evaluate(() => window.__b8calls.includes('setUserRole')))
+  await mount('Reports')
+  await page.locator('.report-open').click()
+  await inspect('forecast', '.forecast-box table', [2])
+  await page.keyboard.press('Escape')
+  const items = ['eps', 'net_profit'].map((metric, i) => ({ metric, series: [
+    { period: '2025', kind: 'actual', value_raw: i ? '1,234' : '0' },
+    { period: '2026E', kind: 'estimate', value_raw: i ? '预计持平' : '2' },
+    { period: '2027E', kind: 'estimate', value_raw: i ? '4%' : '—' },
+    ...Array.from({ length: 9 }, (_, year) => ({ period: (2028 + year) + 'E', kind: 'estimate', value_raw: '—' })),
+  ] }))
+  await mount('reports/StructuredForecast', { structure: { financials: [{ role: 'primary', items }] } })
+  await inspect('structured', '.structure-grid', [1, 3])
+  await mount('ChainView')
+  await page.locator('.chain-card-head').click()
+  await inspect('chain', '.chain-member-table', [2, 4], true)
+  await page.locator('.chain-member-table .chain-row-actions button').first().click()
+  await page.locator('.chain-question[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.chain-question[open]').waitFor({ state: 'hidden' })
+  await mount('components/Markdownish', { text: '| 指标 | 收入 |\n|---|---|' })
+  await page.locator('table.grid').waitFor()
+  assert.equal(await page.locator('.data-table-tools').count(), 0)
+  const body = Array.from({ length: 22 }, (_, i) => '| 项目' + i + ' | **￥1,200** | 3.2% | — |')
+  await mount('components/Markdownish', { text: ['| 指标 | 收入 | 变动 | 空列 |', '|---|---|---|---|', ...body].join('\n') })
+  await page.locator('tbody tr').nth(21).waitFor()
+  await inspect('markdown', '.chat-table table', [1, 2], true)
+  await mount('chat/AgentChat')
+  await inspect('chat', '.chat-table-block table', [2], true)
+  assert.equal(results.checks.length, 24)
+  assert.deepEqual(await page.evaluate(() => window.__b8unknown), [])
+  assert.deepEqual(results.errors, [])
+  assert.deepEqual(results.unmocked, [])
+  results.passed = true
+} catch (error) {
+  results.passed = false
+  results.failure = error.stack
+  console.error(error)
+  process.exitCode = 1
+} finally {
+  await writeFile(output + '/browser-results.json', JSON.stringify(results, null, 2))
+  console.log(output, results.checks.length, results.errors, results.unmocked)
+  await browser.close()
+}

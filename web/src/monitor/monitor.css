@@ -125,3 +125,7 @@
   .obs-log-meta { flex-wrap: wrap; }
   .obs-events li { flex-wrap: wrap; gap: 4px; }
 }
+@media (max-width: 700px) {
+  .obs-toolbar :is(select, input, button) { min-height: 44px; }
+  .obs-toolbar input[type="checkbox"] { min-width: 44px; margin: 0; }
+}

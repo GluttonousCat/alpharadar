@@ -1,4 +1,6 @@
-import { memo } from 'react'
+import { memo, useRef } from 'react'
+import TableCopy from './TableCopy'
+import { columnClass } from './tableData'
 
 // Lightweight markdown renderer (shared by AgentChat / ChainView):
 // headings/bold/lists/tables/paragraphs (table rows must be consecutive lines starting with |)
@@ -41,23 +43,30 @@ function Markdownish({ text }) {
 
 // Markdown table: rows like "| a | b |" plus a "|---|---|" separator row
 function MdTable({ block }) {
+  const tableRef = useRef(null)
   const rows = block
     .filter((l) => !/^\|?[\s:|-]+\|?$/.test(l))
     .map((l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()))
   if (!rows.length) return null
-  const [head, ...body] = rows
-  return (
-    <div className="chat-table">
-      <table className="grid">
-        <thead><tr>{head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
+  const [head, ...body] = rows.map(row => row.map(cell => inline(cell)))
+  const classes = head.map((label, i) => columnClass(body.map(row => inlineText(row[i])), inlineText(label)))
+  return <>
+    {body.length > 0 && <TableCopy tableRef={tableRef} />}
+    <div className="chat-table data-table-scroll data-table-long" tabIndex={0} role="region" aria-label="正文数据表格">
+      <table ref={tableRef} className="grid data-table" aria-label="正文数据表格">
+        <thead><tr>{head.map((c, j) => <th scope="col" className={classes[j]} key={j}>{c}</th>)}</tr></thead>
         <tbody>
           {body.map((r, j) => (
-            <tr key={j}>{head.map((_, cj) => <td key={cj}>{inline(r[cj] ?? '')}</td>)}</tr>
+            <tr key={j}>{head.map((_, cj) => <td className={classes[cj]} key={cj}>{r[cj]}</td>)}</tr>
           ))}
         </tbody>
       </table>
     </div>
-  )
+  </>
+}
+
+function inlineText(parts = []) {
+  return parts.map(part => part.props.children).join('')
 }
 
 function inline(t) {

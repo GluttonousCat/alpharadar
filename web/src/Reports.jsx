@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
 import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
+import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { platformApi } from './platformApi'
+import { setStorage, takePending } from './lib/storage'
 import { claimSections, insightTitles } from './reports/claimSections'
 import SourceQuote from './reports/SourceQuote'
 import StructuredForecast from './reports/StructuredForecast'
+import TableCopy from './components/TableCopy'
+import { columnClass } from './components/tableData'
 import { hasStructuredForecast } from './reports/structureTables'
 import './reports/reports.css'
+
+const REPORTS_THEME = 'alpha:reports-theme'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
 const INITIAL_FILTERS = { keyword: '', analysis: 'all', market: 'all' }
@@ -161,23 +167,33 @@ function AnalysisOverview({ data }) {
 }
 
 function ForecastTable({ forecasts, materialType, analysisVersion }) {
+  const titleId = useId()
+  const tableRef = useRef(null)
   if (!forecasts?.length) return null
   const showSymbols = forecasts.some(forecast => forecast.ts_code || forecast.symbol)
+  const columns = [
+    ...(showSymbols ? [{ label: '标的', value: f => f.ts_code || f.symbol }] : []),
+    { label: '指标', value: f => METRIC_LABEL[f.metric] || f.metric },
+    { label: '期间', value: f => f.period === 'NA' ? null : f.period || null, dim: true },
+    { label: '预测值', value: f => f.value },
+    { label: '单位', value: f => f.unit || null, dim: true },
+  ].map(col => ({ ...col, align: columnClass(forecasts.map(col.value), col.label === '标的' ? 'code' : col.label) }))
   return (
-    <div className="forecast-box">
-      <div className="panel-title">
+    <div className="forecast-box data-table-scroll" tabIndex={0} role="region" aria-labelledby={titleId}>
+      <div className="panel-title" id={titleId}>
         {materialType === 'commentary' ? '解读材料转述的预测与目标价' : '盈利预测与目标价'}
       </div>
-      <table className="grid">
-        <thead><tr>{showSymbols && <th>标的</th>}<th>指标</th><th>期间</th><th>预测值</th><th>单位</th><th>预测依据</th></tr></thead>
+      <TableCopy tableRef={tableRef} />
+      <table ref={tableRef} className="grid data-table" aria-labelledby={titleId}>
+        <thead><tr>{columns.map(col => <th scope="col" key={col.label} className={col.align}>{col.label}</th>)}<th scope="col">预测依据</th></tr></thead>
         <tbody>
           {forecasts.map((forecast, i) => (
             <tr key={i}>
-              {showSymbols && <td>{forecast.ts_code || forecast.symbol || '—'}</td>}
-              <td>{METRIC_LABEL[forecast.metric] || forecast.metric}</td>
-              <td className="dim">{forecast.period === 'NA' ? '—' : forecast.period || '—'}</td>
-              <td>{forecast.value}</td>
-              <td className="dim">{forecast.unit || '—'}</td>
+              {columns.map(col => (
+                <td key={col.label} className={[col.dim && 'dim', col.align].filter(Boolean).join(' ')}>
+                  {col.value(forecast) ?? '—'}
+                </td>
+              ))}
               <td className="dim">
                 {analysisVersion >= 4 && <ClaimLabels entry={forecast} commentary={materialType === 'commentary'} />}
                 {forecast.raw_text || '—'}
@@ -222,12 +238,13 @@ export default function Reports({ visible = true }) {
   ].filter(Boolean)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [handoffError, setHandoffError] = useState('')
   const [detail, setDetail] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [jumpInput, setJumpInput] = useState('')
-  // AI analysis streaming modal state: { id, title, stages:[{message,status}], text, data, error, done }
   const [ai, setAi] = useState(null)
-  const aiAbortRef = useRef(null)
+  const analysisRef = useRef(null)
+  const closeAnalysis = useRef(null)
   const listRequest = useRef(null)
   const reloadList = useRef(null)
   const detailRequest = useRef(null)
@@ -267,13 +284,33 @@ export default function Reports({ visible = true }) {
   useEffect(() => () => {
     listRequest.current?.abort()
     detailRequest.current?.abort()
-    aiAbortRef.current?.()
-    aiAbortRef.current = null
+    analysisRef.current?.handle.abort()
+    analysisRef.current = null
   }, [])
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const jumpPage = Number(jumpInput)
   const canJump = !loading && Number.isInteger(jumpPage) && jumpPage >= 1 && jumpPage <= pages && jumpPage !== page
+
+  // Another page (chat) asks for a report search by writing { keyword } and firing reports:pending.
+  const searchRef = useRef(null)
+  searchRef.current = search
+  useEffect(() => {
+    const take = () => {
+      const result = takePending('reports:pending')
+      if (!result.ok) { setHandoffError('无法读取研报搜索条件，请手动搜索相关研报。'); return }
+      const raw = result.value
+      if (!raw) return
+      let pending
+      try { pending = JSON.parse(raw) } catch { return }
+      if (!pending?.keyword) return
+      setKeyword(pending.keyword)
+      searchRef.current?.({ keyword: pending.keyword })
+    }
+    take()
+    window.addEventListener('reports:pending', take)
+    return () => window.removeEventListener('reports:pending', take)
+  }, [])
 
   function search(update = {}) {
     const next = { ...filters, keyword: keyword.trim(), ...update }
@@ -286,7 +323,11 @@ export default function Reports({ visible = true }) {
 
   function askChat(r) {
     const title = r.title || `研报 #${r.report_id}`
-    sessionStorage.setItem('chat:pending', `「${title}」这篇研报的核心观点、盈利预测和主要风险是什么？`)
+    if (!setStorage('chat:pending', `「${title}」这篇研报的核心观点、盈利预测和主要风险是什么？`)) {
+      setHandoffError('无法打开对话，请复制研报标题后到智能对话中提问。')
+      return
+    }
+    setHandoffError('')
     window.dispatchEvent(new Event('chat:pending'))
     window.location.hash = 'chat'
   }
@@ -340,39 +381,61 @@ export default function Reports({ visible = true }) {
   }
 
   // AI analysis: open the streaming modal showing the backend agent flow + model output
-  function analyze(r) {
-    setBusyId(r.report_id)
-    setAi({ id: r.report_id, title: r.title, stages: [], text: '', data: null, error: null, done: false })
+  function analyze({ report_id: id, title }) {
+    const attempt = beginAttempt(analysisRef.current, { report_id: id, title })
+    if (!attempt) return
+    analysisRef.current?.handle.abort()
+    analysisRef.current = attempt
+    setBusyId(id)
+    // This snapshot is local to the open dialog. A failed reconnect can return
+    // before any replacement output, in which case the last draft is still useful.
+    const fallback = ai?.id === id && ai.error ? { stages: ai.stages, text: ai.text, data: ai.data } : null
+    setAi({ id, title, attempt: attempt.request, stages: [], text: '', data: null, error: null, done: false })
     let saved = false
-    let streamFinished = false
     // Model output arrives faster than the screen refreshes; apply it once per frame.
-    const events = frameBatcher((batch) => setAi((prev) => batch.reduce((state, ev) => applyAnalysisEvent(state, ev, r.report_id), prev)))
-    const handle = platformApi.analyzeReportStream(r.report_id, (ev) => {
+    const events = frameBatcher((batch) => setAi((prev) =>
+      batch.reduce((state, ev) => applyAnalysisEvent(state, ev, id, attempt.request), prev)))
+    function receive(ev) {
+      const next = acceptEvent(analysisRef.current, attempt, ev, navigator.onLine)
+      if (!next) return
+      analysisRef.current = next
       if (ev.type === 'data') saved = true
-      if (ev.type === 'done') streamFinished = true
-      events.push(ev)
-    })
-    aiAbortRef.current = handle.abort
-    handle.promise
-      .finally(() => events.flush())
-      .then(() => {
-        if (aiAbortRef.current === handle.abort && !streamFinished) throw new Error('分析连接中断，可在详情中查看已保存的结果。')
-      })
-      .catch((e) => setAi((prev) => (prev && prev.id === r.report_id && !prev.error ? { ...prev, error: e.message } : prev)))
-      .finally(() => {
-        if (aiAbortRef.current !== handle.abort) return
-        setBusyId(null)
-        aiAbortRef.current = null
-        reloadList.current?.()
-        if (saved && openDetailId.current === r.report_id) openDetail(r.report_id)
-      })
+      if (next.error) events.push({ type: 'error', message: next.error, fallback })
+      else if (ev.type !== 'end') events.push(ev)
+      if (next.pending) return
+      events.flush()
+      setBusyId(null)
+      reloadList.current?.()
+      if (saved && openDetailId.current === id) openDetail(id)
+    }
+    attempt.handle = platformApi.analyzeReportStream(id, receive)
+    const end = (error) => {
+      if (!attempt.handle.signal.aborted) receive({ type: 'end', error })
+    }
+    attempt.handle.promise.then(end, end)
+  }
+
+  // Dark is the reading default here; the switch is remembered per browser.
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem(REPORTS_THEME) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+  })
+  function switchTheme() {
+    const next = theme === 'light' ? 'dark' : 'light'
+    setTheme(next)
+    try { localStorage.setItem(REPORTS_THEME, next) } catch { /* The choice still applies to this visit. */ }
+    window.dispatchEvent(new CustomEvent('reports:theme', { detail: next }))
   }
 
   return (
     <div className="page page-frame reports-page">
       <div className="page-head">
         <div>
-          <h1>研报中心</h1>
+          <h1 id="reports-heading">研报中心</h1>
+        </div>
+        <div className="page-actions">
+          <button className="btn ghost" onClick={switchTheme} aria-pressed={theme === 'light'}>
+            {theme === 'light' ? '切换到深色阅读' : '切换到浅色阅读'}
+          </button>
         </div>
         <div className="controls page-actions">
           <div className="control report-keyword">
@@ -411,6 +474,7 @@ export default function Reports({ visible = true }) {
         </span>
         {(applied.length > 0 || keyword) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
       </div>
+      {handoffError && <div className="ai-error" role="alert">{handoffError}</div>}
       <div className="report-results">
         {loading && !items.length ? (
           <div className="report-skeleton" role="status" aria-label="正在加载研报">
@@ -429,11 +493,11 @@ export default function Reports({ visible = true }) {
           </div>
         ) : (
           <>
-            <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
+            <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading} aria-labelledby="reports-heading">
               <thead>
                 <tr>
-                  <th>标题</th><th>机构</th><th>标的</th><th>行业</th><th>地区</th>
-                  <th>市场</th><th>发布日期</th><th>状态</th><th>操作</th>
+                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">标的</th><th scope="col">行业</th><th scope="col">地区</th>
+                  <th scope="col">市场</th><th scope="col">发布日期</th><th scope="col">状态</th><th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -443,7 +507,10 @@ export default function Reports({ visible = true }) {
                     openDetail(r.report_id, r.title)
                   }}>
                     <td className="report-title">
-                      <button type="button" className="report-open" aria-haspopup="dialog" title={r.title || undefined}>
+                      <button type="button" className="report-open" aria-haspopup="dialog" title={r.title || undefined} onClick={(event) => {
+                        event.stopPropagation()
+                        openDetail(r.report_id, r.title)
+                      }}>
                         {r.title || `研报 #${r.report_id}`}
                       </button>
                     </td>
@@ -566,7 +633,7 @@ export default function Reports({ visible = true }) {
               <span className="code ai-title">
                 {ai.title || `研报 #${ai.id}`}
               </span>
-              <button className="modal-close" onClick={closeAi} aria-label="关闭 AI 分析"><NavIcon name="close" /></button>
+              <button className="modal-close" ref={closeAnalysis} onClick={closeAi} aria-label="关闭 AI 分析"><NavIcon name="close" /></button>
             </div>
 
             <div className="panel-title">Agent 流程</div>
@@ -579,7 +646,7 @@ export default function Reports({ visible = true }) {
                   <span>{s.message}</span>
                 </div>
               ))}
-              {ai.stages.length === 0 && (
+              {ai.stages.length === 0 && !ai.error && (
                 <div className="agent-step active">
                   <span className="agent-dot"><span className="spinner-dot" /></span>
                   <span>启动中…</span>
@@ -588,7 +655,7 @@ export default function Reports({ visible = true }) {
             </div>
 
             {ai.text && (
-              <details className="report-evidence">
+              <details className="report-evidence" open={Boolean(ai.error)}>
                 <summary>模型提取草稿</summary>
                 <pre ref={streamBoxRef} className={`stream-out${!ai.done && !ai.error ? ' streaming' : ''}`}>
                   {ai.text}
@@ -610,7 +677,13 @@ export default function Reports({ visible = true }) {
               </div>
             )}
 
-            {ai.error && <div className="ai-error" role="alert">{ai.error}</div>}
+            {ai.error && <div className="ai-error stream-retry" role="alert">
+              <span>{ai.error}</span>
+              <button className="btn ghost" aria-label="重试分析" onClick={() => {
+                closeAnalysis.current?.focus({ preventScroll: true })
+                analyze(ai.attempt)
+              }}>重试</button>
+            </div>}
 
             <div className="ai-foot">
               {ai.done && !ai.error && (

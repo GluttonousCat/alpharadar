@@ -55,6 +55,10 @@
 .chain-metrics b { display: block; font-size: 14px; font-weight: 500; }
 .chain-metrics b:not([class]) { color: var(--text); }
 .chain-card.open .chain-metrics { grid-template-columns: repeat(auto-fit, minmax(min(114px, 100%), 1fr)); }
+.chain-time-row { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 11.5px; line-height: 1.6; color: var(--text-faint); }
+.chain-evidence .chain-time-row { margin: 0 0 8px; }
+.chain-node-ask { margin-left: auto; }
+.chain-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .chain-members { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .chain-ask-label { font-size: 12px; color: var(--text-2); }
 .member-chip {
@@ -141,9 +145,13 @@ table.grid.chain-member-table td:is(:nth-child(4), :nth-child(6)) { min-width: 1
   .chain-page .page-actions .btn { font-size: 12px; }
   .chain-question .page-actions { justify-content: flex-end; }
   .chain-member-table caption { display: table-caption; text-align: left; color: var(--text-dim); font-size: 12px; padding: 2px 0 10px; }
-  .chain-member-table tbody td:first-child { position: sticky; left: 0; background: var(--bg-2); }
+  .chain-member-table tbody td:first-child { position: sticky; left: 0; }
+  .data-table-scroll > table.grid.chain-member-table thead th:first-child { left: 0; z-index: 2; }
 }
 @media (max-height: 500px) {
   .forge-panel[open] { display: block; }
   .forge-content { margin-block: 12px; }
+}
+@media (max-width: 700px) {
+  .chain-page :is(button, input, .btn) { min-width: 44px; min-height: 44px; }
 }

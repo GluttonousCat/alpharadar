@@ -72,7 +72,7 @@ function StockTable({ groups, pool, memberships, counts }) {
   const up = pool === 'up'
   const down = pool === 'down'
   return <div className="limit-table-scroll" tabIndex={0} role="region" aria-label={`${POOLS[pool]}股池，可横向滚动`}>
-    <table className="limit-table"><thead><tr>
+    <table className="limit-table" aria-label={`${POOLS[pool]}股池明细`}><thead><tr>
       <th scope="col">股票</th><th scope="col" className="limit-concept-cell">概念板块</th><th scope="col">收盘价</th><th scope="col">涨跌幅</th><th scope="col">{down ? '连续跌停' : '几天几板'}</th><th scope="col">换手率</th>
       {pool !== 'broken' && <th scope="col">封单额</th>}
       <th scope="col">流通市值</th>{!down && <th scope="col">首次封板</th>}{pool !== 'broken' && <th scope="col">最后封板</th>}

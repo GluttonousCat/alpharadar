@@ -68,6 +68,9 @@
 .half-probes strong {font-size:12px;color:var(--accent-strong)}
 
 .intraday-watch > .trend-breadth { max-width: 660px; padding-inline: 0; margin-bottom: var(--gap); }
+.intraday-views { flex-wrap: wrap; margin: 10px 0 14px; }
+.intraday-views button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.intraday-views small { font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
 .intraday-confirmation-row small { font-size: 12px; }
 @container market (max-width: 800px) {
   .intraday-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

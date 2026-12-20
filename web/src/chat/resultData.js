@@ -130,6 +130,7 @@ export function buildChartSpec(columns, data) {
     }))
     return {
       kind: dateCol === 'trade_date' ? 'line' : 'period',
+      dateCol,
       metrics,
       times,
       annualOnly,

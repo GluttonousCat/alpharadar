@@ -29,7 +29,7 @@ test('slow requests remain serial, and stopping aborts without rearming timers',
   assert.equal(calls, 2)
 })
 
-test('hidden views wait for visibility and dispose their listener', async (t) => {
+test('hidden views load once, then wait for visibility and dispose their listener', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const listeners = new Set()
   const visibility = {
@@ -38,13 +38,17 @@ test('hidden views wait for visibility and dispose their listener', async (t) =>
     removeEventListener: (_, fn) => listeners.delete(fn),
   }
   let calls = 0
-  const stop = startPolling(async () => { calls++ }, { pauseWhenHidden: true, visibility })
+  const stop = startPolling(async () => { calls++ }, { interval: 20, pauseWhenHidden: true, visibility })
   t.mock.timers.tick(1)
-  assert.equal(calls, 0)
+  await flush()
+  assert.equal(calls, 1)
+  t.mock.timers.tick(20)
+  await flush()
+  assert.equal(calls, 1)
   visibility.hidden = false
   listeners.forEach((fn) => fn())
   await flush()
-  assert.equal(calls, 1)
+  assert.equal(calls, 2)
   stop()
   assert.equal(listeners.size, 0)
 })

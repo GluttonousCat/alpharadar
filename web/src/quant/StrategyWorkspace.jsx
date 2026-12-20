@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { platformApi } from '../platformApi'
+import { platformApi, auth } from '../platformApi'
+import useConfirm from '../components/useConfirm'
 import { usePageVisible } from '../hooks/usePageVisible'
 import { startPolling } from '../lib/polling'
 import RuleBuilder from './RuleBuilder'
@@ -25,6 +26,10 @@ export default function StrategyWorkspace({ active, onView }) {
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [draftState, setDraftState] = useState('未保存')
+  const [dirty, setDirty] = useState(false)
+  const [undo, setUndo] = useState(null)
+  const [restoreNotice, setRestoreNotice] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const [source, setSource] = useState('')
   const [start, setStart] = useState('2026-01-01')
   const [end, setEnd] = useState(() => {
@@ -34,7 +39,20 @@ export default function StrategyWorkspace({ active, onView }) {
   const [sampleLimit, setSampleLimit] = useState(200)
   const [availability, setAvailability] = useState(null)
   const mounted = useRef(false)
+  const restored = useRef(false)
   const pendingRequest = useRef(null)
+  // Drafts live per account in this browser only; no token or server state is stored here.
+  const draftKey = `radar:quant-draft:${auth.getUser()?.user_id ?? 'anonymous'}`
+  const readSavedDraft = useCallback(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey))
+      if (saved?.version === 1 && saved.draft?.name) return saved
+    } catch { /* Storage can be unavailable or hold an older format. */ }
+    return null
+  }, [draftKey])
+  const clearSavedDraft = useCallback(() => {
+    try { localStorage.removeItem(draftKey) } catch { /* Best effort: the page still works. */ }
+  }, [draftKey])
   const dirtyVersion = useRef(0)
   const catalogRequest = useRef(null)
 
@@ -79,6 +97,42 @@ export default function StrategyWorkspace({ active, onView }) {
     }
   }, [active, visible, refresh])
 
+  // A draft that was never saved must survive a reload, so the latest edits stay in this browser.
+  useEffect(() => {
+    if (!dirty || !draft) return
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ version: 1, saved_at: Date.now(), draft, text, start, end, sampleLimit }))
+      } catch { /* The in-page draft still works without storage. */ }
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [dirty, draft, draftKey, text, start, end, sampleLimit])
+
+  // Restore once, before the first catalog read replaces the empty draft with the defaults.
+  useEffect(() => {
+    if (draft || restored.current) return
+    restored.current = true
+    const saved = readSavedDraft()
+    if (!saved) return
+    setDraft(saved.draft)
+    setText(saved.text || '')
+    if (saved.start) setStart(saved.start)
+    if (saved.end) setEnd(saved.end)
+    if (saved.sampleLimit !== undefined) setSampleLimit(saved.sampleLimit)
+    setDirty(true)
+    setDraftState('未保存')
+    setRestoreNotice(`已恢复上次未保存的草稿（${new Date(saved.saved_at).toLocaleString('zh-CN')}）。`)
+  }, [draft, readSavedDraft])
+
+  // The overwritten draft stays recoverable for a few seconds; a longer window hides the loss.
+  useEffect(() => {
+    if (!undo) return
+    const timer = setTimeout(() => setUndo(null), 12000)
+    return () => clearTimeout(timer)
+  }, [undo])
+
+  const snapshot = () => ({ draft, text, generation, confirmed, source, draftState, start, end, sampleLimit })
+
   const changeRange = () => {
     pendingRequest.current = null
     setNotice('')
@@ -87,13 +141,23 @@ export default function StrategyWorkspace({ active, onView }) {
   }
   const change = (group, key, value) => {
     dirtyVersion.current += 1
+    setDirty(true)
     changeRange()
     setDraftState('未保存')
     setDraft((current) => group ? { ...current, [group]: { ...current[group], [key]: value } } : { ...current, [key]: value })
     setConfirmed(false)
   }
-  const loadConfig = (row) => {
+  const loadConfig = async (row) => {
     const { spec, request } = row
+    // Loading a version or copying a run replaces everything on screen: ask first when the
+    // current draft still holds edits, and keep the previous state for the undo window.
+    if (dirty && !(await confirm({
+      title: '覆盖当前草稿？',
+      message: `当前「${draft.name || '未命名策略'}」有未保存的修改，加载「${spec.name}」后这些修改会被替换。`,
+      confirmLabel: '覆盖草稿',
+      danger: true,
+    }))) return
+    const previous = snapshot()
     dirtyVersion.current += 1
     changeRange()
     setDraft(spec)
@@ -104,6 +168,10 @@ export default function StrategyWorkspace({ active, onView }) {
     setConfirmed(false)
     setDraftState(request ? '未保存' : '策略已保存')
     setSource(`${request ? '复制自运行记录' : '已加载版本'} · ${spec.name} · ${new Date(row.created_at).toLocaleString('zh-CN')}`)
+    setDirty(false)
+    setRestoreNotice('')
+    clearSavedDraft()
+    setUndo(previous)
     if (request) {
       setStart(request.start)
       setEnd(request.end)
@@ -111,6 +179,25 @@ export default function StrategyWorkspace({ active, onView }) {
       nameInput.current.focus({ preventScroll: true })
       nameInput.current.closest('section').scrollIntoView({ block: 'start' })
     }
+  }
+  const undoDraft = () => {
+    if (!undo) return
+    changeRange()
+    setDraft(undo.draft); setText(undo.text); setGeneration(undo.generation); setConfirmed(undo.confirmed)
+    setSource(undo.source); setDraftState(undo.draftState); setStart(undo.start); setEnd(undo.end); setSampleLimit(undo.sampleLimit)
+    setDirty(true)
+    setRestoreNotice('')
+    setUndo(null)
+    setNotice('已恢复被覆盖的草稿，尚未保存。')
+  }
+  const discardDraft = () => {
+    clearSavedDraft()
+    setRestoreNotice('')
+    if (!catalog.defaults) return
+    changeRange()
+    setDraft(catalog.defaults); setText(''); setGeneration(null); setConfirmed(false); setSource('')
+    setDirty(false); setDraftState('未保存'); setUndo(null)
+    setNotice('已放弃本地草稿，恢复默认配置。')
   }
   const generate = async () => {
     setBusy('generate')
@@ -120,8 +207,12 @@ export default function StrategyWorkspace({ active, onView }) {
       const result = await platformApi.quantGenerate({ text, base: draft })
       if (!mounted.current) return
       if (version !== dirtyVersion.current) { setGenerationError('生成期间输入已修改，请重新生成草稿。'); return }
+      const previous = snapshot()
       changeRange()
       setDraftState('未保存')
+      setDirty(true)
+      setRestoreNotice('')
+      setUndo(previous)
       setSource('根据交易逻辑生成，请核对规则和参数。')
       setDraft(result.draft); setGeneration(result); setConfirmed(false); pendingRequest.current = null
     } catch (e) { if (mounted.current) setGenerationError(e.message) }
@@ -133,7 +224,7 @@ export default function StrategyWorkspace({ active, onView }) {
       let request = pendingRequest.current
       if (!run || !request) {
         const saved = await platformApi.quantSaveDraft(draft)
-        if (mounted.current) setDraftState('策略已保存')
+        if (mounted.current) { setDraftState('策略已保存'); setDirty(false); setRestoreNotice(''); clearSavedDraft() }
         request = { draft_id: saved.id, request_id: newRequestId(), start, end, sample_limit: sampleLimit }
         if (run) pendingRequest.current = request
       }
@@ -169,7 +260,7 @@ export default function StrategyWorkspace({ active, onView }) {
       </div>
       <div className="quant-composer">
         <textarea id="quant-prompt" className="quant-prompt" value={text}
-          onChange={(event) => { setText(event.target.value); dirtyVersion.current += 1 }}
+          onChange={(event) => { setText(event.target.value); dirtyVersion.current += 1; setDirty(true) }}
           placeholder="例如：60F 收盘价上穿 MA13，且 RSI14 大于 40 时买入。跌破 MA21 离场，按买入价止损 3%、止盈 8%，最多持有 20 个交易日。"
           maxLength={4000} rows={2} />
         <small>至少输入 5 个字符，可组合均线、RSI、MACD、量能和突破条件。</small>
@@ -195,6 +286,14 @@ export default function StrategyWorkspace({ active, onView }) {
           </select>
         </div>
         {source && <div className="quant-source" role="status">{source}</div>}
+        {restoreNotice && <div className="quant-notice quant-restore" role="status">
+          <span>{restoreNotice}</span>
+          {catalog.defaults && <button className="btn ghost sm" type="button" onClick={discardDraft}>放弃草稿，恢复默认</button>}
+        </div>}
+        {undo && <div className="quant-notice quant-undo" role="status">
+          <span>已覆盖原来的草稿</span>
+          <button className="btn ghost sm" type="button" onClick={undoDraft}>撤销</button>
+        </div>}
         <div className="quant-form-grid"><label className="quant-field"><span>策略名称</span><input ref={nameInput} required maxLength={80} value={draft.name} onChange={(event) => change(null, 'name', event.target.value)} /></label><label className="quant-field"><span>股票池</span><select value={draft.universe} onChange={(event) => change(null, 'universe', event.target.value)}>{Object.entries(poolNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label className="quant-field"><span>创作方式</span><select value={draft.mode || 'template'} onChange={(event) => { const mode = event.target.value; change(null, 'mode', mode); if (mode === 'rules') { change(null, 'rules', draft.rules || catalog.defaults.rules); change('execution', 'entry_plan', 'single'); change('execution', 'exit_plan', 'single') } }}><option value="rules">自由组合规则</option><option value="template">已有60F形态模板</option></select></label></div>
         {custom ? <RuleBuilder value={draft.rules} onChange={(value) => change(null, 'rules', value)} /> : <><label className="quant-field"><span>60F机会类型</span><select value={e.family} onChange={(event) => change('entry', 'family', event.target.value)}>{Object.entries(opportunityNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>        <details className="quant-advanced"><summary>入场细则与形态阈值 · M8 / M13 / M21</summary><div className="quant-form-grid">{field('entry', 'min_body_atr', '最小阳线实体 / ATR', { min: .01, max: 3 })}{field('entry', 'min_volume_ratio', '最小量比', { min: .01, max: 5 })}{field('entry', 'cooldown_bars', '信号冷却 / 60F根数', { min: 1, max: 120, step: 1 })}{field('entry', 'divergence_improvement_atr', '底背离DIF改善 / ATR', { min: .001, max: 1 })}{field('entry', 'pullback_depth_atr', '回调深度上限 / ATR', { min: .01, max: 10 })}{field('entry', 'stop_buffer_atr', '结构止损缓冲 / ATR', { min: .01, max: 3 })}{field('entry', 'min_daily_amount', '20日日均成交额 / 元', { min: 1, max: 10000000000 })}</div></details></>}
 
@@ -253,12 +352,12 @@ export default function StrategyWorkspace({ active, onView }) {
     </fieldset></form>
     <section className="quant-panel quant-history">
       <div className="quant-section-title">
-        <h2>我的运行记录</h2><span>自动刷新 · 规则与结果独立留存</span>
+        <h2 id="quant-history-heading">我的运行记录</h2><span>自动刷新 · 规则与结果独立留存</span>
       </div>
       {catalogError && <div className="quant-notice error" role="alert">更新策略版本与运行记录失败，正在自动重试。{catalogError}</div>}
-      {!!catalog.tasks.length && <div className="quant-scroll">
-        <table className="quant-table">
-          <thead><tr><th>策略 / 区间</th><th>状态与进度</th><th>收益 / 回撤</th><th>操作</th></tr></thead>
+      {!!catalog.tasks.length && <div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-history-heading">
+        <table className="quant-table" aria-labelledby="quant-history-heading">
+          <thead><tr><th scope="col">策略 / 区间</th><th scope="col">状态与进度</th><th scope="col">收益 / 回撤</th><th scope="col">操作</th></tr></thead>
           <tbody>{catalog.tasks.map((task) => <tr key={task.id}>
             <td>{task.spec.name}
               <small>{task.request.start} — {task.request.end} · {task.request.sample_limit ? `前${task.request.sample_limit}只` : '全量'}</small>
@@ -278,5 +377,6 @@ export default function StrategyWorkspace({ active, onView }) {
       </div>}
       {!catalog.tasks.length && !catalogError && <p className="quant-empty">运行回测后，可在这里查看任务进度和结果。</p>}
     </section>
+    {confirmDialog}
   </div>
 }

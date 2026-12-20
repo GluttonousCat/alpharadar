@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import TableCopy from './components/TableCopy'
 import { platformApi } from './platformApi'
+import useConfirm from './components/useConfirm'
 import './styles/users.css'
 
 // User management (admin only): account list + role toggle (grant/revoke admin)
 export default function UserAdmin({ currentUserId }) {
+  const tableRef = useRef(null)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [actionError, setActionError] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [confirm, confirmDialog] = useConfirm()
 
   const load = async () => {
     setLoading(true)
@@ -28,7 +32,14 @@ export default function UserAdmin({ currentUserId }) {
 
   async function toggleRole(u) {
     const next = u.role === 'admin' ? 'user' : 'admin'
-    if (!window.confirm(`确认将 ${u.username} ${next === 'admin' ? '提升为' : '降级为'}${next === 'admin' ? '管理员' : '普通用户'}？`)) return
+    const label = next === 'admin' ? '管理员' : '普通用户'
+    const ok = await confirm({
+      title: '变更角色',
+      message: `确认将 ${u.username} ${next === 'admin' ? '提升为' : '降级为'}${label}？`,
+      confirmLabel: next === 'admin' ? '设为管理员' : '降为普通用户',
+      danger: next === 'user',
+    })
+    if (!ok) return
     setActionError(null)
     setBusyId(u.user_id)
     try {
@@ -45,7 +56,7 @@ export default function UserAdmin({ currentUserId }) {
     <div className="page page-frame">
       <div className="page-head">
         <div>
-          <h1>用户管理</h1>
+          <h1 id="users-heading">用户管理</h1>
           <p>账号列表与角色管理 · 仅超级管理员可见</p>
         </div>
         <div className="page-actions">
@@ -53,17 +64,18 @@ export default function UserAdmin({ currentUserId }) {
         </div>
       </div>
 
-      <div className="table-wrap">
+      {!loading && !error && items.length > 0 && <TableCopy tableRef={tableRef} />}
+      <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-labelledby="users-heading">
         {loading ? (
           <div className="loading"><div className="spinner" />加载中…</div>
         ) : error ? (
           <div className="error" role="alert">{error}</div>
         ) : (
-          <table className="grid user-grid" aria-label="用户账号与角色">
+          <table ref={tableRef} className="grid data-table user-grid" aria-label="用户账号与角色">
             <thead>
               <tr>
-                <th>ID</th><th>用户名</th><th>角色</th><th>状态</th>
-                <th>最后登录</th><th>注册时间</th><th>操作</th>
+                <th scope="col">ID</th><th scope="col">用户名</th><th scope="col">角色</th><th scope="col">状态</th>
+                <th scope="col">最后登录</th><th scope="col">注册时间</th><th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -96,6 +108,7 @@ export default function UserAdmin({ currentUserId }) {
           </table>
         )}
       </div>
+      {confirmDialog}
     </div>
   )
 }

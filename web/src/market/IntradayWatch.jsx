@@ -40,6 +40,9 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
   const [timeframe, setTimeframe] = useState('60F')
   const [reset, setReset] = useState(0)
   const [focus, setFocus] = useState(0)
+  // The scored list is what this page is for; the other four blocks are supporting records
+  // and stay one click away instead of pushing it ten screens down.
+  const [view, setView] = useState('signals')
   useEffect(() => {
     setBusy(true)
     return startPolling(async (signal) => {
@@ -93,7 +96,6 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
     {working && <div className="intraday-job" role="status">正在{job.status === 'collecting' ? '采集' : '计算'} {job.run_id.replace('_', ' · ')}{progress?.total ? `：${progress.completed} / ${progress.total}只` : '…'}。完成后自动显示新名单。</div>}
     {job?.status === 'error' && <div className="trend-notice" role="status">本轮更新尚未完成，{job.attempts >= 3 ? '已达本轮重试上限，将等待下一时点' : '后台保留断点重试'}。下方仍为最近一次成功结果。</div>}
     {error && <div className="trend-notice error" role="alert">{error}</div>}
-    {report?.half_probes && <HalfProbeList report={report.half_probes} query={query} industries={industries} />}
     {busy && !report ? <div className="trend-placeholder">正在读取已发布盘中观察…</div> : !report?.as_of ? <div className="trend-placeholder">{report?.note || '等待离线采集与扫描完成。'}</div> : <>
       <div className="intraday-scope"><b>观察截止 {String(report.as_of).replace('T', ' ').slice(0, 16)}</b><span>今日已收盘{slots.length}根 60F · 日K背景截至 {String(report.daily_as_of).slice(0, 10)}</span><p>{report.score_scope}。{report.half_hour_version ? '30F 复核对应各自的信号时刻。' : '本轮未记录盘中 30F 复核。'}盘后核定次日候选与仓位。</p></div>
       {report.historical_replay && <p className="trend-notice" role="status">历史重算 <ScreenVersionBadge version={report.strategy_version || report.config?.release_label} />　本轮按当时已收盘的行情重新评分。{report.half_hour_version ? '30F 量价按各信号发生时刻回溯。' : ''}当时尚未发布本版盘后名单，历史跟踪缺少来源。</p>}
@@ -105,9 +107,23 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
           ? `量价观察 ${matches.watches?.length || 0} 条 · 底部确认 ${matches.confirmations?.length || 0} 只 · 评分候选 ${matches.candidates.length} 只 · 历史跟踪 ${matches.followup?.length || 0} 只`
           : '搜索本轮量价观察、底部确认、评分候选和历史跟踪'}</small>
       </div>
-      <HourlyWatches key={`${report.run_id}:${query.trim().toUpperCase()}`} rows={matches.watches} runId={report.run_id} version={report.hourly_watch_version} industries={industries} scores={scores} searching={Boolean(query.trim())} replay={report.historical_replay} />
-      {report.followup_status !== 'source_unavailable' && <IntradayFollowUp rows={matches.followup} industries={industries} searching={Boolean(query.trim())} />}
-      <IntradayConfirmations key={`${report.run_id}:${report.created_at}`} rows={matches.confirmations} runId={report.run_id} industries={industries} searching={Boolean(query.trim())} />
+      <div className="seg intraday-views" role="group" aria-label="盘中观察内容">
+        {[['signals', '盘中观察信号', candidates.length], ['followup', '历史跟踪', matches.followup?.length || 0], ['watches', '量价观察', matches.watches?.length || 0], ['confirmations', '底部确认', matches.confirmations?.length || 0], ['probes', '30F 提前观察', report.half_probes?.data?.length || 0]]
+          .map(([key, label, count]) => <button key={key} className={view === key ? 'on' : ''} aria-pressed={view === key} onClick={() => setView(key)}>{label} <small>{count}</small></button>)}
+      </div>
+      {view === 'followup' && (report.followup_status === 'source_unavailable'
+        ? <div className="trend-placeholder">本轮没有可用的历史跟踪来源。</div>
+        : <IntradayFollowUp rows={matches.followup} industries={industries} searching={Boolean(query.trim())} />)}
+      {view === 'watches' && (matches.watches
+        ? <HourlyWatches key={`${report.run_id}:${query.trim().toUpperCase()}`} rows={matches.watches} runId={report.run_id} version={report.hourly_watch_version} industries={industries} scores={scores} searching={Boolean(query.trim())} replay={report.historical_replay} />
+        : <div className="trend-placeholder">本轮没有 60F 量价启动观察记录。</div>)}
+      {view === 'confirmations' && (matches.confirmations
+        ? <IntradayConfirmations key={`${report.run_id}:${report.created_at}`} rows={matches.confirmations} runId={report.run_id} industries={industries} searching={Boolean(query.trim())} />
+        : <div className="trend-placeholder">本轮没有底部确认记录。</div>)}
+      {view === 'probes' && (report.half_probes
+        ? <HalfProbeList report={report.half_probes} query={query} industries={industries} />
+        : <div className="trend-placeholder">本轮没有 30F 提前观察记录。</div>)}
+      {view === 'signals' && <>
       <h3 className="intraday-section-title">盘中观察信号 <ScreenVersionBadge version={report.strategy_version} /></h3>
       <div className="tracking-stats intraday-stats">
         <div><span>采集范围</span><strong>{report.universe}<small>只</small></strong><p>{report.config?.universe_scope === 'sh_sz_non_st' ? '沪深 A 股 · 排除 ST 与退市' : '当前已保存的非ST股票池'}</p></div>
@@ -135,10 +151,19 @@ export default function IntradayWatch({ industries, query, onQueryChange }) {
               {!detail && !chartError && <div className="trend-chart-overlay"><span className="trend-chart-spinner" />正在读取本次K线快照…</div>}
               {(chartError || detail?.issue) && <div className="trend-chart-overlay" role="alert">{chartError || detail.issue}<button className="btn ghost" onClick={() => setRevision((v) => v + 1)}>重新读取</button></div>}
             </div>
-          </> : <div className="trend-placeholder">选择一只股票，核对已收盘K线与结构。</div>}
+          </> : rows.length ? <div className="trend-placeholder">选择一只股票，核对已收盘K线与结构。</div>
+            : <div className="trend-placeholder trend-guide">
+              <p>当前筛选条件下没有候选标的，右侧因此为空。</p>
+              <div className="trend-guide-actions">
+                {(kind || stage) && <button className="btn ghost" onClick={() => { setKind(''); setStage('') }}>清除机会与阶段筛选</button>}
+                {query.trim() && <button className="btn ghost" onClick={() => onQueryChange('')}>清空搜索</button>}
+                <button className="btn ghost" onClick={() => setView('followup')}>查看历史跟踪</button>
+              </div>
+            </div>}
         </div>
       </div>
       <p className="intraday-footnote">结果生成于 {String(report.created_at).replace('T', ' ').slice(0, 19)}。此页读取独立离线结果，未替换盘后正式名单；后续实时价格可能已变化，原17点更新与18点邮件仍按完整收盘数据运行。</p>
+      </>}
     </>}
   </section>
 }

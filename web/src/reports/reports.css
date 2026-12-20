@@ -85,7 +85,6 @@
 .structure-table-meta { margin-inline-start: 10px; font-size: 12px; }
 .structure-table-scroll { max-width: 100%; margin: 0 0 8px; }
 .structure-table-scroll:focus-visible { outline-offset: -2px; }
-table.grid.structure-grid thead th:nth-child(n+2) { text-align: right; }
 .structure-period { display: block; font-size: 11px; }
 .structure-period.structure-estimate { color: var(--accent-soft); }
 table.grid.structure-grid tbody th {
@@ -98,8 +97,8 @@ table.grid.structure-grid tbody tr:last-child th { border-bottom: none; }
   /* Keep the wrapper as the scroll container for the sticky column. */
   table.grid.structure-grid { overflow: clip; }
   table.grid.structure-grid tr > th:first-child { position: sticky; left: 0; z-index: 1; }
-  table.grid.structure-grid tbody th { max-width: min(240px, 40vw); background: var(--bg-2); }
-  table.grid.structure-grid tbody tr:hover th { background: var(--bg-3); }
+  table.grid.structure-grid tbody th { max-width: min(240px, 40vw); }
+  .data-table-scroll > table.grid.structure-grid thead th:first-child { z-index: 2; }
 }
 .structured-forecast .research-insights h4 { margin: 0 0 6px; font-size: 13px; }
 .structure-legacy { margin-top: 8px; font-size: 13px; }
@@ -212,6 +211,11 @@ table.grid.report-table th:nth-child(1) { text-align: center; }
   .ai-foot { flex-wrap: wrap; }
 }
 .report-row-actions { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: max-content; }
+@media (max-width: 700px) {
+  .reports-page :is(button, input, select, summary, .btn.sm),
+  .reports-page .control :is(input, select) { min-height: 44px; }
+  .reports-page .modal-close { min-width: 44px; }
+}
 .report-skeleton { display: grid; gap: 1px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--border); }
 .report-skeleton .skeleton-row { display: grid; grid-template-columns: 3fr 1fr 1fr 1fr; gap: 24px; padding: 15px 16px; background: var(--bg-2); }
 .report-skeleton .skeleton-row span { height: 12px; border-radius: 6px; background: linear-gradient(100deg, var(--bg-3) 30%, var(--bg-4) 50%, var(--bg-3) 70%) 0 0 / 300% 100%; animation: skeleton-sweep 1.6s ease-in-out infinite; }

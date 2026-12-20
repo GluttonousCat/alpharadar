@@ -34,6 +34,18 @@
 .login-msg { font-size: 13px; padding: 9px 12px; border-radius: var(--r-md); }
 .login-msg.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .login-msg.ok { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
+.login-msg.info { background: var(--accent-wash); color: var(--accent-strong); }
+
+/* ---------- Change password dialog ---------- */
+.change-password-dialog { width: min(420px, calc(100vw - 24px)); }
+.change-password-form { margin-top: 14px; gap: 14px; }
+.change-password-actions { justify-content: flex-end; margin-top: 4px; }
+.shell-notice {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50;
+  max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: var(--r-md);
+  background: var(--bg-sidebar); color: var(--nav-text); font-size: 13px; box-shadow: var(--shadow);
+}
+.shell-notice:empty { display: none; }
 
 /* ---------- Frame and sidebar ---------- */
 .platform { --nav-rail-width: var(--rail-w); display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
@@ -110,13 +122,32 @@
 .sidebar.is-collapsed .user-chip { justify-content: center; padding: 0; }
 .sidebar.is-collapsed .logout-btn { padding: 6px 0; }
 @media (max-width: 700px) {
-  .platform { --nav-rail-width: 52px; }
-  .sidebar-toggle { width: 36px; height: 40px; }
+  .platform { flex-direction: column; }
+  /* Narrow default: no icon-only rail. The top bar names the current page and the
+     drawer shows every destination with its label. */
+  .sidebar.is-collapsed { display: none; }
+  .sidebar:not(.is-collapsed) { position: fixed; inset: 0 auto 0 0; z-index: 40; box-shadow: var(--shadow); }
+  .sidebar-toggle { width: 44px; height: 44px; }
   .sidebar:not(.is-collapsed) .sidebar-toggle { margin-left: -6px; }
   .sidebar .side-nav button, .sidebar .logout-btn { min-height: 44px; }
-  .platform.sidebar-expanded .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; box-shadow: var(--shadow); }
-  .platform.sidebar-expanded .main { margin-left: var(--nav-rail-width); }
   .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 39; border: 0; padding: 0; background: var(--scrim); cursor: pointer; }
+  .main { min-height: 0; }
+  .mobile-bar {
+    flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+    min-height: 52px; padding: 6px 12px;
+    background: var(--bg-sidebar); color: var(--nav-text);
+    border-bottom: 1px solid var(--nav-line);
+  }
+  .mobile-menu-btn {
+    width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; padding: 0;
+    border: 0; border-radius: var(--r-sm); background: transparent; color: var(--nav-muted); cursor: pointer;
+  }
+  .mobile-menu-btn:hover { color: var(--nav-text); background: var(--nav-hover); }
+  .mobile-menu-btn:focus-visible { outline: 2px solid var(--nav-selected); outline-offset: 1px; }
+  .mobile-bar:has(.shell-offline) { flex-wrap: wrap; gap: 6px; }
+  .mobile-bar .shell-offline { margin-left: auto; padding-inline: 8px; }
+  .platform .page-actions .btn, .platform .page-tabs button { min-height: 44px; }
+  .mobile-title { font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* ---------- Page chrome: one frame, header and tab strip for every page ---------- */
@@ -147,6 +178,14 @@
 .page-tabs button:is(.active, .selected, [aria-pressed='true']):focus-visible { outline-color: var(--nav-selected); }
 .page-tabs button:is(.active, .selected, [aria-pressed='true']) small { color: var(--nav-muted); }
 .page-tabs small { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--text-faint); }
+.shell-offline {
+  flex: none; max-width: 100%; overflow-wrap: anywhere;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--bg-3); color: var(--text); font-size: 13px;
+  pointer-events: none;
+}
+.sidebar .shell-offline { margin: 8px; }
+.sidebar.is-collapsed .shell-offline { padding-inline: 4px; }
 @media (max-width: 800px) {
   :root { --page-x: 14px; --page-y: 14px; }
 }

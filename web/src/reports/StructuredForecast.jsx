@@ -1,4 +1,6 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
+import TableCopy from '../components/TableCopy'
+import { columnClass } from '../components/tableData'
 import SourceQuote from './SourceQuote'
 import { forecastKindLabel, hasReportSignal, structureGrid, structureTables } from './structureTables'
 
@@ -40,7 +42,13 @@ function ForecastValue({ point, revision }) {
 
 function ForecastGrid({ table, label, revision, initiallyOpen }) {
   const headingId = useId()
+  const tableRef = useRef(null)
   const { columns, rows } = structureGrid(table.items, revision)
+  const align = new Map(columns.map(({ key }) => [key, columnClass(rows.flatMap(({ cells }) =>
+    (cells.get(key) ?? []).flatMap(point => revision
+      ? [point.before?.value_raw, point.after?.value_raw]
+      : [point.value_raw])
+  ))]))
   const comparison = forecastKindLabel(table.compares)
   const metadata = [
     table.unit && `原表单位 ${table.unit}`,
@@ -55,11 +63,12 @@ function ForecastGrid({ table, label, revision, initiallyOpen }) {
         <span id={headingId} className="structure-table-name">{label}{table.role === 'primary' && '（主表）'}</span>
         {metadata.length > 0 && <span className="structure-table-meta dim">{metadata.join(' · ')}</span>}
       </summary>
-      <div className="table-wrap structure-table-scroll" tabIndex={0} role="region" aria-labelledby={headingId}>
-        <table className="grid structure-grid" aria-labelledby={headingId}>
+      {rows.length > 0 && <TableCopy tableRef={tableRef} />}
+      <div className="table-wrap structure-table-scroll data-table-scroll" tabIndex={0} role="region" aria-labelledby={headingId}>
+        <table ref={tableRef} className="grid data-table structure-grid" aria-labelledby={headingId}>
           <thead>
             <tr><th scope="col">指标</th>{columns.map(({ key, period, kind }) => (
-              <th scope="col" key={key}>
+              <th scope="col" key={key} className={align.get(key)}>
                 <span>{period}</span>
                 {forecastKindLabel(kind) && <span className={`structure-period structure-${kind}`}>{forecastKindLabel(kind)}</span>}
               </th>
@@ -75,7 +84,7 @@ function ForecastGrid({ table, label, revision, initiallyOpen }) {
                     {item.metric_raw && label && label !== item.metric_raw && <span className="dim">{label}</span>}
                   </th>
                   {columns.map(({ key, kind }) => (
-                    <td key={key} className={kind === 'actual' ? 'dim' : undefined}>
+                    <td key={key} className={[kind === 'actual' && 'dim', align.get(key)].filter(Boolean).join(' ')}>
                       {cells.get(key)?.map((point, i) => <ForecastValue key={i} point={point} revision={revision} />) ?? '—'}
                     </td>
                   ))}

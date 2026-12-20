@@ -47,6 +47,8 @@
 .quant-workspace .quant-caption { line-height: 1.7; margin: 8px 0; }
 .quant-workspace .quant-check { line-height: 1.65; }
 .quant-workspace .quant-check input { width: 16px; height: 16px; flex: none; }
+/* Edge can move focus to the native date picker within the field. */
+.quant-field:focus-within input[type="date"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .quant-page .quant-workspace :where(input:not([type=checkbox]), select, textarea) {
   min-width: 0;
   max-width: 100%;
@@ -76,6 +78,16 @@
 .quant-definition { scroll-margin-block-start: 16px; }
 .quant-definition .quant-section-title .quant-draft-state { margin-right: auto; color: var(--accent-strong); }
 .quant-source { color: var(--text-2); font-size: 12px; line-height: 1.7; }
+/* Recoverable overwrite and restored draft: a quiet inline row, never a blocking banner. */
+.quant-workspace .quant-notice.quant-undo,
+.quant-workspace .quant-notice.quant-restore {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
+  margin: 8px 0 0; padding: 6px 8px 6px 12px;
+  background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r-sm);
+  color: var(--text-2); font-size: 12.5px; line-height: 1.6; text-align: left;
+}
+.quant-workspace .quant-notice.quant-undo .btn,
+.quant-workspace .quant-notice.quant-restore .btn { flex: none; }
 .quant-page .quant-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
 .quant-page .quant-field { font-size: 13px; line-height: 1.45; }
 .quant-workspace .quant-rule-group { container: group / inline-size; }
@@ -157,4 +169,12 @@
 }
 @container quant (max-width: 280px) {
   .quant-page .quant-composer .quant-prompt { min-height: 130px; }
+}
+
+@media (max-width: 700px) {
+  .quant-page .quant-workspace :is(button, .btn, input, select, summary) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .quant-workspace .quant-rule-group .quant-condition { grid-template-columns: minmax(0, 1fr) 44px; }
 }

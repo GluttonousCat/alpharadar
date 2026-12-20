@@ -11,7 +11,7 @@ export default function MarketBreadth({ value }) {
   const boards = { '000001.SH': '上证指数', '399001.SZ': '深证成指', '399006.SZ': '创业板指', '000688.SH': '科创50' }
   const divergence = Object.entries(value.boards || {}).filter(([, stats]) => stats.divergence)
   return <section className="trend-breadth" aria-label="非 ST 市场广度">
-    <table>
+    <table aria-label="非 ST 市场广度">
       <thead><tr>
         <th scope="col"><span>非 ST</span> <span>市场广度</span></th>
         <th scope="col"><span>上涨</span><span>占比</span></th>

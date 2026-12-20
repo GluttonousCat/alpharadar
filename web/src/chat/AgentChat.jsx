@@ -1,7 +1,14 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
+import { setStorage, takePending } from '../lib/storage'
 import ResultChart from './ResultChart'
-import { buildChartSpec, COL_LABELS, parseNum, fmtDateCol } from './resultData'
+import { buildChartSpec, COL_LABELS, fmtDateCol } from './resultData'
+import { chartSummary, chartTable, formatCell, tableTsv, dataScopeText, chartScopeText, longTextColumns } from './resultTable'
+import ResearchProgress from './ResearchProgress'
+import { chatNumericColumns, visibleColumns } from '../components/tableData'
+import TableCopy from '../components/TableCopy'
+import { applyEvent } from './runEvents'
+import { applyToRunMessage, canContinue, queueQuestion, settleQueue, restoreQueuedDraft, presentationState, updatePresentation, rebuildMessage } from './runState'
 import Markdownish from '../components/Markdownish'
 import { splitStable } from '../components/markdownSplit'
 import { frameBatcher } from '../lib/frameBatch'
@@ -34,127 +41,161 @@ const NAME_COLS = ['stock_name', 'name']
 const DATE_COLS = ['end_date', 'ann_date']
 const FOLDABLE = [...NAME_COLS, ...DATE_COLS]
 
-function fmtCell(v) {
-  if (v === null || v === undefined || v === '') return '—'
-  const n = parseNum(v)
-  if (n !== null) {
-    if (Math.abs(n) >= 1000) return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
-    return String(parseFloat(n.toFixed(4))) // strip floating-point trailing noise
-  }
-  return String(v)
+// Cache descriptors by immutable data-frame object. Deltas never rebuild cells or charts.
+const resultViews = new WeakMap()
+function resultView(tb) {
+  if (resultViews.has(tb)) return resultViews.get(tb)
+  if (!tb.data?.length || !tb.columns?.length) return null
+  const distinct = (c) => [...new Set(tb.data.map((r) => r[c]).filter((v) => v != null))]
+  const caption = FOLDABLE.filter((c) => tb.columns.includes(c) && distinct(c).length === 1)
+    .map((c) => NAME_COLS.includes(c) ? String(distinct(c)[0]) : fmtDateCol(c, distinct(c)[0]))
+    .join(' · ')
+  const view = { caption, chart: buildChartSpec(tb.columns, tb.data) }
+  resultViews.set(tb, view)
+  return view
 }
 
-// Result presentation: visualization first (line/bar chart), fall back to a compact table when not chartable
-// Single-valued columns (stock name / report period) collapse into the caption; ts_code is always hidden
-function resultView(m) {
-  const cols = (m.columns || []).filter((c) => c !== 'ts_code')
-  if (!m.data?.length) return null
+const DataTable = memo(function DataTable({ columns, rows, titleId, longColumns, expanded, tableRef }) {
+  const numeric = useMemo(() => chatNumericColumns(columns, rows), [columns, rows])
+  return (
+    <div className="chat-table data-table-scroll data-table-long" tabIndex={0} role="region" aria-labelledby={titleId}>
+      <table ref={tableRef} className="grid data-table" aria-labelledby={titleId}>
+        <thead>
+          <tr>{columns.map((c) => <th scope="col" className={numeric.has(c) ? 'numeric' : undefined} key={c}>{COL_LABELS[c] || c}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, j) => <tr key={j}>{columns.map((c) => (
+            <td key={c} className={numeric.has(c) ? 'numeric' : undefined} title={longColumns?.has(c) ? formatCell(c, row[c]) : undefined}>
+              <span className={longColumns?.has(c) ? `chat-long-text${expanded ? ' expanded' : ''}` : undefined}>{formatCell(c, row[c])}</span>
+            </td>
+          ))}</tr>)}
+        </tbody>
+      </table>
+    </div>
+  )
+})
 
-  const distinct = (c) => [...new Set(m.data.map((r) => r[c]).filter((v) => v !== null && v !== undefined))]
-  const caption = FOLDABLE
-    .filter((c) => cols.includes(c) && distinct(c).length === 1)
-    .map((c) => (NAME_COLS.includes(c) ? String(distinct(c)[0]) : fmtDateCol(c, distinct(c)[0])))
-    .join(' · ') || null
-
-  const chart = buildChartSpec(m.columns, m.data)
-  if (chart) return { caption, chart }
-
-  const show = cols.filter((c) => !(FOLDABLE.includes(c) && distinct(c).length === 1))
-  if (show.length === 0) return null
-  return { caption, columns: show }
+// Cross-page linkage: the receiving page reads the sessionStorage key and opens the stock or
+// the report search. Keys and event names are shared with the market and reports pages.
+function openInMarket(tsCode, onError) {
+  if (!setStorage('market:pending', JSON.stringify({ ts_code: tsCode }))) { onError('无法跳转到行情页，请手动搜索该股票。'); return }
+  onError('')
+  window.dispatchEvent(new Event('market:pending'))
+  window.location.hash = 'market'
+}
+function openInReports(keyword, onError) {
+  if (!setStorage('reports:pending', JSON.stringify({ keyword }))) { onError('无法跳转到研报中心，请手动搜索相关研报。'); return }
+  onError('')
+  window.dispatchEvent(new Event('reports:pending'))
+  window.location.hash = 'reports'
 }
 
+// The data block never changes parent or key. Chart controls live in a separate,
+// terminal-only block, so appending data preserves table focus and inner scroll.
+const ResultBlock = memo(function ResultBlock({ tb, view, index, variant }) {
+  const titleId = useId()
+  const [mode, setMode] = useState('chart')
+  const tableRef = useRef(null)
+  const [handoffError, setHandoffError] = useState('')
+  const [expanded, setExpanded] = useState(false)
+  const table = useMemo(() => variant === 'chart' ? chartTable(tb, view.chart) : { columns: tb.columns, rows: tb.data }, [tb, view, variant])
+  const summary = useMemo(() => variant === 'chart' ? chartSummary(tb, view.chart) : [], [tb, view, variant])
+  const longColumns = useMemo(() => longTextColumns(table.columns, table.rows), [table])
+  const scope = variant === 'chart' ? chartScopeText(tb, view.chart) : dataScopeText(tb)
+  const expandButton = longColumns.size > 0 && <button type="button" className="btn ghost sm chat-expand-text" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起长文本' : '展开长文本'}</button>
+  const subject = useMemo(() => {
+    const row = tb.data?.find((r) => r.ts_code || r.stock_name || r.name)
+    return row ? { code: row.ts_code, name: row.stock_name || row.name } : null
+  }, [tb])
+  const title = view.caption || `数据表 ${index + 1}`
+  const copyButton = table.columns.length > 0 && table.rows.length > 0 && (
+    <TableCopy label="复制" getText={() => {
+      if (!tableRef.current) return tableTsv(table)
+      const visible = visibleColumns(tableRef.current)
+      return tableTsv({ ...table, columns: table.columns.filter((_, i) => visible[i]) })
+    }} />
+  )
+  return (
+    <div className={variant === 'chart' ? 'chat-chart-block' : 'chat-table-block'} data-result-index={index}>
+      <div className="chat-result-head">
+        <div className="chat-table-caption" id={titleId}>{title}</div>
+        {(variant === 'data' || mode === 'table') && copyButton}
+      </div>
+      {variant === 'data' ? <>
+        <DataTable tableRef={tableRef} columns={table.columns} rows={table.rows} titleId={titleId} longColumns={longColumns} expanded={expanded} />
+        <div className="chat-scope-row"><span className="chat-scope">{scope}</span>{expandButton}</div>
+      </> : <>
+        <div className="chat-chart-frame" tabIndex={0} role="region" aria-labelledby={titleId}>
+          {mode === 'chart' ? <ResultChart spec={view.chart} /> : <DataTable tableRef={tableRef} columns={table.columns} rows={table.rows} titleId={titleId} longColumns={longColumns} expanded={expanded} />}
+        </div>
+        <div className="chat-scope">{scope}</div>
+        <div className="chart-summary">{summary.map((line) => <span key={line}>{line}</span>)}</div>
+        <div className="chat-table-tools">
+          <div className="seg chat-view-toggle" role="group" aria-label="切换展示方式">
+            <button type="button" className={mode === 'chart' ? 'on' : ''} aria-pressed={mode === 'chart'} onClick={() => setMode('chart')}>图表</button>
+            <button type="button" className={mode === 'table' ? 'on' : ''} aria-pressed={mode === 'table'} onClick={() => setMode('table')}>表格</button>
+          </div>
+          {mode === 'chart' && copyButton}
+          {mode === 'table' && expandButton}
+        </div>
+      </>}
+      {variant === 'data' && subject && <div className="chat-result-links">
+        {subject.code && <button type="button" className="btn ghost sm" onClick={() => openInMarket(subject.code, setHandoffError)}>在行情中查看{subject.name ? ` ${subject.name}` : ''}</button>}
+        {subject.name && <button type="button" className="btn ghost sm" onClick={() => openInReports(subject.name, setHandoffError)}>在研报中心查看 {subject.name}</button>}
+      </div>}
+      {handoffError && <div className="chat-error" role="alert">{handoffError}</div>}
+    </div>
+  )
+}, (a, b) => a.tb === b.tb && a.view === b.view && a.index === b.index && a.variant === b.variant)
 
-const ChatResults = memo(function ChatResults({ tables, data, columns }) {
-  const blocks = (tables?.length ? tables : data?.length ? [{ data, columns }] : [])
-    .map((tb) => ({ tb, view: resultView(tb) })).filter((block) => block.view)
-  return <>{blocks.map(({ tb, view }, k) => (
-                      <div className="chat-table-block" key={k}>
-                        {view.caption && <div className="chat-table-caption">{view.caption}</div>}
-                        {view.chart ? (
-                          <ResultChart spec={view.chart} />
-                        ) : (
-                          <div className="chat-table">
-                            <table className="grid">
-                              <thead>
-                                <tr>{view.columns.map((c) => <th key={c}>{COL_LABELS[c] || c}</th>)}</tr>
-                              </thead>
-                              <tbody>
-                                {tb.data.map((row, j) => (
-                                  <tr key={j}>
-                                    {view.columns.map((c) => (
-                                      <td key={c}>
-                                        {(c === 'end_date' || c === 'ann_date' || c === 'trade_date')
-                                          ? fmtDateCol(c, row[c])
-                                          : fmtCell(row[c])}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    ))}</>
+const ChatResults = memo(function ChatResults({ tables, data, columns, variant }) {
+  const blocks = useMemo(() => (tables?.length ? tables : data?.length ? [{ data, columns }] : [])
+    .map((tb, index) => ({ tb, index, view: resultView(tb) }))
+    .filter(({ view }) => view && (variant === 'data' || view.chart)), [tables, data, columns, variant])
+  if (!blocks.length) return null
+  return <div className={variant === 'data' ? 'chat-data-region' : 'chat-charts-region'}>
+    {blocks.map(({ tb, view, index }) => <ResultBlock key={index} tb={tb} view={view} index={index} variant={variant} />)}
+  </div>
 })
 
 // Finished paragraphs of a streaming answer stay memoized; only the one being written re-parses.
 function AnswerText({ text, streaming }) {
   if (!streaming) return <AnswerMarkdown text={text} />
   const [stable, tail] = splitStable(text)
-  return <>{stable && <AnswerMarkdown text={stable} />}{tail && <AnswerMarkdown text={tail} />}</>
+  // An empty tail still represents the final blank Markdown line. Omitting it
+  // would add 8px when streaming switches to the complete renderer.
+  return <>{stable && <AnswerMarkdown text={stable} />}<AnswerMarkdown text={tail} /></>
 }
 
 // One transcript entry. While an answer streams only the last entry receives new props,
 // so earlier answers, their tables and charts are not rendered again for every token.
-const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry }) {
+const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry, onEdit }) {
+  const settled = presentationState(m) === 'settled'
   return (
-    <div className={`chat-msg ${m.role}`}>
+    <div className={`chat-msg ${m.role}`} data-presentation-state={m.role === 'assistant' ? presentationState(m) : undefined}>
       {m.role === 'assistant' ? (
         <>
           <img className="chat-avatar" src={brandMark} alt="Alpha Radar" width="28" height="28" />
           <div className="chat-body">
-            {INTENT_META[m.intent] && (
-              <div className={`chat-type-badge ${m.intent}`}>
-                <NavIcon name={INTENT_META[m.intent].icon} />
-                {INTENT_META[m.intent].label}
-              </div>
-            )}
-            {m.stages?.length > 0 ? (
-              <details className="chat-process"><summary>{streaming ? (m.stage || "正在生成回答") : `研究过程 · ${m.stages.length} 个步骤`}</summary><div className="agent-steps">
-                {m.stages.map((s, j) => {
-                  // Same batch (>1 call) is a parallel group: prefix the first entry with a 并行×N label, indent within the batch
-                  const prev = m.stages[j - 1]
-                  const parallel = s.batch != null && s.batchSize > 1
-                  const firstOfBatch = parallel && (!prev || prev.batch !== s.batch)
-                  return (
-                    <Fragment key={j}>
-                      {firstOfBatch && <div className="agent-batch-label">并行 ×{s.batchSize}</div>}
-                      <div className={`agent-step ${parallel ? 'batched' : ''} ${s.failed ? 'failed' : s.ok ? 'ok' : 'active'}`}>
-                        <span className="agent-dot">{s.failed ? '!' : s.ok ? '✓' : ''}</span>
-                        {s.message}{s.meta ? ` (${s.meta})` : ''}
-                      </div>
-                    </Fragment>
-                  )
-                })}
-              </div></details>
-            ) : (m.stage && (
-              <div className="chat-stage">
-                <span className="spinner-dot" /> {m.stage}
-              </div>
-            ))}
-            {(m.text || (streaming && !m.stage)) && (
-              <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}>
-                {m.text ? <AnswerText text={m.text} streaming={streaming} /> : (
-                  <div className="chat-bubble typing"><span></span><span></span><span></span></div>
-                )}
-              </div>
-            )}
-            <ChatResults tables={m.tables} data={m.data} columns={m.columns} />
+            <div className="chat-intent-slot">
+              {INTENT_META[m.intent] && <div className={`chat-type-badge ${m.intent}`}>
+                <NavIcon name={INTENT_META[m.intent].icon} />{INTENT_META[m.intent].label}
+              </div>}
+            </div>
+            <ResearchProgress message={m} streaming={streaming} />
+            <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="data" />
+            {(m.text || (streaming && !settled)) && <div className="chat-interpretation">
+              {m.text ? <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}><AnswerText text={m.text} streaming={streaming} /></div>
+                : <div className="chat-typing" aria-label="正在生成解读"><span /><span /><span /></div>}
+            </div>}
+            {settled && <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="chart" />}
             {m.error && <div className="chat-error" role="alert">{m.error}<button disabled={busy} onClick={() => onRetry(retryText)}>重试</button></div>}
             {m.notice && <div className="chat-notice">{m.notice}</div>}
-            {!streaming && m.text && <div className="chat-actions"><button onClick={() => onCopy(m.text, index)}>{copied ? '已复制' : '复制回答'}</button></div>}
+            {!streaming && m.text && <div className="chat-actions">
+              <button onClick={() => onCopy(m.text, index)}>{copied ? '已复制' : '复制回答'}</button>
+              <button disabled={busy || !retryText} onClick={() => onRetry(retryText)}>重新生成</button>
+              <button disabled={!retryText} onClick={() => onEdit(retryText)}>编辑追问</button>
+            </div>}
           </div>
         </>
       ) : (
@@ -168,76 +209,28 @@ const RECONNECT_WINDOW_MS = 60000 // keep reconnecting this long after the last 
 
 // One frame of a run applied to the answer it belongs to (see harness/loop.py for the protocol).
 // Frame types this page does not know are ignored, so the server can add new ones.
-function applyEvent(ev, updateLast, run) {
-  if (ev.type === 'done') { run.done = true }
-  else if (ev.type === 'run_finished') {
-    if (ev.status === 'cancelled') updateLast((msg) => ({ ...msg, notice: '已停止生成' }))
-  } else if (ev.type === 'stage') {
-    updateLast((msg) => {
-      // First stage "意图识别: X" determines the answer type early (badge shows immediately)
-      const im = /^意图识别:\s*(\w+)/.exec(ev.message || '')
-      // Step cards: existing steps marked ok, new step active; batch = decision round number (for parallel grouping)
-      const stages = [
-        ...(msg.stages || []).map((s) => ({ ...s, ok: true })),
-        { message: ev.message, batch: ev.batch, batchSize: ev.batch_size, ok: false },
-      ]
-      return { ...msg, stage: ev.message, stages, intent: im ? im[1] : msg.intent }
-    })
-  } else if (ev.type === 'tool_call') {
-    // Tool finished: match step by same-batch + same-name to fill in elapsed/rows; mark red on failure
-    updateLast((msg) => {
-      const stages = (msg.stages || []).slice()
-      const prefix = `调用 ${ev.tool}(`
-      let idx = stages.findIndex((s) => !s.done && s.batch === ev.batch && (s.message || '').startsWith(prefix))
-      if (idx === -1) idx = stages.findIndex((s) => !s.done && (s.message || '').startsWith(prefix))
-      if (idx === -1) idx = stages.length - 1
-      if (stages[idx]) {
-        stages[idx] = {
-          ...stages[idx], done: true,
-          meta: ev.ok ? `${ev.elapsed_ms}ms${ev.rows ? ` · ${ev.rows}行` : ''}` : '失败',
-          failed: !ev.ok,
-        }
-      }
-      return { ...msg, stages }
-    })
-  } else if (ev.type === 'data') {
-    // Tabular results accumulate into a card stream (compound answers may yield multiple charts; keep last 4)
-    updateLast((msg) => ({
-      ...msg,
-      intent: msg.intent || ev.intent,
-      tables: [...(msg.tables || []),
-        { data: ev.data, columns: ev.columns, rows: ev.rows }].slice(-4),
-      stage: '',
-      stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
-    }))
-  } else if (ev.type === 'delta') {
-    updateLast((msg) => ({
-      ...msg, text: ev.replace ? ev.text : msg.text + ev.text, stage: '',
-      stages: msg.stage && msg.stages?.length
-        ? msg.stages.map((s, j) => ({ ...s, ok: j < msg.stages.length - 1 }))
-        : msg.stages,
-    }))
-  } else if (ev.type === 'error') {
-    updateLast((msg) => ({
-      ...msg, error: ev.message, stage: '',
-      stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
-    }))
-  }
-}
-
 // Agent chat: natural language -> agent autonomous decision + tool loop (SSE streaming output, multi-turn follow-ups supported)
 export default function AgentChat() {
   const workspace = useChatWorkspace()
   const { messages, draft: input } = workspace.chat
-  const { setMessages, setInput } = workspace
+  const { setInput } = workspace
   const [copied, setCopied] = useState(null)
   const [copyError, setCopyError] = useState('')
+  const [handoffError, setHandoffError] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
-  // The answer this page is showing as it is written: {runId, seq, close(), ...}. The run itself
-  // lives on the server and goes on when the page closes; close() only stops following it.
-  const runRef = useRef(null)
+  // The answers being written, one per conversation: {runId, seq, close(), ...}. A run lives on
+  // the server and goes on when the page closes; close() only stops following it. Keeping them
+  // per conversation lets the user read or start another one while an answer is still streaming.
+  const runsRef = useRef(new Map())
   const inputRef = useRef(null)
-  const [busy, setBusy] = useState(false)
+  const [running, setRunning] = useState(() => new Set())
+  const markRunning = (chatId, on) => setRunning((current) => {
+    if (current.has(chatId) === on) return current
+    const next = new Set(current)
+    if (on) next.add(chatId)
+    else next.delete(chatId)
+    return next
+  })
   const [atBottom, setAtBottom] = useState(true)
   const scrollRef = useRef(null)
   const transcriptRef = useRef(null)
@@ -245,23 +238,35 @@ export default function AgentChat() {
   const historyRef = useRef(null)
   const positions = useRef(new Map())
   const stickRef = useRef(true) // follow new content while user is at bottom; don't disturb while scrolled up
-  const sessionId = 'web-' + workspace.chat.id
+  const anchorRef = useRef(null)
+  const programScrollRef = useRef(null)
   // Stable handlers for ChatMessage; they always call the latest copy/send.
   const latest = useRef(null)
   const [actions] = useState(() => ({
     copy: (text, index) => latest.current.copyAnswer(text, index),
     retry: (text) => latest.current.send(text),
+    edit: (text) => latest.current.editQuestion(text),
   }))
-  const following = () => runRef.current && !runRef.current.closed
+  const following = (chatId = workspace.chat.id) => runsRef.current.has(chatId)
+  const busy = running.has(workspace.chat.id)
   const empty = !messages.length && !busy
 
-  useEffect(() => () => runRef.current?.close(), [])
+  useEffect(() => () => { for (const run of runsRef.current.values()) run.close() }, [])
 
   // An answer still being written when the page was left or reloaded: show it again from its start.
   useEffect(() => {
-    const last = messages[messages.length - 1]
-    if (following() || last?.role !== 'assistant' || !last.pending || !last.runId) return
-    follow(last.runId, 0, true)
+    const timer = setTimeout(() => {
+      for (const chat of workspace.chats) {
+        const last = workspace.getChat(chat.id)?.messages.at(-1)
+        if (following(chat.id) || last?.role !== 'assistant' || !last.pending) continue
+        if (last.runId) follow(last.runId, chat.id, 0, true, Boolean(last.cancelRequested))
+        else {
+          updateLast(chat.id, (msg) => ({ ...updatePresentation(msg, 'subscription_finalized'), pending: false, error: '启动请求已中断，请重试。' }))
+          workspace.transformChat(chat.id, (current) => settleQueue(current, { failed: true }))
+        }
+      }
+    }, 0)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace.chat.id])
   useLayoutEffect(() => {
@@ -272,6 +277,8 @@ export default function AgentChat() {
 
   useLayoutEffect(() => {
     const el = scrollRef.current
+    anchorRef.current = null
+    programScrollRef.current = null
     const offset = positions.current.get(workspace.chat.id)
     el.scrollTop = offset ?? el.scrollHeight
     stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 16
@@ -288,6 +295,25 @@ export default function AgentChat() {
     observer.observe(transcriptRef.current)
     return () => observer.disconnect()
   }, [])
+
+  // Follow the committed answer before browser scroll events can mistake content
+  // growth for an intentional scroll away from the bottom (notably large data frames).
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const anchor = anchorRef.current
+    anchorRef.current = null
+    if (anchor && anchor.chatId === workspace.chat.id && anchor.node.isConnected && document.visibilityState !== 'hidden' && el.getClientRects().length) {
+      const shift = anchor.node.getBoundingClientRect().top - anchor.top
+      if (shift !== 0) {
+        stickRef.current = false
+        setAtBottom(false)
+        el.scrollTop += shift
+        programScrollRef.current = el.scrollTop
+        return
+      }
+    }
+    if (stickRef.current) el.scrollTop = el.scrollHeight
+  }, [messages, workspace.chat.id])
 
   useEffect(() => {
     if (historyOpen) historyRef.current?.querySelector('.selected button:enabled')?.focus()
@@ -319,11 +345,9 @@ export default function AgentChat() {
       // Defer the side effect so StrictMode's setup/cleanup replay does not
       // consume the question and immediately abort its only request.
       timer = setTimeout(() => {
-        const pending = sessionStorage.getItem('chat:pending')
-        if (!pending) return
-        sessionStorage.removeItem('chat:pending')
-        if (latest.current.following()) latest.current.setInput(pending)
-        else latest.current.send(pending)
+        const pending = takePending('chat:pending')
+        if (!pending.ok) { setHandoffError('无法读取待发送问题，请在输入框中手动提问。'); return }
+        if (pending.value) latest.current.send(pending.value)
       }, 0)
     }
     take()
@@ -332,6 +356,8 @@ export default function AgentChat() {
   }, [])
 
   function scrollToBottom() {
+    programScrollRef.current = null
+    anchorRef.current = null
     stickRef.current = true
     setAtBottom(true)
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight
@@ -340,6 +366,8 @@ export default function AgentChat() {
   function onScroll() {
     const el = scrollRef.current
     if (el.hidden) return
+    if (programScrollRef.current === el.scrollTop) return
+    programScrollRef.current = null
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 16
     stickRef.current = nearBottom
     setAtBottom(nearBottom)
@@ -350,7 +378,7 @@ export default function AgentChat() {
     historyToggleRef.current?.focus({ preventScroll: true })
   }
 
-  function openChat(id) {
+  async function openChat(id) {
     const offsets = positions.current
     for (const key of offsets.keys()) {
       if (!workspace.chats.some((chat) => chat.id === key)) offsets.delete(key)
@@ -358,61 +386,120 @@ export default function AgentChat() {
     if (stickRef.current) offsets.delete(workspace.chat.id)
     else offsets.set(workspace.chat.id, scrollRef.current.scrollTop)
     if (id) workspace.select(id)
-    else if (!workspace.create()) return
+    else if (!(await workspace.create())) return
     if (historyOpen) closeHistory()
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) inputRef.current?.focus({ preventScroll: true })
   }
 
-  async function send(text) {
-    const q = (text ?? input).trim()
-    if (!q || runRef.current) return
-    if (!messages.length) workspace.rename(q.slice(0, 28))
-    setCopied(null)
-    setCopyError('')
-    if (text == null) setInput('')
-    scrollToBottom()
-    setMessages((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: '', stage: '' }])
-    setBusy(true)
-    const starting = { closed: false, close() { this.closed = true } }
-    runRef.current = starting
-    const setLast = (fn) => setMessages((m) => {
-      const copy = [...m]
-      copy[copy.length - 1] = fn(copy[copy.length - 1])
-      return copy
+  // Apply an update to the last answer of one conversation, wherever the user currently is.
+  function updateLast(chatId, fn) {
+    updateRun(chatId, undefined, fn)
+  }
+
+  function updateRun(chatId, runId, fn) {
+    workspace.updateChat(chatId, 'messages', (current) => applyToRunMessage(current, runId, (message) => {
+      const next = fn(message)
+      const visibleTables = (m) => (m.tables?.length ? m.tables : m.data?.length ? [{ data: m.data, columns: m.columns }] : [])
+        .filter((tb) => tb.data?.length && tb.columns?.length).length
+      if ((next.tables !== message.tables || next.data !== message.data)
+        && !anchorRef.current && chatId === latest.current.chatId && (message.firstTextAt != null || message.text)
+        && visibleTables(next) > visibleTables(message) && document.visibilityState !== 'hidden') {
+        const el = scrollRef.current
+        const entry = transcriptRef.current?.children[current.lastIndexOf(message)]
+        const node = entry?.querySelector('.chat-interpretation')
+        const insertion = entry?.querySelector('.chat-data-region')
+        const insertionTop = insertion ? insertion.getBoundingClientRect().bottom : node?.getBoundingClientRect().top
+        if (node && el.getClientRects().length && insertionTop < el.getBoundingClientRect().bottom - el.clientTop) {
+          anchorRef.current = { chatId, node, top: node.getBoundingClientRect().top }
+        }
+      }
+      return next
+    }))
+  }
+
+  function editQuestion(text) {
+    if (!text) return
+    workspace.updateChat(workspace.chat.id, 'draft', (draft) => draft && draft !== text ? `${draft}\n\n${text}` : text)
+    inputRef.current?.focus({ preventScroll: true })
+  }
+
+  function finishQueue(chatId, run) {
+    let question
+    workspace.transformChat(chatId, (chat) => {
+      if (canContinue(run) && chat.queued && !chat.queued.paused) question = chat.queued.text
+      return settleQueue(chat, run)
     })
+    if (question) latest.current.send(question, chatId, true)
+  }
+
+  async function send(text, targetId = workspace.chat.id, automatic = false) {
+    const chatId = targetId
+    const chat = workspace.getChat(chatId)
+    if (!chat) return
+    const q = (text ?? chat.draft).trim()
+    if (!q) return
+    if (following(chatId) || chat.messages.at(-1)?.pending) {
+      const run = runsRef.current.get(chatId)
+      workspace.transformChat(chatId, (current) => ({ ...queueQuestion(current, q, Boolean(run?.failed || run?.lostAt)), draft: text == null ? '' : current.draft }))
+      return
+    }
+    if (chatId === workspace.chat.id) {
+      setCopied(null)
+      setCopyError('')
+      if (!automatic) scrollToBottom()
+    }
+    const startedAt = Date.now()
+    workspace.transformChat(chatId, (current) => ({
+      ...current, title: current.messages.length ? current.title : q.slice(0, 28),
+      draft: text == null ? '' : current.draft, queueNote: '',
+      messages: [...current.messages, { role: 'user', text: q }, { role: 'assistant', text: '', stage: '', startedAt, pending: true, presentationState: 'live' }].slice(-MESSAGE_LIMIT),
+    }))
+    const starting = { closed: false, stopping: false, close() { this.closed = true } }
+    runsRef.current.set(chatId, starting)
+    markRunning(chatId, true)
     let runId
     try {
-      ({ run_id: runId } = await platformApi.agentStartRun(q, sessionId))
+      ({ run_id: runId } = await platformApi.agentStartRun(q, `web-${chatId}`))
     } catch (err) {
-      if (runRef.current === starting) { runRef.current = null; setBusy(false) }
-      if (!starting.closed) setLast((msg) => ({ ...msg, error: err.message }))
+      if (runsRef.current.get(chatId) === starting) { runsRef.current.delete(chatId); markRunning(chatId, false) }
+      if (!starting.closed) {
+        updateLast(chatId, (msg) => ({ ...updatePresentation(msg, 'subscription_finalized'), pending: false, error: err.message, notice: starting.stopping ? '已停止生成' : msg.notice }))
+        workspace.transformChat(chatId, (current) => {
+          const kept = err.status === 409 && !current.queued ? queueQuestion(current, q, true) : current
+          return settleQueue(kept, { ...starting, failed: true })
+        })
+      }
       return
     }
     if (starting.closed) return
-    setLast((msg) => ({ ...msg, runId, pending: true }))
-    await follow(runId, 0)
+    updateLast(chatId, (msg) => ({ ...msg, runId, pending: true }))
+    // stop() may have been invoked while the POST was still in flight.
+    await follow(runId, chatId, 0, false, starting.stopping)
   }
 
   // Show run `runId` from the frame after `fromSeq`; `rebuild` starts the answer over.
   // A dropped connection is retried with ?after=<last seq> for RECONNECT_WINDOW_MS.
-  function follow(runId, fromSeq = 0, rebuild = false) {
-    const run = { runId, seq: fromSeq, done: false, closed: false, stream: null, lostAt: null, attempt: 0 }
-    run.close = () => { run.closed = true; run.stream?.abort() }
-    runRef.current = run
-    setBusy(true)
+  function follow(runId, chatId, fromSeq = 0, rebuild = false, stopping = false) {
+    const run = { runId, chatId, seq: fromSeq, done: false, closed: false, stream: null, lostAt: null, attempt: 0, stopping, status: null, failed: false }
+    run.close = () => {
+      run.closed = true
+      run.stream?.abort()
+      clearTimeout(run.retryTimer)
+      run.wake?.()
+      pendingUpdates.flush()
+    }
+    runsRef.current.set(chatId, run)
+    markRunning(chatId, true)
 
     // Stream events arrive faster than the screen refreshes; apply them once per frame.
     const pendingUpdates = frameBatcher((fns) => {
       if (run.closed) return
-      setMessages((m) => {
-        const copy = [...m]
-        copy[copy.length - 1] = fns.reduce((msg, fn) => fn(msg), copy[copy.length - 1])
-        return copy
-      })
+      updateRun(chatId, runId, (last) => fns.reduce((msg, fn) => fn(msg), last))
     })
-    const updateLast = (fn) => pendingUpdates.push(fn)
-    run.updateLast = updateLast
-    if (rebuild) updateLast(() => ({ role: 'assistant', text: '', stage: '', runId, pending: true }))
+    const push = (fn) => pendingUpdates.push(fn)
+    run.updateLast = push
+    if (rebuild) push((msg) => rebuildMessage(msg, runId))
+    if (stopping) cancelRun(run, chatId)
 
     const onEvent = (ev) => {
       if (run.closed) return
@@ -422,7 +509,7 @@ export default function AgentChat() {
       }
       run.lostAt = null
       run.attempt = 0
-      applyEvent(ev, updateLast, run)
+      applyEvent(ev, push, run)
     }
 
     return (async () => {
@@ -433,83 +520,109 @@ export default function AgentChat() {
             await run.stream.promise
           } catch (err) {
             if (err.status && err.status < 500) {
-              if (!run.closed) updateLast((msg) => ({ ...msg, error: err.status === 404 ? '这条回答在服务端已不存在，请重试。' : err.message }))
+              run.failed = true
+              if (!run.closed) push((msg) => ({ ...msg, error: err.status === 404 ? '这条回答在服务端已不存在，请重试。' : err.message }))
               break
             }
           }
-          if (run.done || run.closed) break
+          if (run.done || run.status || run.closed) break
+          workspace.transformChat(chatId, (chat) => settleQueue(chat, { failed: true }))
           run.lostAt ??= Date.now()
           if (Date.now() - run.lostAt > RECONNECT_WINDOW_MS) {
-            updateLast((msg) => ({ ...msg, error: '连接中断，回答可能不完整。' }))
+            push((msg) => ({ ...msg, error: '连接中断，回答可能不完整。' }))
             break
           }
-          updateLast((msg) => ({ ...msg, stage: '连接中断，正在重连…' }))
-          await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** run.attempt++, 5000)))
+          push((msg) => ({ ...msg, stage: '连接中断，正在重连…' }))
+          await new Promise((resolve) => {
+            run.wake = resolve
+            run.retryTimer = setTimeout(resolve, Math.min(1000 * 2 ** run.attempt++, 5000))
+          })
           if (run.closed) break
         }
+      } catch (err) {
+        run.failed = true
+        if (!run.closed) push((msg) => ({ ...msg, error: err.message || '连接中断，回答可能不完整。' }))
       } finally {
         if (!run.closed) {
-          updateLast((msg) => ({
-            ...msg, stage: '', pending: false,
-            stages: (msg.stages || []).map((s) => ({ ...s, ok: true })),
+          push((msg) => ({
+            ...updatePresentation(msg, 'subscription_finalized'), stage: '', pending: false,
+            notice: msg.cancelUnconfirmed ? msg.notice : run.stopping || run.status === 'cancelled' ? '已停止生成' : msg.notice,
+            error: msg.error || (!run.stopping && run.status !== 'cancelled' && !canContinue(run) ? '回答未确认完成，请重试。' : ''),
+            stages: (msg.stages || []).map((s) => !s.tool && canContinue(run) ? { ...s, done: true } : s),
           }))
           pendingUpdates.flush()
         }
-        if (runRef.current === run) { runRef.current = null; setBusy(false) }
+        if (runsRef.current.get(chatId) === run) { runsRef.current.delete(chatId); markRunning(chatId, false) }
       }
+      // Only the confirmed successful terminal state can claim the queued question.
+      // This is outside finally: transport errors and teardown never start new work.
+      if (!run.closed) latest.current.finishQueue(chatId, run)
     })()
   }
 
   // The stop button ends the run on the server; the run's own last frames then close the answer.
-  function stop() {
-    const run = runRef.current
-    if (!run?.runId || run.stopping) return
-    run.stopping = true
+  function cancelRun(run, chatId) {
     platformApi.agentCancelRun(run.runId).catch(() => {
-      // The server could not be told: at least stop showing the answer.
-      run.updateLast((msg) => ({ ...msg, notice: '已停止显示（服务端可能仍在生成）' }))
+      if (run.closed) return
+      run.updateLast((msg) => ({ ...msg, notice: '已停止显示（服务端可能仍在生成）', cancelUnconfirmed: true }))
       run.done = true
       run.stream?.abort()
     })
+    workspace.transformChat(chatId, restoreQueuedDraft)
   }
-  useLayoutEffect(() => { latest.current = { copyAnswer, send, setInput, stop, following } })
+
+  function stop() {
+    const chatId = workspace.chat.id
+    const run = runsRef.current.get(chatId)
+    if (!run || run.stopping) return
+    run.stopping = true
+    workspace.transformChat(chatId, restoreQueuedDraft)
+    updateRun(chatId, run.runId, (msg) => ({ ...msg, cancelRequested: true, stoppedAt: Date.now(), notice: run.runId ? '正在停止生成…' : '正在停止，等待请求返回后取消…' }))
+    if (run.runId) cancelRun(run, chatId)
+  }
+  useLayoutEffect(() => { latest.current = { copyAnswer, editQuestion, send, setInput, stop, following, finishQueue, chatId: workspace.chat.id } })
 
   return (
     <div className="chat-workspace">
       {historyOpen && <button type="button" className="history-backdrop" aria-label="关闭对话历史" tabIndex={-1} onClick={closeHistory} />}
       <aside ref={historyRef} id="chat-history" className={`chat-history ${historyOpen ? 'visible' : ''}`} aria-label="对话历史">
-        <div className="history-heading"><span>研究对话</span><button disabled={busy} onClick={() => openChat()} title="新建对话" aria-label="新建对话"><NavIcon name="plus" /></button></div>
-        <p className="history-caption">最近对话 · 当前标签页</p>
+        <div className="history-heading"><span>研究对话</span><button onClick={() => openChat()} title="新建对话" aria-label="新建对话"><NavIcon name="plus" /></button></div>
+        <p className="history-caption">最近对话 · 本浏览器</p>
         <div className="history-list">
           {workspace.chats.map((chat) => <div key={chat.id} className={`history-item ${chat.id === workspace.chat.id ? 'selected' : ''}`}>
-            <button disabled={busy} title={chat.title} aria-current={chat.id === workspace.chat.id ? 'true' : undefined} onClick={() => openChat(chat.id)}>
+            <button title={chat.title} aria-current={chat.id === workspace.chat.id ? 'true' : undefined} onClick={() => openChat(chat.id)}>
               <span className="history-title">{chat.title}</span>
+              {running.has(chat.id) && <span className="history-running"><span className="spinner-dot" />生成中</span>}
             </button>
-            <button className="history-delete" disabled={busy} aria-label={`删除对话 ${chat.title}`} onClick={() => workspace.remove(chat.id)}><NavIcon name="trash" /></button>
+            <button className="history-delete" disabled={running.has(chat.id)} title={running.has(chat.id) ? '回答生成中，停止后才能删除' : undefined} aria-label={`删除对话 ${chat.title}`} onClick={() => workspace.remove(chat.id)}><NavIcon name="trash" /></button>
           </div>)}
         </div>
         {workspace.removed && <div role="status" className="history-undo">
           <span>已移除{workspace.removed.item.draft ? '对话和草稿' : '对话'}</span>
           <button onClick={workspace.undo}>撤销</button>
         </div>}
-        <p className="history-note">本标签页保留最近 {CHAT_LIMIT} 个对话，每个最多 {MESSAGE_LIMIT} 条消息。删除本地记录不会清除服务端上下文。</p>
+        <p className="history-note">本浏览器保留最近 {CHAT_LIMIT} 个对话，每个最多 {MESSAGE_LIMIT} 条消息。删除本地记录不会清除服务端上下文。</p>
       </aside>
       <div className="chat-page">
       <header className="chat-toolbar">
         <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><NavIcon name="history" /></button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
-        <button className="chat-new" disabled={busy} onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
+        <button className="chat-new" onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
       </header>
       <div className={`chat-session${empty ? ' is-empty' : ''}`}>
         {empty && <div className="chat-intro">
           <img src={brandMark} alt="" width="44" height="44" />
           <h1>今天想研究什么？</h1>
         </div>}
-      <div className="chat-window" ref={scrollRef} hidden={empty} onScroll={onScroll} role="region" aria-label="对话消息" tabIndex={0}>
+      <div className="chat-window" ref={scrollRef} hidden={empty} onScroll={onScroll}
+        onWheel={() => { programScrollRef.current = null }} onTouchStart={() => { programScrollRef.current = null }}
+        onPointerDown={() => { programScrollRef.current = null }}
+        onKeyDown={(e) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) programScrollRef.current = null }}
+        role="region" aria-label="对话消息" tabIndex={0}>
         <div className="chat-transcript" ref={transcriptRef}>
         {messages.map((m, i) => <ChatMessage key={i} m={m} index={i}
           streaming={busy && i === messages.length - 1 && m.role === 'assistant'}
           busy={busy} copied={copied === i} retryText={messages[i - 1]?.text}
-          onCopy={actions.copy} onRetry={actions.retry} />)}
+          onCopy={actions.copy} onRetry={actions.retry} onEdit={actions.edit} />)}
         </div>
       </div>
 
@@ -518,6 +631,16 @@ export default function AgentChat() {
           scrollToBottom()
           scrollRef.current.focus({ preventScroll: true })
         }}>↓ 回到最新</button>}
+        {workspace.chat.queued && <div className="composer-note queue-note" role="status">
+          <span>{workspace.chat.queued.paused ? '追问已保留，自动发送已暂停' : '已排队，回答结束后自动发送'}：{workspace.chat.queued.text}</span>
+          {workspace.chat.queued.paused && !busy && <button type="button" onClick={() => {
+            const q = workspace.chat.queued.text
+            workspace.updateChat(workspace.chat.id, 'queued', null)
+            send(q)
+          }}>发送</button>}
+          <button type="button" onClick={() => workspace.updateChat(workspace.chat.id, 'queued', null)}>取消</button>
+        </div>}
+        {workspace.chat.queueNote && <div className="composer-note" role="status">{workspace.chat.queueNote}</div>}
         <form className="chat-input-shell" onSubmit={(e) => { e.preventDefault(); send() }}>
           <textarea
             ref={inputRef}
@@ -536,12 +659,13 @@ export default function AgentChat() {
           />
           <div className="composer-tools">
             <span className="composer-shortcut">{busy ? 'Esc 停止' : 'Enter 发送 · Shift + Enter 换行'}</span>
-            {busy ? <button type="button" className="chat-send stop" onClick={stop} aria-label="停止生成" title="停止生成"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
-              : <button type="submit" className="chat-send" disabled={!input.trim()} aria-label="发送问题" title="发送问题"><NavIcon name="send" /></button>}
+            {busy && <button type="button" className="chat-send stop" onClick={stop} aria-label="停止生成" title="停止生成"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>}
+            <button type="submit" className="chat-send" disabled={!input.trim()} aria-label="发送问题" title="发送问题"><NavIcon name="send" /></button>
           </div>
         </form>
-        {messages.length >= MESSAGE_LIMIT - 1 && !busy && <div className="composer-note">继续提问会移除本标签页中最早的消息，仅保留最近 {MESSAGE_LIMIT} 条。</div>}
-        <div className="composer-note" role="status">{copyError || (workspace.storageError ? '浏览器存储不可用，对话仅在本页面保留' : busy ? '正在生成回答…' : '')}</div>
+        {messages.length >= MESSAGE_LIMIT - 1 && !busy && <div className="composer-note">继续提问会移除本浏览器中最早的消息，仅保留最近 {MESSAGE_LIMIT} 条。</div>}
+        {handoffError && <div className="chat-error" role="alert">{handoffError}</div>}
+        <div className="composer-note" role="status">{copyError || workspace.storageError || (busy ? '正在生成回答…' : '')}</div>
       </div>
       {empty && <div className="chat-examples" role="group" aria-label="示例问题">
         {EXAMPLES.map((ex) => <button key={ex.label} onClick={() => send(ex.text)}>
@@ -550,6 +674,7 @@ export default function AgentChat() {
       </div>}
       </div>
       </div>
+      {workspace.dialog}
     </div>
   )
 }

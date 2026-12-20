@@ -1,4 +1,4 @@
-import { auth, authorizedFetch, request, sseStream } from './lib/http.js'
+import { auth, authorizedFetch, request, sseStream, transportError } from './lib/http.js'
 
 export { auth }
 
@@ -34,6 +34,8 @@ export const platformApi = {
       username, password, invite_code: inviteCode,
     }),
   me: () => request('GET', '/api/auth/me'),
+  changePassword: (oldPassword, newPassword) =>
+    request('POST', '/api/auth/change-password', { old_password: oldPassword, new_password: newPassword }),
   listUsers: () => request('GET', '/api/auth/users'),
   setUserRole: (userId, role) =>
     request('POST', `/api/auth/users/${userId}/role`, { role }),
@@ -74,7 +76,8 @@ export const platformApi = {
   // Download the original report (authorized fetch blob -> browser save; returns the saved filename)
   downloadReport: async (id) => {
     const res = await authorizedFetch(`/api/reports/${id}/download`)
-    const blob = await res.blob()
+    let blob
+    try { blob = await res.blob() } catch (error) { throw transportError(error) }
     // content-disposition: attachment; filename*=UTF-8''<urlencoded>
     const cd = res.headers.get('content-disposition') || ''
     const m = cd.match(/filename\*=UTF-8''([^;]+)/)
