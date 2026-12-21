@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boundedCache, captureView, chartMarkers, chartRows, restoreView, seriesUpdate, signalMarkers } from './chartData.js'
+import { boundedCache, captureView, chartMarkers, chartRows, probeEvents, restoreView, seriesUpdate, signalMarkers } from './chartData.js'
 import { MARKER, opportunityFor } from './opportunities.js'
 import { pendingReleaseNotice } from './screenVersion.js'
 
@@ -29,6 +29,42 @@ test('a selected hourly event marks its own candle and labels other reconstructe
   assert.deepEqual(marks.map(({ time, text }) => [time, text]), [[1, '复盘 · 筑底后突破'], [2, selected]])
   assert.deepEqual(chartMarkers(rows, 'tracking', '60F', false, selected).map((m) => m.text), [selected])
   assert.deepEqual(chartMarkers(rows, 'tracking', '1D', false, selected, undefined, true).map((m) => m.text), [selected])
+})
+
+test('adjacent 30F probes alternate above and below without marker text', () => {
+  const rows = [bar(1), { ...bar(2), probe_label: '放量上试' }, { ...bar(3), probe_label: '收盘确认' }, bar(4)]
+  const events = probeEvents(rows)
+  assert.deepEqual(events, [
+    { order: 1, time: 2, rowIndex: 1, label: '放量上试', position: 'aboveBar' },
+    { order: 2, time: 3, rowIndex: 2, label: '收盘确认', position: 'belowBar' },
+  ])
+  const marks = chartMarkers(rows, 'tracking', '30F', false, '入选日', undefined, false, events)
+  assert.deepEqual(marks.map(m => [m.time, m.position]), [[2, 'aboveBar'], [3, 'belowBar']])
+  assert.ok(marks.every(m => !Object.hasOwn(m, 'text')))
+})
+
+test('a 30F probe and tracking signal share one event and marker', () => {
+  const rows = [{ ...bar(1), tracking_signal: true, probe_label: '放量上试' }]
+  assert.deepEqual(probeEvents(rows), [{ order: 1, time: 1, rowIndex: 0, label: '放量上试', position: 'aboveBar' }])
+  assert.deepEqual(chartMarkers(rows, 'tracking', '30F', false, '入选日'), [
+    { time: 1, position: 'aboveBar', shape: 'circle', color: MARKER.signal },
+  ])
+  const tracked = [{ time: 1, position: 'aboveBar', shape: 'arrowDown', color: MARKER.signal, text: '入选日' }]
+  for (const timeframe of ['60F', '1D']) {
+    assert.deepEqual(chartMarkers(rows, 'tracking', timeframe, false, '入选日'), tracked)
+  }
+  const plain = [{ ...bar(1), tracking_signal: true }]
+  assert.deepEqual(probeEvents(plain), [])
+  assert.deepEqual(chartMarkers(plain, 'tracking', '30F', false, '入选日'), tracked)
+})
+
+test('30F probe clusters alternate across two rows and restart on the last bar after a gap', () => {
+  const rows = [{ ...bar(1), probe_label: '放量上试' }, bar(2), { ...bar(3), probe_label: '收盘确认' },
+    { ...bar(4), probe_label: '支撑失守' }, bar(5), bar(6), { ...bar(7), probe_label: '放量上试' }]
+  const marks = chartMarkers(rows, 'tracking', '30F')
+  assert.deepEqual(marks.map(m => m.position), ['aboveBar', 'belowBar', 'aboveBar', 'aboveBar'])
+  assert.deepEqual(marks.at(-1), { time: 7, position: 'aboveBar', shape: 'circle', color: MARKER.signal })
+  assert.deepEqual(probeEvents(rows).at(-1), { order: 4, time: 7, rowIndex: 6, label: '放量上试', position: 'aboveBar' })
 })
 
 test('legacy releases do not draw their hourly origins', () => {

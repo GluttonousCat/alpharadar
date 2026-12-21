@@ -335,3 +335,31 @@
   .main .trend-board :is(button, .btn, input, select, summary, a) { min-height: 44px; }
   .trend-board :is(.trend-export, .trend-star, .trend-chart a) { min-width: 44px; }
 }
+
+.trend-probe-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trend-probe-events li { min-width: 0; }
+.trend-probe-events button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.trend-probe-events button span { color: var(--text-faint); }
+.trend-probe-events button:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.trend-chart:focus-visible + .trend-probe-events + .trend-chart-help { display: block; }

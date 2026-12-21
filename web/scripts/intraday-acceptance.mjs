@@ -56,7 +56,12 @@ try {
         const row = path.endsWith(trial.ts_code) ? trial : broken
         assert.equal(url.searchParams.get('run_id'), 'half')
         assert.equal(url.searchParams.get('at'), row.at)
-        return route.fulfill({ json: { data: bars, config: { selection_mode: 'tracking' } } })
+        const data = bars.map(bar => ({
+          ...bar, tracking_signal: bar.bar_end === row.at,
+          probe_label: bar.bar_end === row.at ? '放量上试' : bar.bar_end === row.confirmed_at ? '收盘确认'
+            : bar.bar_end === row.invalidated_at ? '支撑失守' : undefined,
+        }))
+        return route.fulfill({ json: { data, config: { selection_mode: 'tracking' } } })
       }
     }
     errors.push('Unmocked ' + url.pathname)
@@ -153,7 +158,7 @@ try {
   assert.match(await second.innerText(), /支撑失守[^]*11:00 跌破防守[^]*观察估算/)
   console.log('F56 OK: visible estimates, normal weight, risk and invalidation first')
 
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 1366, 1920]) {
     await page.setViewportSize({ width, height: 844 })
     await page.screenshot({ path: output + '/' + width + '.png', fullPage: true })
     reads.length = 0
@@ -170,6 +175,20 @@ try {
     assert.deepEqual(await page.locator('.intraday-actions,.intraday-views,.half-probes,.half-probe-grid article,.probe-chart')
       .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth).map(el => el.className)), [])
     await page.screenshot({ path: output + '/' + width + '-chart.png', fullPage: true })
+    const events = page.locator('.probe-chart .trend-probe-events li')
+    assert.equal(await events.count(), 2)
+    assert.deepEqual(await events.allTextContents(), ['1 · 12/18 11:00 放量上试', '2 · 12/18 11:30 收盘确认'])
+    const probe = events.first().getByRole('button', { name: '定位到 12/18 11:00 放量上试', exact: true })
+    const confirmation = events.nth(1).getByRole('button', { name: '定位到 12/18 11:30 收盘确认', exact: true })
+    await confirmation.click()
+    assert.equal(await canvas.getAttribute('aria-valuenow'), '4')
+    assert.match(await canvas.getAttribute('aria-valuetext'), /^12\/18 11:30，/)
+    await probe.press('Enter')
+    assert.equal(await canvas.getAttribute('aria-valuenow'), '3')
+    await confirmation.press('Space')
+    assert.equal(await canvas.getAttribute('aria-valuenow'), '4')
+    assert.deepEqual(reads, ['half-probes/600001.SH'])
+    console.log('F19 OK:', width, 'ordered 30F events, click and keyboard navigation without new reads')
     await toggle.click()
     assert.equal(await toggle.innerText(), '查看 30F 走势')
     assert.ok(await toggle.evaluate(el => el === document.activeElement))

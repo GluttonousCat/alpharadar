@@ -28,18 +28,34 @@ const replayMarker = (row) => ({
   time: row.time, position: 'belowBar', shape: 'circle', color: MARKER.replay, text: `复盘 · ${row.replay_watch}`,
 })
 
-export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabel, releaseLabel, showReplayWatches = false) {
+export function probeEvents(rows) {
+  const events = []
+  rows.forEach(({ time, probe_label: label }, rowIndex) => {
+    if (!label) return
+    const previous = events.at(-1)
+    const adjacent = previous && rowIndex - previous.rowIndex <= 2
+    const position = adjacent && previous.position === 'aboveBar' ? 'belowBar' : 'aboveBar'
+    events.push({ order: events.length + 1, time, rowIndex, label, position })
+  })
+  return events
+}
+
+export function chartMarkers(rows, mode, timeframe, freshReversal, referenceLabel, releaseLabel, showReplayWatches = false, probes) {
   switch (mode) {
-    case 'tracking':
-      return rows.flatMap((r) => {
-        if (timeframe === '30F' && r.probe_label) return [{
-          time: r.time, position: 'aboveBar', shape: 'circle', color: MARKER.signal, text: r.probe_label,
+    case 'tracking': {
+      const positions = timeframe === '30F'
+        ? new Map((probes ?? probeEvents(rows)).map(event => [event.rowIndex, event.position])) : null
+      return rows.flatMap((r, index) => {
+        const position = positions?.get(index)
+        if (position) return [{
+          time: r.time, position, shape: 'circle', color: MARKER.signal,
         }]
         if (r.tracking_signal) return [{
           time: r.time, position: 'aboveBar', shape: 'arrowDown', color: MARKER.signal, text: referenceLabel,
         }]
         return showReplayWatches && timeframe === '60F' && r.replay_watch ? [replayMarker(r)] : []
       })
+    }
     case 'v4':
     case 'resonance':
     case 'dual_volume': {

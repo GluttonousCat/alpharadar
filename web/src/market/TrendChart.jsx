@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { CandlestickSeries, CrosshairMode, HistogramSeries, LineSeries, createChart, createSeriesMarkers } from 'lightweight-charts'
-import { boundedCache, captureView, isReleaseMode, chartMarkers, chartRows, restoreView, seriesUpdate } from './chartData'
+import { boundedCache, captureView, isReleaseMode, chartMarkers, chartRows, probeEvents, restoreView, seriesUpdate } from './chartData'
 import OpportunityBadge from './OpportunityBadge'
 import { opportunityFor } from './opportunities'
 import { alpha, chartChrome, token } from '../lib/theme'
@@ -44,8 +44,10 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
   const lastFocus = useRef(focusSignal)
   const [hover, setHover] = useState(null)
   const rows = useMemo(() => chartRows(data), [data])
-  const markers = useMemo(() => chartMarkers(rows, config?.selection_mode, timeframe, config?.fresh_reversal, referenceLabel, config?.release_label, config?.show_replay_watches),
-    [rows, config?.selection_mode, timeframe, config?.fresh_reversal, referenceLabel, config?.release_label, config?.show_replay_watches])
+  const probes = useMemo(() => timeframe === '30F' && config?.selection_mode === 'tracking' ? probeEvents(rows) : [],
+    [rows, timeframe, config?.selection_mode])
+  const markers = useMemo(() => chartMarkers(rows, config?.selection_mode, timeframe, config?.fresh_reversal, referenceLabel, config?.release_label, config?.show_replay_watches, probes),
+    [rows, config?.selection_mode, timeframe, config?.fresh_reversal, referenceLabel, config?.release_label, config?.show_replay_watches, probes])
   const watches = useMemo(() => {
     const byTime = new Map()
     for (const { time, text } of markers) {
@@ -197,7 +199,9 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
     }
     if (!Object.hasOwn(positions, event.key)) return
     event.preventDefault()
-    const index = Math.max(0, Math.min(rows.length - 1, positions[event.key]))
+    locateBar(Math.max(0, Math.min(rows.length - 1, positions[event.key])))
+  }
+  function locateBar(index) {
     const row = rows[index]
     const state = api.current
     const range = state.chart.timeScale().getVisibleLogicalRange()
@@ -249,6 +253,16 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
       aria-valuenow={activeIndex >= 0 ? activeIndex + 1 : undefined}
       aria-valuetext={active && `${timeLabel(active.time, timeframe)}，开 ${active.open.toFixed(2)}，高 ${active.high.toFixed(2)}，低 ${active.low.toFixed(2)}，收 ${active.close.toFixed(2)}，成交量 ${active.volume?.toLocaleString('zh-CN') ?? '暂无'}`}
       onKeyDown={seekBar} />
+    {probes.length > 0 && <ol className="trend-probe-events" aria-label="30F 事件顺序">
+      {probes.map(({ order, time, rowIndex, label }) => {
+        const description = `${timeLabel(time, timeframe)} ${label}`
+        return <li key={time}>
+          <button type="button" aria-label={`定位到 ${description}`} onClick={() => locateBar(rowIndex)}>
+            <span>{order} ·</span> {description}
+          </button>
+        </li>
+      })}
+    </ol>}
     <div className="trend-chart-help">左右键逐根查看 · Home / End 跳至首尾</div>
   </>
 })
