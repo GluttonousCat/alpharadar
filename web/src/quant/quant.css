@@ -134,3 +134,37 @@
   .quant-report-origin dl { gap: 10px; }
   .quant-origin-row { gap: 2px; }
 }
+
+@media (max-width: 600px) {
+  .quant-scroll-hint { margin: 0 0 6px; color: var(--text-faint); font-size: 12px; }
+  .quant-sticky-stock > thead > tr > th:first-child,
+  .quant-sticky-stock > tbody > tr > td:first-child:not(.quant-detail-cell) {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--bg-2);
+    box-shadow: 1px 0 0 var(--border);
+    white-space: normal;
+    min-width: 6rem;
+    max-width: 7rem;
+    overflow-wrap: anywhere;
+  }
+  .quant-sticky-stock > thead > tr > th:first-child { z-index: 3; }
+  .quant-stock-separator { display: none; }
+  .quant-stock-code { display: block; }
+  .quant-sticky-stock > tbody > tr > td:first-child > small,
+  .quant-stock-code { white-space: nowrap; }
+  .quant-sticky-stock td.quant-detail-cell { position: static; box-shadow: none; }
+
+  /* Only summaries contribute to column sizing. Expanded tables scroll independently. */
+  .quant-sticky-stock details p,
+  .quant-sticky-stock .quant-entry-evidence dl,
+  .quant-sticky-stock .quant-tranche-fills { max-width: 15rem; white-space: normal; }
+  .quant-sticky-stock details p,
+  .quant-sticky-stock .quant-entry-evidence dl,
+  .quant-sticky-stock .quant-tranche-fills > :not(summary),
+  .quant-sticky-stock .quant-pool-fills > .quant-scroll { contain: inline-size; overflow-wrap: anywhere; }
+  .quant-sticky-stock .quant-entry-evidence,
+  .quant-sticky-stock .quant-tranche-fills { width: clamp(8rem, 100vw - 12rem, 15rem); }
+  .quant-tranche-fills thead th { position: sticky; top: 0; background: var(--bg-2); z-index: 1; }
+}

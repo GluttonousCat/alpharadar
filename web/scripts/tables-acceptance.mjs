@@ -42,12 +42,21 @@ try {
     const nativeFetch = window.fetch.bind(window)
     window.fetch = (input, options) => {
       const url = new URL(typeof input === 'string' ? input : input.url, location.href)
+      // SignalTracking reads active episodes through authorizedFetch since F01.
+      if (url.origin === location.origin && url.pathname === '/api/v1/market/tracking/episodes'
+        && (options?.method ?? input.method ?? 'GET') === 'GET'
+        && url.searchParams.size === 1 && url.searchParams.get('view') === 'active') {
+        return Promise.resolve(new Response(JSON.stringify(window.__b8mocks.marketTrackingEpisodes), {
+          headers: { 'Content-Type': 'application/json' },
+        }))
+      }
       if (url.pathname.startsWith('/api')) {
         window.__b8unknown.push(url.pathname)
         throw new Error(`Unmocked fetch: ${url.pathname}`)
       }
       return nativeFetch(input, options)
     }
+    localStorage.setItem('aiass_token', 'isolated-fixture')
     localStorage.setItem('aiass_user', JSON.stringify({ user_id: 'b8-fixture', username: '隔离验收', role: 'admin' }))
     await Promise.all(['/src/styles/tokens.css', '/src/styles/base.css', '/src/styles/components.css', '/src/styles/shell.css', '/src/quant/quant.css', '/src/market/dashboard.css'].map((path) => import(/* @vite-ignore */ path)))
     const React = (await import('/node_modules/.vite/deps/react.js')).default
@@ -124,8 +133,8 @@ try {
 
   page.setDefaultTimeout(6000)
   const mount = (path, props) => page.evaluate(([path, props]) => window.__b8mount('/src/' + path + '.jsx', props), [path, props])
-  async function resize(width) {
-    await page.setViewportSize({ width, height: 900 })
+  async function resize(width, height = 900) {
+    await page.setViewportSize({ width, height })
     await page.mouse.move(0, 0)
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   }
@@ -152,6 +161,99 @@ try {
       results.excluded[width][name] = styles
     }
   }
+  // Use two adjacent stocks for F18 without changing the rows hashed by capture().
+  async function inspectTrades(group) {
+    await resize(390, 844)
+    await page.evaluate(() => {
+      const mock = window.__b8mocks.quantBacktests
+      const run = mock.data[0]
+      const trades = [1, 2].map(n => ({
+        ...run.trades[0], name: '隔离股票' + n, ts_code: '60000' + n + '.SH',
+        entry_evidence: { growth: { end_date: '2026-09-30', net_profit: 1234567890 } },
+      }))
+      mock.data = [{ ...run, trades, open_positions: trades, metrics: { closed_trades: 2 } }]
+    })
+    await mount('quant/QuantDashboard')
+    await page.getByRole('button', { name: '回测报告', exact: true }).click()
+    const tables = page.locator('table.quant-sticky-stock')
+    await tables.nth(1).waitFor()
+    assert.equal(await tables.count(), 2)
+    await page.locator('.quant-scroll-hint').nth(1).waitFor()
+    assert.equal(await page.locator('.quant-scroll-hint').count(), 2)
+    for (const table of await tables.all()) {
+      const region = table.locator('..')
+      await region.focus()
+      await page.keyboard.press('ArrowRight')
+      await page.waitForFunction(r => r.scrollLeft > 0, await region.elementHandle())
+      const data = await table.evaluate(t => {
+        const r = t.parentElement
+        const hint = r.previousElementSibling
+        const rows = Array.from(t.tBodies).flatMap(body => Array.from(body.rows)).filter(row => row.cells.length > 1)
+        r.scrollLeft = r.scrollWidth
+        const first = rows.map(row => {
+          const cell = row.cells[0]
+          return {
+            position: getComputedStyle(cell).position, text: cell.innerText,
+            left: cell.getBoundingClientRect().left - r.getBoundingClientRect().left,
+          }
+        })
+        const geometry = () => ({
+          width: t.scrollWidth, content: r.scrollWidth, offset: r.scrollLeft,
+          columns: Array.from(rows[0].cells, cell => cell.getBoundingClientRect().left),
+        })
+        const before = geometry()
+        const expanded = Array.from(t.querySelectorAll('details'), details => {
+          details.querySelector('summary').click()
+          return { type: details.className, open: details.open, after: geometry() }
+        })
+        return {
+          label: t.getAttribute('aria-label') || t.getAttribute('aria-labelledby'),
+          region: [r.role, r.tabIndex], client: r.clientWidth, first, before, expanded,
+          hint: hint.matches('.quant-scroll-hint') && hint.checkVisibility() && hint.innerText,
+          detail: Array.from(t.querySelectorAll('td[colspan]'), cell => getComputedStyle(cell).position),
+          nested: Array.from(t.querySelectorAll(':scope table tbody td:first-child'), cell => getComputedStyle(cell).position),
+        }
+      })
+      const label = 'F18 ' + group + ' 390 ' + data.label
+      assert.deepEqual(data.region, ['region', 0], label)
+      assert.ok(data.before.content > data.client + 1 && data.before.offset === data.before.content - data.client, label)
+      assert.equal(data.hint, '左右滑动查看其余列', label)
+      assert.equal(data.first.length, 2, label)
+      for (const [i, cell] of data.first.entries()) {
+        assert.equal(cell.position, 'sticky', label)
+        assert.ok(Math.abs(cell.left) <= 1, JSON.stringify(cell))
+        assert.ok(cell.text.includes('隔离股票' + (i + 1)) && cell.text.includes('60000' + (i + 1) + '.SH'), label)
+      }
+      const types = group === 'pool' ? ['quant-entry-evidence', 'quant-pool-fills'] : ['quant-tranche-fills']
+      for (const type of types) assert.equal(data.expanded.filter(item => item.type === type).length, 2, label)
+      for (const item of data.expanded) {
+        assert.ok(item.open, label)
+        assert.deepEqual(item.after, data.before, label + ' ' + item.type)
+      }
+      assert.deepEqual(data.detail, group === 'pool' ? ['static', 'static'] : [], label)
+      assert.deepEqual(data.nested, ['static', 'static'], label)
+      if (group === 'legacy') {
+        const heads = await table.locator('.quant-tranche-fills th').evaluateAll(cells =>
+          cells.map(cell => [getComputedStyle(cell).position, getComputedStyle(cell).top]))
+        assert.deepEqual(heads, Array(8).fill(['sticky', '0px']), label)
+      }
+      results.f18 ??= []
+      results.f18.push({ label, data })
+      console.log(label, 'PASS sticky, hint, ArrowRight, stable columns', data.before.width, types)
+    }
+    await resize(700)
+    assert.equal(await page.locator('.quant-scroll-hint').count(), 0)
+    await page.evaluate(() => {
+      const mock = window.__b8mocks.quantBacktests
+      mock.data = [{ ...mock.data[0], trades: [], open_positions: [], metrics: { closed_trades: 0 } }]
+    })
+    await resize(390, 844)
+    await mount('quant/QuantDashboard')
+    await page.getByRole('button', { name: '回测报告', exact: true }).click()
+    await page.getByText(group === 'pool' ? '本页暂无已平仓交易。' : '暂无已平仓交易。', { exact: true }).waitFor()
+    assert.equal(await page.locator('.quant-sticky-stock, .quant-scroll-hint').count(), 0)
+  }
+
   await mount('Reports')
   await capture('reports', '.report-table')
   await mount('market/SignalTracking', { industries: {} })
@@ -180,18 +282,21 @@ try {
   await page.locator('#quant-closed-heading').waitFor()
   for (const summary of await page.locator('.quant-tranche-fills > summary').all()) await summary.click()
   await capture('legacy', 'table.quant-table:visible', 4)
+  await inspectTrades('legacy')
   await page.evaluate(() => { window.__b8mocks.quantBacktests.data = [window.__b8pool] })
   await mount('quant/QuantDashboard')
   await page.getByRole('button', { name: '回测报告', exact: true }).click()
   await page.locator('.quant-pool-trades').first().waitFor()
   for (const summary of await page.locator('.quant-pool-terms > summary, .quant-pool-fills > summary').all()) await summary.click()
   await capture('pool', 'table.quant-table:visible', 5)
+  await inspectTrades('pool')
   results.digests = widths.map(width => createHash('sha256').update(JSON.stringify(results.excluded[width])).digest('hex'))
   console.log(results.digests)
-  // Captured before B8 on the same local Edge with the above fixtures. The raw
-  // computed properties remain in browser-results.json for independent comparison.
+  // 2026-12-21 F18, Edge run 2026-12-21T01-13-53-057Z (b8-verification/browser-results.json).
+  // Only 390 changed: legacy/pool stock cells and tranches headers. The F01 mock
+  // matched all pre-F18 groups, and 700/1055/1440 still match the original B8 run.
   const baseline = [
-    'e3b885dd269e62ec2c990709c016fff4f60c3c6ec7e54f660b9579bce7a5a558',
+    '9cb3c968935c26699e43eaf88291b46ad0aecd8593fbbb57ea0acb6f835e511c',
     'f43e2f6c9f4b2150d03903ed002f1b6b1e59e0e764b0c28db80cd007e6b97eb4',
     '53e84c3aaaa91b906d8882473bae7e77d59f34b7c46c49e6df00d784eb51c337',
     '52e72a64d3a4ba3b2a29631058a6bc559c78534cc5402ac05e50d0bad2f3a8e0',

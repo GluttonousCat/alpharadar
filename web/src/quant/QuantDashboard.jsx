@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import EquityChart from './EquityChart'
 import TrancheFills from './TrancheFills'
+import useOverflow from './useOverflow'
 import StrategyWorkspace from './StrategyWorkspace'
 import { describeRule } from './ruleVocabulary'
 import { statusNames, summarizeDraft } from './workspaceRules'
@@ -107,20 +108,29 @@ function TradeDetails({ trade }) {
   </details>
 }
 
+function StockScroll({ children, ...label }) {
+  const region = useRef(null)
+  const showHint = useOverflow(region, '(max-width: 600px)')
+  return <>
+    {showHint && <p className="quant-scroll-hint">左右滑动查看其余列</p>}
+    <div ref={region} className="quant-scroll" tabIndex={0} role="region" {...label}>{children}</div>
+  </>
+}
+
 function PoolTrades({ rows, open = false, total = rows.length, children }) {
   return <section className="quant-panel">
     <div className="quant-section-title">
       <h2>{open ? `未平仓 · ${total} 只` : `已平仓 · ${total} 笔`}</h2>
       <span>{open ? '按最后报价估值，未模拟清仓' : '首笔开仓至末笔平仓为一个周期，盈亏已扣各笔费用'}</span>
     </div>
-    {!!rows.length && <div className="quant-scroll" tabIndex={0} role="region" aria-label={open ? '未平仓持仓' : '已平仓成交'}><table className="quant-table quant-pool-trades" aria-label={open ? '未平仓持仓' : '已平仓成交'}>
+    {!!rows.length && <StockScroll aria-label={open ? '未平仓持仓' : '已平仓成交'}><table className="quant-table quant-pool-trades quant-sticky-stock" aria-label={open ? '未平仓持仓' : '已平仓成交'}>
       <thead><tr><th scope="col">股票 / 形态</th><th scope="col">开仓依据</th><th scope="col">首笔开仓</th>
         {open ? <><th scope="col">最后报价</th><th scope="col">持仓市值</th><th scope="col">浮动盈亏</th><th scope="col">已兑现盈亏</th></>
           : <><th scope="col">末笔平仓</th><th scope="col">平仓原因</th><th scope="col">净盈亏</th><th scope="col">净收益率</th></>}
       </tr></thead>
       {rows.map((t, i) => <tbody key={`${t.ts_code}-${t.entry_time}-${i}`}>
         <tr>
-          <td>{t.name} · {t.ts_code}<div><OpportunityBadge value={t} /></div></td>
+          <td>{t.name}<span className="quant-stock-separator"> · </span><span className="quant-stock-code">{t.ts_code}</span><div><OpportunityBadge value={t} /></div></td>
           <td>{entryLane(t.entry_evidence?.opportunity_lane) || '—'}<EntryDisclosure evidence={t.entry_evidence} /></td>
           <td>{moment(t.entry_time)}<small>{number(t.entry_price, 4)} 元</small></td>
           {open ? <>
@@ -131,9 +141,9 @@ function PoolTrades({ rows, open = false, total = rows.length, children }) {
             <td className={t.pnl >= 0 ? 'quant-gain' : 'quant-loss'}>{amount(t.pnl)} 元</td><td>{percent(t.return_pct)}</td>
           </>}
         </tr>
-        <tr><td colSpan={7}><TradeDetails trade={t} /></td></tr>
+        <tr><td className="quant-detail-cell" colSpan={7}><TradeDetails trade={t} /></td></tr>
       </tbody>)}
-    </table></div>}
+    </table></StockScroll>}
     {!rows.length && <p className="quant-caption">{open ? '期末无未平仓持仓。' : '本页暂无已平仓交易。'}</p>}
     {children}
   </section>
@@ -365,8 +375,8 @@ export default function QuantDashboard() {
             <div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div>
           </PoolTrades>
         </> : <>
-        <section className="quant-panel"><div className="quant-section-title"><h2 id="quant-closed-heading">已平仓成交 · {metrics.closed_trades} 笔</h2><span>{config.exit_policy === "tranches" ? "按累计投入成本计算完整周期净收益；分笔费用已扣除" : "每笔收益已扣双边费用"}</span></div><div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-closed-heading"><table className="quant-table" aria-labelledby="quant-closed-heading"><thead><tr><th scope="col">股票 / 类型</th><th scope="col">买入</th><th scope="col">卖出</th><th scope="col">退出原因</th><th scope="col">净盈亏</th><th scope="col">净收益率</th></tr></thead><tbody>{detail.trades.map((t, i) => <tr key={`${t.ts_code}-${t.entry_time}-${i}`}><td>{t.name}<small>{t.ts_code}</small>{t.family === 'custom_rule' ? <small>组合规则触发</small> : <OpportunityBadge value={t} />}{t.entry_evidence && (!isElastic || t.entry_evidence.opportunity_lane) && <details><summary>{t.entry_evidence.source === 'rules-v1' ? '查看触发条件' : '查看60F前置结构'}</summary>{t.entry_evidence.source === 'rules-v1' ? <p>{describeRule(t.entry_evidence.rule)} · 触发于 {moment(t.entry_evidence.triggered_at)}</p> : t.entry_evidence.opportunity_lane ? <p>{({ sector: '行业领先', gap: '深跌缺口承接', peer: '同行相对强度', steps: '阶梯缩量回调' })[t.entry_evidence.opportunity_lane]}</p> : t.entry_evidence.source === 'ordered-60f' ? <p>推进起点 {moment(t.entry_evidence.impulse_start)} → 高点 {moment(t.entry_evidence.impulse_peak)}；第 {t.entry_evidence.pullback_round} 次回调转强。</p> : <p>背离后的低点测试、测试量能收缩及60F收复确认。</p>}</details>}</td><td>{moment(t.entry_time)}<small>{number(t.entry_price)} 元{t.fills ? "（首笔）" : ""}</small>{isElastic && <EntryDisclosure evidence={t.entry_evidence} />}</td><td>{moment(t.exit_time)}<small>{number(t.exit_price)} 元{t.fills ? "（末笔）" : ""}</small><TrancheFills fills={t.fills} /></td><td>{t.reason === 'stop_loss' && detail.workspace_spec?.mode === 'rules' ? '计划止损' : reasons[t.reason] || t.reason}{t.market_grace_used && <small>市场共跌时曾多观察一日</small>}</td><td className={t.pnl >= 0 ? 'quant-gain' : 'quant-loss'}>{amount(t.pnl)}</td><td>{percent(t.return_pct)}</td></tr>)}</tbody></table></div>{!detail.trades.length && <p className="quant-empty">暂无已平仓交易。</p>}<div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div></section>
-        {!!detail.open_positions.length && <section className="quant-panel"><h2 id="quant-open-heading">未平仓 · {detail.open_positions.length} 只</h2><p className="quant-caption">按末次已知报价估值，期末不强行伪造卖出。</p><div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-open-heading"><table className="quant-table" aria-labelledby="quant-open-heading"><thead><tr><th scope="col">股票</th><th scope="col">买入时间</th><th scope="col">持仓估值</th><th scope="col">浮动盈亏</th><th scope="col">最后报价</th></tr></thead><tbody>{detail.open_positions.map((p) => <tr key={p.ts_code}><td>{p.name}<small>{p.ts_code}</small>{p.family === 'custom_rule' ? <small>组合规则持仓</small> : <OpportunityBadge value={p} />}</td><td>{moment(p.entry_time)}{isElastic && <EntryDisclosure evidence={p.entry_evidence} />}<TrancheFills fills={p.fills} /></td><td>{amount(p.market_value)}</td><td>{amount(p.unrealized_pnl)}{p.partial_realized_pnl != null && <small>已兑现 {amount(p.partial_realized_pnl)} 元</small>}</td><td>{moment(p.last_quote)}</td></tr>)}</tbody></table></div></section>}
+        <section className="quant-panel"><div className="quant-section-title"><h2 id="quant-closed-heading">已平仓成交 · {metrics.closed_trades} 笔</h2><span>{config.exit_policy === "tranches" ? "按累计投入成本计算完整周期净收益；分笔费用已扣除" : "每笔收益已扣双边费用"}</span></div>{!!detail.trades.length && <StockScroll aria-labelledby="quant-closed-heading"><table className="quant-table quant-sticky-stock" aria-labelledby="quant-closed-heading"><thead><tr><th scope="col">股票 / 类型</th><th scope="col">买入</th><th scope="col">卖出</th><th scope="col">退出原因</th><th scope="col">净盈亏</th><th scope="col">净收益率</th></tr></thead><tbody>{detail.trades.map((t, i) => <tr key={`${t.ts_code}-${t.entry_time}-${i}`}><td>{t.name}<small>{t.ts_code}</small>{t.family === 'custom_rule' ? <small>组合规则触发</small> : <OpportunityBadge value={t} />}{t.entry_evidence && (!isElastic || t.entry_evidence.opportunity_lane) && <details><summary>{t.entry_evidence.source === 'rules-v1' ? '查看触发条件' : '查看60F前置结构'}</summary>{t.entry_evidence.source === 'rules-v1' ? <p>{describeRule(t.entry_evidence.rule)} · 触发于 {moment(t.entry_evidence.triggered_at)}</p> : t.entry_evidence.opportunity_lane ? <p>{({ sector: '行业领先', gap: '深跌缺口承接', peer: '同行相对强度', steps: '阶梯缩量回调' })[t.entry_evidence.opportunity_lane]}</p> : t.entry_evidence.source === 'ordered-60f' ? <p>推进起点 {moment(t.entry_evidence.impulse_start)} → 高点 {moment(t.entry_evidence.impulse_peak)}；第 {t.entry_evidence.pullback_round} 次回调转强。</p> : <p>背离后的低点测试、测试量能收缩及60F收复确认。</p>}</details>}</td><td>{moment(t.entry_time)}<small>{number(t.entry_price)} 元{t.fills ? "（首笔）" : ""}</small>{isElastic && <EntryDisclosure evidence={t.entry_evidence} />}</td><td>{moment(t.exit_time)}<small>{number(t.exit_price)} 元{t.fills ? "（末笔）" : ""}</small><TrancheFills fills={t.fills} /></td><td>{t.reason === 'stop_loss' && detail.workspace_spec?.mode === 'rules' ? '计划止损' : reasons[t.reason] || t.reason}{t.market_grace_used && <small>市场共跌时曾多观察一日</small>}</td><td className={t.pnl >= 0 ? 'quant-gain' : 'quant-loss'}>{amount(t.pnl)}</td><td>{percent(t.return_pct)}</td></tr>)}</tbody></table></StockScroll>}{!detail.trades.length && <p className="quant-empty">暂无已平仓交易。</p>}<div className="quant-pagination"><button className="btn ghost" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>上一页</button><span>{page + 1} / {Math.max(1, Math.ceil(metrics.closed_trades / PAGE_SIZE))}</span><button className="btn ghost" disabled={(page + 1) * PAGE_SIZE >= metrics.closed_trades} onClick={() => setPage((p) => p + 1)}>下一页</button></div></section>
+        {!!detail.open_positions.length && <section className="quant-panel"><h2 id="quant-open-heading">未平仓 · {detail.open_positions.length} 只</h2><p className="quant-caption">按末次已知报价估值，期末不强行伪造卖出。</p><StockScroll aria-labelledby="quant-open-heading"><table className="quant-table quant-sticky-stock" aria-labelledby="quant-open-heading"><thead><tr><th scope="col">股票</th><th scope="col">买入时间</th><th scope="col">持仓估值</th><th scope="col">浮动盈亏</th><th scope="col">最后报价</th></tr></thead><tbody>{detail.open_positions.map((p) => <tr key={p.ts_code}><td>{p.name}<small>{p.ts_code}</small>{p.family === 'custom_rule' ? <small>组合规则持仓</small> : <OpportunityBadge value={p} />}</td><td>{moment(p.entry_time)}{isElastic && <EntryDisclosure evidence={p.entry_evidence} />}<TrancheFills fills={p.fills} /></td><td>{amount(p.market_value)}</td><td>{amount(p.unrealized_pnl)}{p.partial_realized_pnl != null && <small>已兑现 {amount(p.partial_realized_pnl)} 元</small>}</td><td>{moment(p.last_quote)}</td></tr>)}</tbody></table></StockScroll></section>}
         </>}
       </>}
     </>}

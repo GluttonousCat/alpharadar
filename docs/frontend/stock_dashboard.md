@@ -117,7 +117,7 @@ B6 判定顺序与实际文案：
 
 - 本机运行 `npm.cmd --prefix web test`，244 项通过，0 失败、0 跳过。新增 3 项覆盖相邻错层、同根合并、末根与分簇边界，并核对普通跟踪标记。`npm.cmd --prefix web run build` 通过。
 - `npm.cmd --prefix web run lint --` 后接 `web/src/market/…` 时未匹配到文件，退出码为 1。改用相对 `web` 的 `src/market/…` 路径检查 `chartData.js`、`TrendChart.jsx`、`chartData.test.js`，无诊断。`node --check` 分别检查 `web/scripts/intraday-acceptance.mjs` 和 `web/src/market/chartData.js`，均通过。
-- 静态核对样本甲的 11:00 上试与 11:30 确认分别对应第 3、4 根 K 线。浏览器验收脚本未执行，390、1366、1920 像素宽度下的显示效果、交互定位和请求次数尚未实测。
+- 静态核对样本甲的 11:00 上试与 11:30 确认分别对应第 3、4 根 K 线。本机在 `web` 运行 `node scripts/intraday-acceptance.mjs`，退出码 0。1280、390、1366、1920 像素四档均输出 `F19 OK`，30F 事件顺序、点击和键盘定位通过，定位未新增请求。
 
 ### 2026-12-21 F16 验证记录
 
