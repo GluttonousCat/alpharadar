@@ -189,3 +189,10 @@
 @media (max-width: 800px) {
   :root { --page-x: 14px; --page-y: 14px; }
 }
+
+.field-error { margin: 0; font-size: 12px; line-height: 1.5; color: var(--danger); }
+.login-form input[aria-invalid="true"] { border-color: var(--danger); }
+.login-form input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--danger) 30%, transparent); }
+.field-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.login-seg-note { margin: -16px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.login-recovery { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); }
