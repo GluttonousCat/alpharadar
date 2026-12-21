@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import EquityChart from './EquityChart'
 import TrancheFills from './TrancheFills'
 import StrategyWorkspace from './StrategyWorkspace'
 import { describeRule } from './ruleVocabulary'
-import { summarizeDraft } from './workspaceRules'
+import { statusNames, summarizeDraft } from './workspaceRules'
+import { isPersonalReport, mode, reportOrigin } from './reportOrigin'
 import OpportunityBadge from '../market/OpportunityBadge'
 import { isPoolRun, reportLabel, preferredRun, marketPolicyText, tradeTrigger, entryLane, tradingPolicies } from './researchPolicy'
 import './quant.css'
@@ -14,7 +15,6 @@ const percent = (v) => v == null ? '—' : `${number(v)}%`
 const amount = (v) => v == null ? '—' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 const isSwing = (r) => r?.strategy_id?.startsWith('swing_')
 const period = (v) => v === '1D' ? '日K' : v
-const mode = (v) => v === 'observed_only' ? '仅已知名单' : '固定名单研究'
 const moment = (v) => String(v || '—').replace('T', ' ').slice(0, 16)
 const reasons = { rule_exit: '自定义离场条件', tranche_profit_1: '第一笔止盈', tranche_profit_2: '第二笔止盈', structure_failed: '60F结构失效', rebound_failed: '反弹未推进退出', stop_loss: '结构止损', protected_stop: '盈利保护退出', take_profit: '目标止盈', trend_break: '单根均线失守', trend_break_confirmed: '持续失守均线', holding_timeout: '持仓超时', t1_deferred_stop: 'T+1延后止损' }
 const profiles = { legacy_single: '原分段退出（对照）', full_entry_full_exit: '同引擎单买单卖', entry_442_only: '442仅分批买', exit_442_only: '442仅分批卖', entry_exit_442: '442分批进出', entry_exit_532: '532分批进出', structural_carry: '确认支撑·结构持有', scheduled_2r_10d: '盘后2R / 10日', scheduled_3r_20d: '盘后3R / 20日', scheduled_protected: '盘后盈利保护', scheduled_reversal: '盘后分段离场', reversal_staged: '分段离场（实验对照）', single_line_2r: '单根均线+2R（对照）', structure_2r: '结构止损+2R', protected_3r: '盈利保护+ATR+3R' }
@@ -166,10 +166,47 @@ function ElasticMethod({ detail }) {
   </section>
 }
 
+function TaskPicker({ tasks, error, selectedTask, onRetry, onCreate, onView }) {
+  if (error) return <div className="quant-notice error" role="alert">
+    我的回测任务读取失败：{error} <button className="btn ghost" onClick={onRetry}>重试</button>
+  </div>
+  if (!tasks) return <span role="status">正在读取我的回测任务…</span>
+  if (!tasks.length) return <div className="quant-empty">
+    你还没有自己的回测结果。<button className="btn ghost" onClick={onCreate}>回到创作策略</button>
+  </div>
+  return <label className="quant-source-label">我的回测任务
+    <select className="quant-source-select" aria-label="我的回测任务" value={selectedTask?.id ?? ''}
+      onChange={(e) => onView(tasks.find((task) => String(task.id) === e.target.value))}>
+      <option value="" disabled>请选择已完成的任务</option>
+      {tasks.map((task) => <option key={task.id} value={task.id} disabled={task.status !== 'completed'}>
+        {task.spec.name} · {task.request.start} — {task.request.end} · {statusNames[task.status] || task.status}
+      </option>)}
+    </select>
+  </label>
+}
+
+function ReportOrigin({ origin }) {
+  return <section className="quant-report-origin" aria-label="报告来源">
+    <dl>
+      <div className="quant-origin-row"><dt>报告来源</dt><dd><strong>{origin.sourceLabel}</strong></dd></div>
+      <div className="quant-origin-row"><dt>版本</dt><dd>{origin.version}</dd></div>
+      <div className="quant-origin-row"><dt>样本区间</dt><dd>{origin.range}</dd></div>
+      <div className="quant-origin-row"><dt>股票池</dt><dd>{origin.pool}</dd></div>
+      <div className="quant-origin-row"><dt>基准</dt><dd>{origin.benchmark}</dd></div>
+    </dl>
+  </section>
+}
+
 export default function QuantDashboard() {
   const [tab, setTab] = useState('workspace')
+  const workspaceTab = useRef(null)
+  const [tasks, setTasks] = useState(null)
+  const [tasksError, setTasksError] = useState('')
+  const [tasksRetry, setTasksRetry] = useState(0)
   const [strategies, setStrategies] = useState([])
   const [runs, setRuns] = useState([])
+  const [runsError, setRunsError] = useState('')
+  const [platformRevision, setPlatformRevision] = useState(0)
   const [runId, setRunId] = useState('')
   const workspaceSelected = runId.startsWith('workspace:')
   const [detail, setDetail] = useState(null)
@@ -180,19 +217,32 @@ export default function QuantDashboard() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (tab !== 'results' || workspaceSelected) { setBusy(false); return }
+    if (tab !== 'results') return
     const controller = new AbortController()
     const { signal } = controller
-    setBusy(true); setError('')
+    setTasksError('')
+    platformApi.quantWorkspace({ signal }).then((catalog) => {
+      if (!signal.aborted) setTasks(catalog.tasks)
+    }).catch((e) => {
+      if (!signal.aborted) setTasksError(e.message || '读取失败')
+    })
+    return () => controller.abort()
+  }, [revision, tab, tasksRetry])
+
+  useEffect(() => {
+    if (tab !== 'results') return
+    const controller = new AbortController()
+    const { signal } = controller
+    setBusy(true); setRunsError('')
     Promise.all([platformApi.quantStrategies({ signal }), platformApi.quantBacktests({ signal })]).then(([catalog, results]) => {
       if (signal.aborted) return
       setStrategies(catalog.data); setRuns(results.data)
       const activeVersion = catalog.data.find((s) => s.id === 'dual_volume_release')?.version
       setRunId((current) => current.startsWith('workspace:') || results.data.some((r) => r.run_id === current && !r.diagnostics?.superseded)
         ? current : preferredRun(results.data, activeVersion)?.run_id || '')
-    }).catch((e) => { if (!signal.aborted) setError(e.message) }).finally(() => { if (!signal.aborted) setBusy(false) })
+    }).catch((e) => { if (!signal.aborted) setRunsError(e.message) }).finally(() => { if (!signal.aborted) setBusy(false) })
     return () => controller.abort()
-  }, [revision, tab, workspaceSelected])
+  }, [revision, tab, platformRevision])
 
   useEffect(() => {
     if (!runId) { setDetail(null); setLoadingDetail(false); return }
@@ -205,10 +255,18 @@ export default function QuantDashboard() {
   }, [runId, page, revision, workspaceSelected])
 
   const names = Object.fromEntries(strategies.map((s) => [s.id, s.name]))
-  function selectReport(run) {
-    if (!run || run.run_id === runId) return
-    setDetail(null); setPage(0); setRunId(run.run_id)
+  function selectReport(id) {
+    if (id === runId && page === 0) return
+    setDetail(null); setError(''); setPage(0); setRunId(id)
   }
+  function viewTask(task) {
+    if (task?.status !== 'completed') return
+    selectReport(`workspace:${task.id}`)
+    setTab('results')
+  }
+  const selectedTask = tasks?.find((task) => `workspace:${task.id}` === runId)
+  const personal = isPersonalReport(runId, detail)
+  const origin = detail && reportOrigin(detail, { personal, task: selectedTask })
   const isElastic = detail?.strategy_id === 'dual_volume_elastic'
   const isPool = isPoolRun(detail)
   const metrics = detail?.metrics
@@ -221,7 +279,7 @@ export default function QuantDashboard() {
   if (detail) {
     if (detail.universe_mode === 'observed_only') notices.push({ key: 'observed', node: <>系统最早取得名单：{moment(detail.diagnostics.first_observed_at)}。名单取得之前的信号已剔除；若没有有效交易样本，零收益不能用来判断策略效果。</> })
     if (detail.diagnostics.input_source) notices.push({ key: 'input', node: detail.diagnostics.input_source })
-    if (!detail.workspace_spec && isSwing(detail)) {
+    if (!personal && isSwing(detail)) {
       const failed = detail.diagnostics.training_qualified === false
       const bucket = failed ? alerts : notices
       bucket.push({ key: 'swing', node: <>主板60F参数研究 · {failed ? '开发段未通过收益或风险门槛，保留失败研究供检查。' : '参数与执行规则按报告冻结；历史收益不代表未来收益。'} 5%是目标，计划止损不是实际损失保证。</> })
@@ -242,25 +300,49 @@ export default function QuantDashboard() {
   }
 
   return <div className="quant-page page-frame">
-    <header className="page-head"><div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>{tab === 'results' && <div className="page-actions"><button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>{workspaceSelected && <button className="btn ghost" onClick={() => { setRunId(''); setPage(0) }}>查看正式回测</button>}</div>}</header>
-    <nav className="page-tabs" aria-label="量化工作区"><button aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button><button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button></nav>
+    <header className="page-head">
+      <div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>
+      {tab === 'results' && <div className="page-actions">
+        <button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>
+        {workspaceSelected && <button className="btn ghost" onClick={() => { selectReport(''); setPlatformRevision((v) => v + 1) }}>查看平台策略研究</button>}
+      </div>}
+    </header>
+    <nav className="page-tabs" aria-label="量化工作区">
+      <button ref={workspaceTab} aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button>
+      <button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button>
+    </nav>
 
-    <div hidden={tab !== 'workspace'}><StrategyWorkspace active={tab === 'workspace'} onView={(task) => { setRunId(`workspace:${task.id}`); setPage(0); setTab('results') }} /></div>
+    <div hidden={tab !== 'workspace'}><StrategyWorkspace active={tab === 'workspace'} onView={viewTask} /></div>
     {tab === 'results' && <>
     {error && <div className="quant-notice error" role="alert">{error}</div>}
-    <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>
-    {(busy || loadingDetail) && !detail && <ReportSkeleton />}
-    {!runs.length && !runId.startsWith('workspace:') && !busy && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
-    {(runs.length > 0 || runId.startsWith('workspace:')) && <>
-      {!workspaceSelected && <div className="quant-section-title"><h2>60F 双形态</h2><label>回测版本与股票池 <select value={runId} onChange={(e) => selectReport(runs.find((r) => r.run_id === e.target.value))}>
+    {detail && (personal
+      ? <div className="quant-notice">本次结果来自你在创作策略页提交的任务，按提交时的冻结配置计算，不代表平台策略。</div>
+      : <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>)}
+    <div className="quant-report-sources">
+      <section className="quant-source-group" aria-labelledby="quant-mine-heading">
+        <div className="quant-section-title"><h2 id="quant-mine-heading">我的回测</h2><span>你在创作策略页提交的任务 · 结果按提交时的冻结配置</span></div>
+        <TaskPicker tasks={tasks} error={tasksError} selectedTask={selectedTask} onView={viewTask}
+          onRetry={() => setTasksRetry((v) => v + 1)}
+          onCreate={() => { setTab('workspace'); workspaceTab.current?.focus() }} />
+      </section>
+      <section className="quant-source-group" aria-labelledby="quant-platform-heading">
+        <div className="quant-section-title"><h2 id="quant-platform-heading">平台策略研究</h2><span>平台发布的冻结研究报告，与你的策略无关</span></div>
+        {runsError && <div className="quant-notice error" role="alert">{runsError}</div>}
+        <label className="quant-source-label">回测版本与股票池 <select className="quant-source-select" value={workspaceSelected ? '' : runId} onChange={(e) => selectReport(e.target.value)}>
+        {workspaceSelected && <option value="" disabled>未选择平台报告</option>}
         {!runId && <option value="" disabled>请选择历史报告</option>}
         {runs.map((r) => <option key={r.run_id} value={r.run_id}>{r.strategy_version} · {reportLabel(r)}{r.strategy_version === 'v1.2' && (r.diagnostics?.allocation_revision ? ' · 行业领先与缺口守稳' : ' · 原筛选基线')}{r.end_date && ` · ${r.end_date}`}{r.diagnostics?.superseded && ' · 已替代'}</option>)}
-      </select></label></div>}
+        </select></label>
+        {!runs.length && !busy && !runsError && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
+      </section>
+    </div>
+    {((busy && !workspaceSelected) || loadingDetail) && !detail && <ReportSkeleton />}
       {detail && <>
-        <div className="quant-section-title"><h2>{detail.workspace_spec?.name || names[detail.strategy_id] || reportLabel(detail)} · {period(detail.timeframe)}</h2><span>{detail.start} — {detail.end} · {mode(detail.universe_mode)}</span></div>
+        <div className="quant-section-title"><h2>{(personal && detail.workspace_spec.name) || names[detail.strategy_id] || reportLabel(detail)} · {period(detail.timeframe)}</h2><span>{origin.range} · {mode(detail.universe_mode)}</span></div>
+        <ReportOrigin origin={origin} />
         {alerts.map((item) => <div className="quant-notice error" key={item.key} role="alert">{item.node}</div>)}
         <ReportNotices items={notices} />
-        {detail.workspace_spec && <section className="quant-panel quant-rule-preview"><h2>本次运行的策略规则</h2><ol>{summarizeDraft(detail.workspace_spec).map((line) => <li key={line}>{line}</li>)}</ol><details><summary>查看冻结配置</summary><pre>{JSON.stringify(detail.workspace_spec, null, 2)}</pre></details></section>}
+        {personal && <section className="quant-panel quant-rule-preview"><h2>本次运行的策略规则</h2><ol>{summarizeDraft(detail.workspace_spec).map((line) => <li key={line}>{line}</li>)}</ol><details><summary>查看冻结配置</summary><pre>{JSON.stringify(detail.workspace_spec, null, 2)}</pre></details></section>}
         <section className="quant-cards"><div><span>组合总收益</span><strong className={metrics.total_return_pct >= 0 ? 'quant-gain' : 'quant-loss'}>{percent(metrics.total_return_pct)}</strong><small>包含未平仓估值</small></div><div><span>最大回撤</span><strong>{percent(metrics.max_drawdown_pct)}</strong><small>每日收盘净值口径</small></div><div><span>盈利因子 / 胜率</span><strong>{number(metrics.profit_factor)} <small>/ {percent(metrics.win_rate_pct)}</small></strong><small>仅统计完整已平仓周期{metrics.worst_trade_return_pct != null && <> · 最差 {percent(metrics.worst_trade_return_pct)}</>}</small></div><div><span>平均仓位 / 费用</span><strong>{percent(metrics.average_exposure_pct)}</strong><small>累计费用 {amount(metrics.total_fees)} 元</small></div></section>
         <section className="quant-panel"><div className="quant-section-title"><h2>资金净值</h2><span>起点归一为1 · 价格指数基准不含分红</span></div><EquityChart data={detail.equity} initialCash={config.initial_cash} /><div className="quant-chart-legend"><span>● 策略</span><span>● 中证1000{!hasBenchmark('000852.SH') && '（未提供）'}</span><span>● 沪深300{!hasBenchmark('000300.SH') && '（未提供）'}</span></div></section>
         {isElastic ? <ElasticMethod detail={detail} />
@@ -287,7 +369,6 @@ export default function QuantDashboard() {
         {!!detail.open_positions.length && <section className="quant-panel"><h2 id="quant-open-heading">未平仓 · {detail.open_positions.length} 只</h2><p className="quant-caption">按末次已知报价估值，期末不强行伪造卖出。</p><div className="quant-scroll" tabIndex={0} role="region" aria-labelledby="quant-open-heading"><table className="quant-table" aria-labelledby="quant-open-heading"><thead><tr><th scope="col">股票</th><th scope="col">买入时间</th><th scope="col">持仓估值</th><th scope="col">浮动盈亏</th><th scope="col">最后报价</th></tr></thead><tbody>{detail.open_positions.map((p) => <tr key={p.ts_code}><td>{p.name}<small>{p.ts_code}</small>{p.family === 'custom_rule' ? <small>组合规则持仓</small> : <OpportunityBadge value={p} />}</td><td>{moment(p.entry_time)}{isElastic && <EntryDisclosure evidence={p.entry_evidence} />}<TrancheFills fills={p.fills} /></td><td>{amount(p.market_value)}</td><td>{amount(p.unrealized_pnl)}{p.partial_realized_pnl != null && <small>已兑现 {amount(p.partial_realized_pnl)} 元</small>}</td><td>{moment(p.last_quote)}</td></tr>)}</tbody></table></div></section>}
         </>}
       </>}
-    </>}
     </>}
   </div>
 }
