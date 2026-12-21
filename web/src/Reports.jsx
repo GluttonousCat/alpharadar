@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
+import { readLink, writeLink } from './lib/deepLink'
 import { frameBatcher } from './lib/frameBatch'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
@@ -401,6 +402,7 @@ export default function Reports({ visible = true }) {
   const reloadList = useRef(null)
   const detailRequest = useRef(null)
   const openDetailId = useRef(null)
+  const pushedDetail = useRef(false)
   const streamBoxRef = useRef(null)
 
   const pageSize = 15
@@ -496,7 +498,32 @@ export default function Reports({ visible = true }) {
     if (canJump) load(jumpPage)
   }
 
-  async function openDetail(id, title) {
+  const syncDetail = useEffectEvent(() => {
+    const { page, params } = readLink()
+    const id = Number(params.report)
+    if (page === 'reports' && /^[1-9]\d*$/.test(params.report) && Number.isSafeInteger(id)) {
+      if (openDetailId.current !== id) openDetail(id, undefined, { fromLink: true })
+    } else if (openDetailId.current !== null) {
+      closeDetail({ fromLink: true })
+    }
+  })
+
+  useEffect(() => {
+    syncDetail()
+    window.addEventListener('hashchange', syncDetail)
+    return () => {
+      window.removeEventListener('hashchange', syncDetail)
+      // The request is aborted on cleanup. Strict Mode must be able to restart it.
+      openDetailId.current = null
+    }
+  }, [])
+
+  async function openDetail(id, title, { fromLink = false } = {}) {
+    if (!Number.isSafeInteger(id) || id <= 0) return
+    // A retry or a refresh after AI analysis keeps the original entry's ownership.
+    if (openDetailId.current !== id) {
+      pushedDetail.current = !fromLink && writeLink('reports', { report: id })
+    }
     openDetailId.current = id
     detailRequest.current?.abort()
     const controller = new AbortController()
@@ -511,7 +538,19 @@ export default function Reports({ visible = true }) {
     }
   }
 
-  function closeDetail() {
+  function closeDetail({ fromLink = false } = {}) {
+    if (!fromLink) {
+      const { page, params } = readLink()
+      if (page === 'reports' && params.report) {
+        if (pushedDetail.current) {
+          pushedDetail.current = false
+          window.history.back()
+          return // hashchange owns dismissal and focus restoration.
+        }
+        writeLink('reports', {})
+      }
+    }
+    pushedDetail.current = false
     openDetailId.current = null
     detailRequest.current?.abort()
     setDetail(null)
@@ -762,6 +801,7 @@ export default function Reports({ visible = true }) {
               <div className="report-message" role="alert">
                 <strong>研报详情加载失败</strong><span>{detail.error}</span>
                 <button className="btn ghost" onClick={() => openDetail(detail.report_id, detail.title)}>重试</button>
+                <button className="btn ghost" onClick={closeDetail}>回到列表</button>
               </div>
             ) : (
               <>

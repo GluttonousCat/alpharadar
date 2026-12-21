@@ -5,6 +5,7 @@ import ChangePasswordDialog from './components/ChangePasswordDialog'
 import { PageVisibility } from './hooks/usePageVisible'
 import NavIcon from './components/NavIcon'
 import brandMark from './assets/favicon.svg?no-inline'
+import { parseHash } from './lib/deepLink'
 import { whenIdle } from './lib/idle'
 import { auth } from './platformApi'
 
@@ -43,6 +44,11 @@ const NAV = [
 
 const SIDEBAR_PREFERENCE = 'alpha:sidebar-collapsed'
 const REPORTS_THEME = 'alpha:reports-theme'
+
+function allowedPage(page, isAdmin, isSuper) {
+  const target = NAV.find(n => n.key === page)
+  return target && (!target.adminOnly || isAdmin) && (!target.superOnly || isSuper) ? page : 'chat'
+}
 
 // Platform shell: sidebar nav + top bar (user info/logout) + role gating
 export default function Platform({ user, onLogout }) {
@@ -116,10 +122,7 @@ export default function Platform({ user, onLogout }) {
     target?.focus()
   }, [narrow, drawerOpen])
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
-  const [nav, setNav] = useState(() => {
-    const target = NAV.find((n) => n.key === window.location.hash.slice(1))
-    return target && !(target.adminOnly && !isAdmin) && !(target.superOnly && !isSuper) ? target.key : 'chat'
-  })
+  const [nav, setNav] = useState(() => allowedPage(parseHash(window.location.hash).page, isAdmin, isSuper))
   const [opened, setOpened] = useState(() => new Set(KEEP_ALIVE.has(nav) ? [nav] : []))
   if (KEEP_ALIVE.has(nav) && !opened.has(nav)) setOpened(new Set(opened).add(nav))
   const mainRef = useRef(null)
@@ -142,12 +145,11 @@ export default function Platform({ user, onLogout }) {
 
   useEffect(() => {
     const syncHash = () => {
-      const hash = window.location.hash.replace('#', '')
-      const target = NAV.find((n) => n.key === hash)
-      // Direct hash navigation to an under-privileged target (adminOnly/superOnly) -> fall back to chat page
-      if (target && !(target.adminOnly && !isAdmin) && !(target.superOnly && !isSuper)) {
-        setNav(hash)
-      } else if (target) setNav('chat')
+      const { page } = parseHash(window.location.hash)
+      const next = allowedPage(page, isAdmin, isSuper)
+      // Normalize rejected links even when chat is already active.
+      if (next !== page) window.history.replaceState(window.history.state, '', '#chat')
+      setNav(next)
     }
     syncHash()
     window.addEventListener('hashchange', syncHash)
@@ -155,7 +157,7 @@ export default function Platform({ user, onLogout }) {
   }, [isAdmin, isSuper])
 
   useEffect(() => {
-    window.location.hash = nav
+    if (parseHash(window.location.hash).page !== nav) window.location.hash = nav
   }, [nav])
 
   useEffect(() => {
@@ -213,7 +215,7 @@ export default function Platform({ user, onLogout }) {
                 title={locked ? `${n.label}（仅管理员可用）` : n.label}
                 aria-label={locked ? `${n.label}（仅管理员可用）` : n.label}
                 aria-current={nav === n.key ? 'page' : undefined}
-                onClick={() => { setNav(n.key); if (drawerOpen) collapseSidebar() }}
+                onClick={() => { window.location.hash = n.key; setNav(n.key); if (drawerOpen) collapseSidebar() }}
               >
                 <span className="nav-icon" aria-hidden="true"><NavIcon name={locked ? 'lock' : n.key} /></span><span className="nav-label">{n.label}</span>
               </button>
