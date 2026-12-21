@@ -3,6 +3,33 @@
 import re
 from storage.repositories.market import read_bars, latest_daily_date as latest_daily_date
 from storage.repositories.market import stock_industries as _stock_industries
+from storage.repositories.stock_dictionary import search_stocks as _search_stocks
+from storage.repositories.trend import snapshot_signals
+
+
+_MATCHES = ("code", "symbol", "name", "alias", "name_prefix", "alias_prefix",
+            "name_contains", "alias_contains")
+_SCREEN_FIELDS = ("name", "state", "eligible", "score", "pattern_label")
+
+
+def search_stocks(term: str, limit: int = 10, run_id: str | None = None):
+    normalized = "".join(term.split()).upper()
+    if not normalized or len(term) > 32 or not 1 <= limit <= 20:
+        raise ValueError("请输入 1–32 个字符的股票名称或代码，返回数量应为 1–20")
+    escaped = re.sub(r"([\\%_])", r"\\\1", normalized)
+    matches = _search_stocks(escaped, limit + 1)
+    rows = matches[:limit]
+    snapshot = snapshot_signals(run_id, [row["ts_code"] for row in rows])
+    items = []
+    for row in rows:
+        signal = snapshot["signals"].get(row["ts_code"])
+        screen = {key: (signal or {}).get(key) for key in _SCREEN_FIELDS}
+        screen["in_snapshot"] = signal is not None
+        item = dict(row)
+        item["match"] = _MATCHES[item.pop("rank")]
+        items.append({**item, "screen": screen})
+    return {"query": term, "items": items, "truncated": len(matches) > limit,
+            "run_id": snapshot["run_id"], "as_of": snapshot["as_of"]}
 
 
 def stock_industries():

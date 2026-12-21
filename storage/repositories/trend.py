@@ -240,6 +240,29 @@ def replace_official_history(snapshots, *, version, release, execution, old_scre
         return {"days": len(days), "removed_runs": [r["run_id"] for r in old], "removed_backtests": pg.cur.rowcount}
 
 
+def snapshot_signals(run_id: str | None, codes: list[str]) -> dict:
+    """Read the requested codes without applying the dashboard display threshold."""
+    empty = {"run_id": None, "as_of": None, "signals": {}}
+    with PgClient(read_only=True) as pg:
+        if not pg.table_exists("stock", "trend_scan") or not pg.table_exists("stock", "trend_signal"):
+            return empty
+        run = pg.fetch_one(
+            """SELECT run_id::text, as_of FROM stock.trend_scan
+               WHERE (%s::uuid IS NULL OR run_id=%s::uuid)
+               ORDER BY as_of DESC,created_at DESC,run_id DESC LIMIT 1""",
+            (run_id, run_id),
+        )
+        if not run:
+            return empty
+        rows = pg.fetch_all(
+            """SELECT ts_code, payload FROM stock.trend_signal
+               WHERE run_id=%s AND ts_code=ANY(%s)""",
+            (run["run_id"], codes),
+        ) if codes else []
+    return {"run_id": run["run_id"], "as_of": str(run["as_of"]),
+            "signals": {row["ts_code"]: row["payload"] for row in rows}}
+
+
 def latest_snapshot(run_id: str | None = None, include_rows: bool = True, *,
                     min_numeric_score: int | None = None, code: str | None = None):
     with PgClient(read_only=True) as pg:

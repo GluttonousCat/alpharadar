@@ -17,6 +17,10 @@ export const platformApi = {
     const query = minNumericScore == null ? '' : `?${new URLSearchParams({ min_numeric_score: minNumericScore })}`
     return request('GET', `/api/v1/market/dashboard${query}`, undefined, { signal })
   },
+  marketStockSearch: (q, { runId, limit = 10, signal } = {}) => {
+    const params = new URLSearchParams({ q, limit, ...(runId ? { run_id: runId } : {}) })
+    return request('GET', `/api/v1/market/stocks/search?${params}`, undefined, { signal })
+  },
   marketIndustries: (options) => request('GET', '/api/v1/market/industries', undefined, options),
   marketClosingReview: (date, options) => request('GET', `/api/v1/market/closing-review${date ? `?${new URLSearchParams({ trade_date: date })}` : ''}`, undefined, options),
   marketLimitBoard: (date, options) => request('GET', `/api/v1/market/limit-board${date ? `?${new URLSearchParams({ trade_date: date })}` : ''}`, undefined, options),

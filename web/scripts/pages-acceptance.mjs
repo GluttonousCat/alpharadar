@@ -81,6 +81,7 @@ async function open(fixture, hash = 'market', width = 1055) {
       if (url.pathname === '/api/v1/market/industries') return json({ data: { '600001.SH': '测试行业' } })
       if (url.pathname === '/api/v1/market/dashboard') return fixture.noSnapshot ? json({ detail: '尚未生成趋势快照，请运行 python -m workflows.market.scan_trend' }, 503) : json(fixture.snapshot)
       if (url.pathname === '/api/v1/market/freshness') return json(fixture.freshness)
+      if (url.pathname === '/api/v1/market/stocks/search') return json({ query: url.searchParams.get('q'), run_id: 'fixture', as_of: '2026-12-18 15:00:00', truncated: false, items: [{ ts_code: '600001.SH', symbol: '600001', name: '验收公司', market: '主板', industry_l2: null, listed: true, match: 'code', screen: { in_snapshot: true, name: '验收公司', state: '突破候选', eligible: true, score: 80, pattern_label: null } }] })
       if (url.pathname === '/api/v1/market/dashboard/600001.SH') return json({ data: [], as_of: '2026-12-18 15:00:00' })
       if (url.pathname === '/api/v1/chains') return json({ chains: [{ chain_id: 'fixture', name: '隔离验收产业链', desc: '模拟数据，用于界面验收', drivers: ['测试驱动'] }] })
       if (url.pathname === '/api/v1/chains/fixture/analysis') return json(fixture.chain)

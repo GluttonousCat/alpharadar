@@ -13,6 +13,8 @@ import OpportunityBadge from './OpportunityBadge'
 import ScreenVersionBadge from './ScreenVersionBadge'
 import { pendingReleaseNotice } from './screenVersion'
 import IndustryLabel from './IndustryLabel'
+import StockLookup from './StockLookup.jsx'
+import { lookupRelation, normalizeLookupTerm } from './stockLookup.js'
 import { stockSearchText, meetsDisplayScore, MIN_DISPLAY_SCORE, stockEmptyState, marketJobStage } from './stockList'
 import { opportunityFor } from './opportunities'
 import './dashboard.css'
@@ -86,6 +88,9 @@ export default function StockDashboard({ user }) {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [lookup, setLookup] = useState(null)
+  const [lookupText, setLookupText] = useState('')
+  const lookupInput = useRef(null)
   const [intradayQuery, setIntradayQuery] = useState('')
   const [intradayActions, setIntradayActions] = useState(null)
   const [index, setIndex] = useState('')
@@ -162,14 +167,17 @@ export default function StockDashboard({ user }) {
       && (mode === 'all' || mode === 'star' && stars.includes(r.ts_code) || mode === 'candidate' && (riskMode ? r.setup_watch : freshMode ? r.trend60?.fresh : r.eligible) || mode === 'entry' && r.eligible || mode === 'first' && r.state === '首阳观察' || mode === 'resume' && r.state === '回调再起观察' || mode === 'observe' && ['形态观察', '市场暂停新仓', '首次回调观察', '早期反转观察', ...(freshMode ? [] : ['等待日K确认', '60F趋势未确认']), '回调再起观察', '趋势观察', '等待启动', '等待形态', '启动已过'].includes(r.state)))
       .sort((a, b) => sort === 'allocation' ? (a.opportunity_rank ?? Infinity) - (b.opportunity_rank ?? Infinity) || b.score - a.score : sort === 'efficiency' && freshMode ? (a.trend60?.age_bars ?? 1e9) - (b.trend60?.age_bars ?? 1e9) : sort === 'efficiency' ? (b.startup?.efficiency ?? b.metrics?.efficiency ?? 0) - (a.startup?.efficiency ?? a.metrics?.efficiency ?? 0) : sort === 'risk' ? (a.risk_pct ?? 1e9) - (b.risk_pct ?? 1e9) : b.score - a.score || a.ts_code.localeCompare(b.ts_code))
   }, [snapshot, deferredQuery, searchText, index, mode, sort, stars, pattern, board, freshMode, riskMode])
-  const match = /^(\d{6})(?:\.(SH|SZ|BJ))?$/.exec(query.trim().toUpperCase())
-  const lookup = match && `${match[1]}.${match[2] || (/^(?:[48]|92)/.test(match[1]) ? 'BJ' : match[1].startsWith('6') ? 'SH' : 'SZ')}`
   const selected = rows.find((r) => r.ts_code === code)
   const listRef = useRef(null)
   const detailRef = useRef(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filterCount = [index, board, pattern].filter(Boolean).length
+  const clearLookup = useCallback(() => {
+    setLookup(null)
+    setLookupText('')
+  }, [])
   const selectStock = useCallback((next) => {
+    clearLookup()
     setCode(next)
     // Only a deliberate selection in a stacked layout moves the reader to the chart.
     const panel = detailRef.current
@@ -177,7 +185,7 @@ export default function StockDashboard({ user }) {
       panel.focus({ preventScroll: true })
       panel.scrollIntoView({ block: 'start' })
     }
-  }, [])
+  }, [clearLookup])
   function backToList() {
     const row = listRef.current?.querySelector('[aria-current="true"]')
     row?.focus({ preventScroll: true })
@@ -191,6 +199,7 @@ export default function StockDashboard({ user }) {
     const next = visible[Math.min(visible.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))]
     if (!next) return
     e.preventDefault()
+    clearLookup()
     setCode(next.ts_code)
     listRef.current?.querySelector(`[data-code="${next.ts_code}"]`)?.focus()
   }
@@ -233,17 +242,33 @@ export default function StockDashboard({ user }) {
       if (!raw) return
       let pending
       try { pending = JSON.parse(raw) } catch { return }
-      if (!pending?.ts_code) return
+      if (typeof pending?.ts_code !== 'string' || !pending.ts_code.trim()) return
       if (!strategyOwner) { setJumpNotice(`当前账号未开放趋势筛选，无法查看 ${pending.ts_code} 的走势。`); return }
-      setIndex(''); setBoard(''); setPattern(''); setMode('all')
-      setQuery(pending.ts_code)
-      setCode(pending.ts_code)
+      const target = normalizeLookupTerm(pending.ts_code)
+      setJumpNotice('')
+      setLookupText(target)
+      setLookup({ ts_code: target })
       setSection('screen')
     }
     take()
     window.addEventListener('market:pending', take)
     return () => window.removeEventListener('market:pending', take)
   }, [strategyOwner])
+  // Resolve cross-page jumps once the snapshot arrives. Rebind an open lookup
+  // when polling publishes a new run, without applying the list score cutoff.
+  useEffect(() => {
+    if (!strategyOwner || !lookup || !runId || lookup.runId === runId) return
+    const controller = new AbortController()
+    const target = lookup.ts_code
+    platformApi.marketStockSearch(target, { runId, signal: controller.signal }).then(({ items }) => {
+      if (controller.signal.aborted) return
+      const item = items.find((row) => row.ts_code === target || row.symbol === target)
+      setLookup({ ...(item || { ts_code: target }), runId })
+    }).catch(() => {
+      if (!controller.signal.aborted) setLookup({ ts_code: target, runId })
+    })
+    return () => controller.abort()
+  }, [strategyOwner, lookup, runId])
   function exportCsv() {
     const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const csv = [['代码', '名称', '板块', '60F原始起点', '反转根数', '距起点ATR', '入场周期', '机会分类', '母趋势背景', '母趋势截止', '回调日K根数', '局部触发', '机会类型', '状态', snapshot.metadata.config.selection_mode === 'resonance' ? '量价共振分' : releaseMode ? '当日排序分' : '质量分', '60F趋势背景', '本轮转强时间', '前次起势背景时间', '结构证据', '收复位', '推进阳线数', '启动总根数', '本段效率', 'ER20', 'ADX', '参考止损', '风险距离%', '筛选解释', '策略截止', '筛选版本'], ...rows.map((r) => [r.ts_code, r.name, r.board, r.trend60?.origin, r.trend60?.age_bars, r.trend60?.gain_atr, SCREEN_TIMEFRAME, opportunityFor(r).label, r.parent_trend_label, r.parent_context_end, r.parent_pullback_bars, r.local_trigger_label, r.pattern_label, r.state, r.score, r.trend60?.state, r.startup?.start || (r.eligible ? r.bar_end : ''), r.startup?.parent_start, r.startup?.evidence, r.startup?.neckline, r.startup?.bullish_count, r.startup?.age_bars, r.startup?.efficiency, r.metrics?.efficiency, r.metrics?.adx, r.stop_price, r.risk_pct, r.reason, viewAsOf, snapshot.version])].map((r) => r.map(escape).join(',')).join('\r\n')
@@ -292,7 +317,7 @@ export default function StockDashboard({ user }) {
       <div className="trend-skeleton-cards">{[0, 1, 2, 3].map((i) => <span key={i} />)}</div>
       <div className="trend-skeleton-body"><span /><span /></div>
     </div>}
-    {releaseMode && lookup && !rows.some((r) => r.ts_code === lookup) && <HistoryChart code={lookup} snapshot={snapshot} />}
+    {lookup && !runId && <div className="trend-notice" role="status">当前没有已发布快照，暂时无法查看 {lookup.ts_code} 的历史走势。</div>}
     {snapshot && <>
       {releaseNotice && <div className="trend-notice" role="status">{releaseNotice}</div>}
       <section className="trend-overview" aria-label="盘后筛选与市场广度">
@@ -313,10 +338,25 @@ export default function StockDashboard({ user }) {
       {(stale || viewMeta.data_latest?.slice(0, 10) !== viewAsOf?.slice(0, 10)) && <div className="trend-notice">{stale ? '当前为历史快照。' : ''} 复权因子截至 {meta.factor_latest}，策略只使用已完整验证的数据。刷新读取已发布结果；全池计算由离线任务完成。</div>}
       <section className="trend-workspace">
         <aside className="trend-stock-panel">
+          <StockLookup runId={runId} inputRef={lookupInput} value={lookupText}
+            onChange={(text) => {
+              setLookupText(text)
+              if (!normalizeLookupTerm(text)) setLookup(null)
+            }}
+            onSelect={(item) => {
+              setLookup({ ...item, runId })
+              setLookupText(item.ts_code)
+              const panel = detailRef.current
+              if (panel && panel.getBoundingClientRect().top >= window.innerHeight) {
+                panel.focus({ preventScroll: true })
+                panel.scrollIntoView({ block: 'start' })
+              }
+            }} />
+          <label className="stock-filter-label" htmlFor="trend-list-filter">本名单内筛选</label>
           <div className="trend-filter-bar">
             <div className="trend-search">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="m15 15 6 6" /></svg>
-              <input type="search" aria-label="搜索股票" placeholder="名称 / 六位代码 / 行业" title="输入六位代码复盘，也可按股票名称或二级行业搜索" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input id="trend-list-filter" type="search" aria-label="本名单内搜索股票" placeholder="名称 / 代码 / 行业（本名单内）" title="只筛选当前名单；查全池个股请用上方「全池查个股」" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             <button className="trend-filter-toggle" aria-expanded={filtersOpen} aria-controls="stock-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
               筛选{filterCount > 0 && ` · ${filterCount}`}
@@ -336,17 +376,36 @@ export default function StockDashboard({ user }) {
             {rows.slice(0, visibleCount).map((r) => <StockRow key={r.ts_code} row={r} selected={code === r.ts_code} starred={stars.includes(r.ts_code)}
               industries={industries} onSelect={selectStock} onToggleStar={toggleStar} />)}
             {rows.length > visibleCount && <button className="btn ghost" onClick={() => setVisibleCount(n => n + 250)}>继续显示（已显示 {visibleCount} / {rows.length}）</button>}
-            {!rows.length && <div className="trend-empty">{emptyState.kind !== 'filtered' ? <p role="status">{emptyState.message}</p> : query.trim() ? <>
-              <p>当前筛选条件下未找到匹配标的。</p>
-              <button type="button" className="btn ghost" onClick={() => {
-                setIntradayQuery(query.trim())
-                setSection('intraday')
-              }}>到盘中观察查「{query.trim()}」</button>
-            </> : mode === 'star' ? '暂无自选，点击股票旁的星标添加。' : '当前条件下没有股票。可切换“全部”查看过滤原因。'}</div>}
+            {!rows.length && <div className="trend-empty">
+              {emptyState.kind !== 'filtered' ? <p role="status">{emptyState.message}</p> : query.trim() ?
+                <p>当前筛选条件下未找到匹配标的。</p> : mode === 'star' ? '暂无自选，点击股票旁的星标添加。' : '当前条件下没有股票。可切换“全部”查看过滤原因。'}
+              {query.trim() && <>
+                <button type="button" className="btn ghost" onClick={() => {
+                  setIntradayQuery(query.trim())
+                  setSection('intraday')
+                }}>到盘中观察查「{query.trim()}」</button>
+                <button type="button" className="btn ghost" onClick={() => {
+                  setLookupText(query.trim())
+                  lookupInput.current?.focus()
+                }}>用全池查个股找「{query.trim()}」</button>
+              </>}
+            </div>}
           </div>
         </aside>
-        <div className="trend-detail-panel" ref={detailRef} tabIndex={-1} role="region" aria-label={selected ? `${selected.name} 走势与筛选依据` : '个股详情'}>
-          {selected ? <>
+        <div className="trend-detail-panel" ref={detailRef} tabIndex={-1} role="region" aria-label={lookup ? '全池个股查询结果' : selected ? `${selected.name} 走势与筛选依据` : '个股详情'}>
+          {lookup ? <>
+            <div className="trend-stock-title stock-lookup-title">
+              <h2>{lookup.name || lookup.ts_code} {lookup.listed === false && <span className="trend-state">已退市或暂停上市</span>}
+                {lookup.name && <small>{[lookup.ts_code, lookup.market, lookup.industry_l2].filter(Boolean).join(' · ')}</small>}
+              </h2>
+              <button className="btn ghost sm" onClick={() => { clearLookup(); lookupInput.current?.focus() }}>清除查询</button>
+            </div>
+            <p className="stock-lookup-relation" role="status">{lookup.runId === runId ? lookupRelation(lookup.screen) : '正在核实本轮状态…'}</p>
+            <p className="stock-lookup-note">查询只读取该股历史与本轮状态，不改变当天正式名单和左侧筛选。</p>
+            {rows.some((row) => row.ts_code === lookup.ts_code) &&
+              <button className="btn ghost sm" onClick={() => selectStock(lookup.ts_code)}>在名单中查看</button>}
+            {(lookup.runId === runId || lookup.ts_code.includes('.')) && <HistoryChart code={lookup.ts_code} snapshot={snapshot} />}
+          </> : selected ? <>
             <button className="trend-back" onClick={backToList}>返回股票列表</button>
             <div className="trend-stock-title"><div><h2>{selected.name} <small>{selected.ts_code} · {selected.board || "未分类"}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h2><p>{selected.indices.map((i) => INDICES[i] || i).join(' / ')} <span>· 名单日期 {selected.membership_date}</span></p></div><div className="trend-selected-tags"><ScreenVersionBadge version={snapshot.version} /><OpportunityBadge value={selected} /><span className={`trend-state ${selected.eligible ? 'passed' : ''}`}>{selected.state}</span><button className="btn ghost sm" onClick={e => askChat(selected, e.currentTarget)} aria-label={`就 ${selected.name} 向智能对话追问`}>追问</button></div></div>
             {selected.parent_trend_label && <p className="trend-parent-info"><b>母趋势：{selected.parent_trend_label}</b>{selected.parent_pullback_bars > 0 && <span> · 已观察回调 {selected.parent_pullback_bars} 根日K</span>}{selected.local_trigger_label && <span> · 触发：{selected.local_trigger_label}</span>}<small>日K背景截至 {dateLabel(selected.parent_context_end)}；保留原信号状态与风险检查。</small></p>}

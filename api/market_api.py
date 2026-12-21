@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Header, HTTPException, Path, Query
 from core.logger import get_logger
 from tools.market.limit_snapshots import limit_dashboard
-from tools.market.queries import query_intraday, stock_industries
+from tools.market.queries import query_intraday, search_stocks, stock_industries
 from skills.trend.closing_review import closing_review
 from skills.trend.screen_version import is_release_config
 from skills.trend.service import dashboard, freshness
@@ -28,6 +28,17 @@ _MISSING_SNAPSHOT = "尚未生成趋势快照，请运行 python -m workflows.ma
 def _validate_stock_code(code: str):
     if not re.fullmatch(r"\d{6}\.(SH|SZ|BJ)", code):
         raise HTTPException(422, "股票代码必须包含SH/SZ/BJ后缀")
+
+
+@market_router.get("/stocks/search")
+async def market_stock_search(
+    q: Annotated[str, Query(min_length=1, max_length=32)],
+    limit: Annotated[int, Query(ge=1, le=20)] = 10,
+    run_id: UUID | None = None,
+):
+    if not q.strip():
+        raise HTTPException(422, "股票名称或代码不能为空")
+    return await asyncio.to_thread(search_stocks, q, limit, str(run_id) if run_id else None)
 
 
 @market_router.get("/industries")

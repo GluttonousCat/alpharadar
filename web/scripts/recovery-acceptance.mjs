@@ -86,6 +86,7 @@ async function open({ hash = 'chat', harness = false, denied = false, width = 10
       if (path === '/api/v1/market/industries') return json({ data: {} })
       if (path === '/api/v1/market/freshness') return json({ expected_date: '2026-12-18', snapshot_as_of: '2026-12-18 15:00:00', job: { status: 'done' } })
       if (path === '/api/v1/market/dashboard') return json({ run_id: 'fixture', as_of: '2026-12-18 15:00:00', metadata: { config: { selection_mode: 'dual' }, universe: 5000, eligible: 1, states: {}, market_breadth: {} }, data: [{ ts_code: '600001.SH', name: '验收公司', board: '主板', indices: ['000300.SH'], eligible: true, score: 80, metrics: {}, checks: [] }] })
+      if (path === '/api/v1/market/stocks/search') return json({ query: url.searchParams.get('q'), run_id: 'fixture', as_of: '2026-12-18 15:00:00', truncated: false, items: [{ ts_code: '600001.SH', symbol: '600001', name: '验收公司', market: '主板', industry_l2: null, listed: true, match: 'code', screen: { in_snapshot: true, name: '验收公司', state: '突破候选', eligible: true, score: 80, pattern_label: null } }] })
       if (path === '/api/v1/market/dashboard/600001.SH') return json({ data: [] })
       if (path === '/api/reports') return json({ items: [{ report_id: 1, title: '隔离研报', analysis_status: 'done' }], total: 1 })
       if (path === '/api/reports/1') return json({ report_id: 1, title: '隔离研报', content_text: '隔离正文' })
