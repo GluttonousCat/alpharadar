@@ -3,9 +3,10 @@
 import asyncio
 import re
 
-from core import metrics, tracing
+from core import tracing
 from core.json_response import parse_json_response
 from core.logger import get_logger
+from harness import ctx
 from harness.execution import execute_batch
 from skills.report.answers import answer_from_sources, render_citations
 from skills.report.document import Segment
@@ -96,15 +97,16 @@ async def _batch(calls, batch, holder, sse, results):
         data = env.get("data") or {}
         info = {"ok": env["ok"], "elapsed_ms": env.get("elapsed_ms", 0), "rows": data.get("count", 0)}
         holder["tool_events"].append({"name": name, "args": args, **info})
-        metrics.record("tool", tool=name, session_id=holder.get("session_id"),
-                       ok=info["ok"], ms=info["elapsed_ms"])
+        holder["ctx"].emit("tool", tool=name, session_id=holder.get("session_id"),
+                           ok=info["ok"], ms=info["elapsed_ms"])
         yield sse("tool_call", {"tool": name, "args": args, "batch": batch, **info})
 
 
 async def run_overview(llm, messages, text, holder, sse):
     holder["tool_events"] = []
+    holder.setdefault("ctx", ctx.NONE)     # driven without a run behind it: events go nowhere
     yield sse("stage", {"stage": "agent", "message": "研报综述 · 确定检索主题"})
-    metrics.record("session_round", session_id=holder.get("session_id"), round_no=1)
+    holder["ctx"].emit("round", session_id=holder.get("session_id"), round_no=1)
     parent = holder.get("span", tracing.NULL)
     terms, days = await asyncio.to_thread(tracing.traced("pipeline_step", "plan", parent, _plan),
                                           llm, messages)
@@ -181,7 +183,7 @@ async def run_overview(llm, messages, text, holder, sse):
         if materials:
             yield sse("stage", {"stage": "agent", "message": "核对研报原句、发言人和适用条件"})
             model_calls += 1
-            metrics.record("session_round", session_id=holder.get("session_id"), round_no=model_calls)
+            holder["ctx"].emit("round", session_id=holder.get("session_id"), round_no=model_calls)
             question = (f"{text}\n本批需核对的主题：{'、'.join(missing)}。只选与各篇标记主题直接相关的论据。"
                         "同机构的原件和二手解读涉及相同判断时，优先引用原件。")
             try:

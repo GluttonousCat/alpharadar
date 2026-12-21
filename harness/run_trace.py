@@ -3,10 +3,11 @@
 run_agent_stream opens a RunTrace per question (or takes the one harness.runs opened),
 tees every SSE frame into it, hands its root span to the paths below, and finishes it
 exactly once with a status and an outcome. The trace numbers the frames (seq, from 1)
-and hands each to an optional listener: that is how a run's subscribers see it live.
-finish() closes the log with run_finished and done, so every run ends the same way.
-Without a recorder (recording off, store not ready) nothing is persisted and the root
-span is core.tracing.NULL, but seq and the listener still work.
+and raises each on the run's context (harness/ctx.py): that is how a run's subscribers
+and its trajectory file see them live. finish() closes the log with run_finished and done,
+then raises run/finish and releases the context, so every run ends the same way and
+leaves no subscriber behind. Without a recorder (recording off, store not ready) nothing
+is persisted and the root span is core.tracing.NULL, but seq and the context still work.
 """
 from __future__ import annotations
 
@@ -18,11 +19,12 @@ import time
 import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Dict, Optional
 
 from core import tracing
 from core.config import get_config
 from core.logger import get_logger
+from harness import ctx, observers
 
 logger = get_logger(__name__)
 
@@ -69,13 +71,18 @@ def versions() -> Dict[str, Any]:
 
 
 class RunTrace:
-    def __init__(self, recorder: Any, text: str, run_id: Optional[str] = None):
+    def __init__(self, recorder: Any, text: str, run_id: Optional[str] = None,
+                 session_id: Optional[str] = None):
         self.recorder = recorder
         self.run_id: str = recorder.run_id if recorder else (run_id or str(uuid.uuid4()))
+        self.session_id = session_id
         self.root = tracing.root(recorder, recorder.run_id, "agent_run") if recorder else tracing.NULL
         self.root.input({"text": text})
-        # Called with (seq, kind, data) for every frame, under the trace's lock, so in seq order.
-        self.listener: Optional[Callable[[int, str, Any], None]] = None
+        # The run's registration scope: whatever listens here is released when the run finishes.
+        # Every entry point (API, CLI, evaluations, tests) opens a trace, so this is also where
+        # the process-wide observers are installed.
+        observers.install()
+        self.ctx = ctx.ROOT.child(f"run {self.run_id}")
         # How a cancellation is recorded: a client that went away unless the caller says otherwise.
         self.cancel_status, self.cancel_outcome = "cancelled", "client_closed"
         self.seq = 0
@@ -97,11 +104,8 @@ class RunTrace:
             seq = self.seq
             if self.recorder:
                 self.recorder.event(kind, data, seq=seq)
-            if self.listener is not None:
-                try:
-                    self.listener(seq, kind, data)
-                except Exception as error:  # noqa: BLE001 a broken subscriber must not cost the run
-                    logger.warning("Agent 运行事件分发失败: %s", error)
+            # Raised as (seq, kind, data) under this lock, so subscribers see frames in seq order
+            self.ctx.emit("frame", seq, kind, data)
 
     def finish(self, status: str, outcome: Optional[str], final_text: str = "",
                path: Optional[str] = None, domain: Optional[str] = None,
@@ -127,10 +131,13 @@ class RunTrace:
         self.event("done", {})
         with self._lock:
             self._closed = True
+        self.ctx.emit("run/finish", session_id=self.session_id, status=status,
+                      outcome=outcome, error=error)
         if self.recorder:
             self.recorder.finish(status, outcome, final_text, path, domain, escalated, error,
                                  tools=[{k: t.get(k) for k in ("name", "args", "ok", "rows")}
                                         for t in tools or [] if isinstance(t, dict)])
+        self.ctx.dispose()
 
 
 def open_run(session_id: Optional[str], text: str, run_id: Optional[str] = None) -> RunTrace:
@@ -144,4 +151,4 @@ def open_run(session_id: Optional[str], text: str, run_id: Optional[str] = None)
                                 run_id=run_id)
     except Exception as error:  # noqa: BLE001 recording must not cost an answer
         logger.warning("Agent 运行记录不可用 (本轮不记录): %s", error)
-    return RunTrace(recorder, text, run_id)
+    return RunTrace(recorder, text, run_id, session_id)

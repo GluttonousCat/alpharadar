@@ -61,7 +61,7 @@ class ActiveRun:
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def publish(self, seq: int, kind: str, data: Any) -> None:
-        """RunTrace listener: called in seq order, possibly from a worker thread."""
+        """Frame listener on the run's context: called in seq order, possibly from a worker thread."""
         with self._lock:
             self.frames.append((seq, kind, data, time.time()))
         self._wake()
@@ -107,7 +107,7 @@ class RunManager:
         with as_caller(caller):
             trace = run_trace.open_run(session_id, text)
             run = ActiveRun(trace.run_id, session_id, getattr(caller, "scope", None), self.loop, trace)
-            trace.listener = run.publish
+            trace.ctx.on("frame", run.publish)     # released with the run; several subscribers may listen
             self._runs[run.run_id] = run
             if session_id:
                 self._by_session[session_id] = run.run_id

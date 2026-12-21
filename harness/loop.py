@@ -30,8 +30,8 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
 from core.logger import get_logger
 from core.config import get_config
-from core import metrics, tracing
-from harness import run_trace, session, trajectory
+from core import tracing
+from harness import ctx, run_trace, session, trajectory
 from harness.execution import TOOL_TIMEOUTS, DEFAULT_TOOL_TIMEOUT, run_tool as _run_tool, execute_batch, model_tool_result
 from harness.prompts import build_system_prompt
 
@@ -345,6 +345,7 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
     call_counts: Dict[str, int] = {}          # exact (tool, args) dedup
     name_counts: Dict[str, int] = {}          # report lookups count batches, other tools count calls
     holder.setdefault("tool_events", [])
+    holder.setdefault("ctx", ctx.NONE)     # driven without a run behind it: events go nowhere
     holder["final_text"] = ""
     holder["escalated"] = False
 
@@ -363,8 +364,7 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
         holder["round"] = (streamed, message)
 
     for round_no in range(1, max_rounds + 1):
-        metrics.record("session_round", session_id=holder.get("session_id"),
-                       round_no=round_no)
+        holder["ctx"].emit("round", session_id=holder.get("session_id"), round_no=round_no)
         holder["round_no"] = holder.get("round_no", 0) + 1
         span = tracing.start("round", f"round {holder['round_no']}", parent,
                              round_no=holder["round_no"], tools_offered=len(tools),
@@ -402,8 +402,7 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
             if fname == ESCALATE_TOOL:
                 reason = str(fargs.get("reason", ""))[:100]
                 holder["escalated"] = True
-                metrics.record("escalate", session_id=holder.get("session_id"),
-                               reason=reason)
+                holder["ctx"].emit("escalate", session_id=holder.get("session_id"), reason=reason)
                 holder["escalate_reason"] = reason
                 holder["tool_events"].append({
                     "name": ESCALATE_TOOL, "args": fargs, "ok": True,
@@ -507,9 +506,8 @@ async def _decision_loop(llm, tools, messages: List[Dict[str, Any]],
             if error:
                 event["error"] = error
             yield sse("tool_call", event)
-            metrics.record("tool", tool=fname, ok=env.get("ok", False),
-                           ms=env.get("elapsed_ms", 0),
-                           session_id=holder.get("session_id"))
+            holder["ctx"].emit("tool", tool=fname, ok=env.get("ok", False),
+                               ms=env.get("elapsed_ms", 0), session_id=holder.get("session_id"))
             if table:
                 yield sse("data", {"intent": "agent", "tool": fname,
                                    "data": table["data"],
@@ -549,9 +547,10 @@ async def run_agent_stream(text: str, session_id: Optional[str],
     escalated continuation).
     fast_lane defaults to config.yaml agent.fast_lane.enabled; explicit parameter wins
     (evaluation isolation: True forces on / False forces off).
-    All events are teed through trajectory into logs/trajectories/ (replayable / attributable)
-    and into the run record (harness/run_trace.py): one row per question with its event log,
-    span tree and how it ended. A consumer that stops reading (client gone) leaves the run
+    Every frame goes through the run's trace, which raises it on the run's context
+    (harness/ctx.py): the trajectory file, live subscribers and the run record
+    (harness/run_trace.py: one row per question with its event log, span tree and how it
+    ended) all see the same frames. A consumer that stops reading (client gone) leaves the run
     marked cancelled with outcome client_closed, unless the trace says otherwise
     (harness.runs passes its own trace and records the stop button as user_cancelled).
     """
@@ -580,20 +579,21 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
     """The three paths of run_agent_stream; `info` collects what the run record needs."""
     if fast_lane is None:
         fast_lane = FAST_LANE_ENABLED
-    tee = trajectory.open_turn(session_id, text)
+    # One ordered frame stream per run: RunTrace raises every frame on the run's context, so the
+    # trajectory file, live subscribers and anything else registered there all see the same frames.
+    turn = trajectory.open_turn(session_id, text)
+    trace.ctx.on("frame", lambda seq, kind, data: turn(kind, data))
 
     def sse_tee(event: str, data: Any) -> str:
-        tee(event, data)
         trace.event(event, data)
         return sse(event, data)
 
     if fast_lane and _fast_path_intent(text):
         info["path"] = "fast"
         tracing.start("route", "fast", trace.root, path="fast").end()
-        metrics.record("session_start", session_id=session_id, text=text, path="fast")
+        trace.ctx.emit("run/start", session_id=session_id, text=text, path="fast")
         async for chunk in _fast_query_stream(text, session_id, sse_tee, trace.root, info):
             yield chunk
-        metrics.record("session_end", session_id=session_id, ok=True)
         return
 
     from core.llm import get_agent_llm
@@ -609,9 +609,9 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
     messages.append({"role": "user", "content": text})
     session.append_user(session_id, text)
 
-    holder: Dict[str, Any] = {"span": trace.root, "session_id": session_id}
+    holder: Dict[str, Any] = {"span": trace.root, "session_id": session_id, "ctx": trace.ctx}
     domain = route_domain(text) if use_subagent else None
-    metrics.record("session_start", session_id=session_id, text=text,
+    trace.ctx.emit("run/start", session_id=session_id, text=text,
                    path="subagent" if domain else "full")
 
     try:
@@ -661,7 +661,6 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
         info.update(final_text=final_text, tools=tool_events)
 
         session.append_assistant(session_id, final_text, tool_events)
-        metrics.record("session_end", session_id=session_id, ok=True)
 
         # The decision loop streams its final round; other paths hand over finished text.
         if not holder.get("answer_streamed"):
@@ -671,8 +670,6 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
         logger.error(f"Agent 循环异常: {e}", exc_info=True)
         session.append_assistant(
             session_id, f"[异常] {e}", holder.get("tool_events") or [])
-        metrics.record("session_end", session_id=session_id, ok=False,
-                       error=str(e)[:120])
         info.update(status="failed", outcome="error", error=f"{type(e).__name__}: {e}")
         yield sse_tee("error", {"message": f"Agent 执行失败: {e}"})
 

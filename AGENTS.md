@@ -23,7 +23,7 @@ harness/     prompts(数据口径)/execution(工具沙盒)/loop(决策入口)；
              loop(三级漏斗决策循环)/subagent(五域子代理)/intent(分层意图)/
              session(会话=历史+股票槽位)/trajectory(轨迹JSONL, 配置已关)/run_trace(运行记录落PG agent schema)/
              mcp(工具协议层: 33工具ToolSpec+stdio server, 外部客户端 python -m harness.mcp.server)
-             (ctx 事件总线/插件化: 已有设计, 按 YAGNI 未落地)
+             ctx(作用域+事件: 每次运行一个作用域, 观察者挂事件, 见 docs/agents/agent_loop.md 1.5; 插件化未落地)
 core/        基础设施 (引擎与各层共用的地基, 不含业务):
              config(.env+yaml)/logger(按顶层包分桶)/security(JWT+bcrypt)/
              net/helpers·paths/json_response(共用模型JSON解析)/llm(模型路由工厂, 各层调用大模型的唯一入口)
