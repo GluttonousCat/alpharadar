@@ -99,7 +99,7 @@ DB 实时角色校验）、`storage/pg.py`（PgClient 是上下文管理器，�
     cookie 更新、暂停到期或 python -m workflows.reports.fetch --resume 后恢复
   → 逐个附件同步入库、去重，按新 report_id 持久登记待解析任务；启动补抓检查最近一轮完成回执
 北京时间 23:30 至次日 08:00 → 后台提取标题/机构/行业，核对正文观点与预测出处 (窗口定义在 core/offpeak.py)
-  (offpeak_processing.workers 个任务并行, 默认 10；后台模型调用的限流/连接/服务端错误在窗口内退避重试)
+  (offpeak_processing.workers 个任务并行, 当前 32——2026-12-24 由 10 调高，自建模型可同时接 128 路请求；后台模型调用的限流/连接/服务端错误在窗口内退避重试)
   → 约九成 PDF 是图片型：分析前先做版面解析(DocLayout-YOLO Universal 按页分块排序; 文本层出字, 视觉模型只读没有文本层的块;
     块存 fin.report_parse, 正文带页标记写回 content_text); 未装版面模型时文字型读文本层、图片型整页视觉 OCR
   → 译文、产业链提取与结构化在结果提交后排队；结构化(v1.1)读出评级、目标价、财务预测表、预测调整、观点、催化与风险,

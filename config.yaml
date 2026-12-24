@@ -65,7 +65,7 @@ zsxq_schedule:
 
 offpeak_processing:
   enabled: true                # Background model work inside the window in core/offpeak.py (23:30-08:00 Asia/Shanghai)
-  workers: 10                  # Units processed at the same time inside the window
+  workers: 32                  # Units processed at the same time; the self-hosted models take up to 128 requests at once
 
 pdf:
   layout_model_dir: output/models   # DocLayout-YOLO Universal checkpoint (python -m tools.pdf.layout fetches it)
