@@ -17,8 +17,10 @@ config.yaml structure:
         vision:    {model: xxx, enable_thinking: false}   # purpose-level override of the thinking switch
         embedding: {model: xxx}          # vectors (reserved)
       # Each purpose may override api_key/base_url (defaults to .env OPENAI_API_KEY/OPENAI_BASE_URL)
-      # llm.models.<purpose>.thinking_arg names where the provider reads the thinking switch:
-      #   enable_thinking (top level, DashScope; the default) or chat_template_kwargs.enable_thinking (vLLM, SGLang)
+      thinking_arg: chat_template_kwargs.enable_thinking
+      # Where the provider reads the thinking switch, for every purpose unless llm.models.<purpose>.thinking_arg
+      # says otherwise. enable_thinking (top level, DashScope) is the default; vLLM and SGLang ignore it and
+      # read chat_template_kwargs.enable_thinking
 
 Injection (handled uniformly by the client; business code no longer passes either):
     enable_thinking: explicit kwargs > llm.models.<purpose>.enable_thinking > global llm.enable_thinking > True
@@ -113,7 +115,10 @@ class LLMClient:
 
     # ---------- Default kwargs (thinking switch + output budget) ----------
     def _thinking_arg(self) -> str:
-        return get_config().get(f"llm.models.{self.purpose}.thinking_arg") or "enable_thinking"
+        # The purpose's own placement, else its provider's, else the top-level form.
+        cfg = get_config()
+        return (cfg.get(f"llm.models.{self.purpose}.thinking_arg") or cfg.get("llm.thinking_arg")
+                or "enable_thinking")
 
     def _default_kwargs(self) -> Dict[str, Any]:
         """
@@ -200,7 +205,8 @@ class LLMClient:
                 if span and chunk.choices:
                     delta = chunk.choices[0].delta
                     finish = chunk.choices[0].finish_reason or finish
-                    reasoning += len(getattr(delta, "reasoning_content", None) or "")
+                    # vLLM names the field reasoning; DashScope, reasoning_content
+                    reasoning += len(getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None) or "")
                     if first is None and (delta.content or delta.tool_calls):
                         first = int((time.time() - t0) * 1000)
                     if delta.content:

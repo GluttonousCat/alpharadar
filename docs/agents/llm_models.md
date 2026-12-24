@@ -1,7 +1,7 @@
 # LLM 模型体系设计
 
 > Alpha Finance Radar 平台 · 模型路由与用途体系
-> 更新：2026-12-20
+> 更新：2026-12-24
 
 ## 一、系统设计
 
@@ -9,11 +9,14 @@
 
 | 类别 | 模型 | 说明 |
 |------|------|------|
-| **文本模型（统一）** | `deepseek-v4.1-flash-1214` | 思考型模型，2026-12-18 由 `-1017` 换到同系列新版本（六个文本用途一并换）；**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
-| **多模态模型（统一）** | `Qwen4-35B-A3B-FP8` | 视觉输入（图片型 PDF OCR / 图片理解）。2026-12-20 起走**自建 vLLM**（OpenAI 兼容，地址与密钥在 `.env` 的 `LLM_VISION_BASE_URL` / `LLM_VISION_API_KEY`，仓库不写地址），此前是百炼的 `qwen3.8-flash`。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时省钱）；vLLM 会忽略顶层 `enable_thinking`，所以配 `thinking_arg: chat_template_kwargs.enable_thinking` |
+| **文本模型（统一）** | `DeepSeek-V4.1-Flash-1214` | 思考型模型，六个文本用途一并使用；2026-12-24 起走**自建 vLLM**（OpenAI 兼容，地址与密钥在 `.env` 的 `OPENAI_BASE_URL` / `OPENAI_API_KEY`，仓库不写地址；模型名区分大小写，须与服务的 `/v1/models` 一致），此前是百炼的 `deepseek-v4.1-flash-1214`（2026-12-18 由 `-1017` 换来）；**开启最强思考**（`llm.enable_thinking: true`，2026-09-03 起全局默认）；开思考必须配足 `llm.max_tokens`（32768，思考与正文共用预算）。哪些用途不思考见 1.2 |
+| **多模态模型（统一）** | `Qwen4-35B-A3B-FP8` | 视觉输入（图片型 PDF OCR / 图片理解）。2026-12-20 起走**自建 vLLM**（OpenAI 兼容，地址与密钥在 `.env` 的 `LLM_VISION_BASE_URL` / `LLM_VISION_API_KEY`，仓库不写地址），此前是百炼的 `qwen3.8-flash`。视觉用途单独配置；用途级 `enable_thinking: false`（OCR 逐页高频，关思考省时）；开关放在请求的什么位置由全局 `llm.thinking_arg` 给出（见 1.2） |
 | embedding（预留） | `text-embedding-v3` | 向量化（未来研报 RAG） |
 
-网关：`https://dashscope.aliyuncs.com/compatible-mode/v1`（阿里云百炼，OpenAI 兼容协议，key 在 `.env OPENAI_API_KEY`）。视觉用途不走这个网关，按用途覆盖 `base_url`/`api_key` 指向自建服务。
+网关：文本与视觉都走**自建 vLLM**（同一台机器上的两个服务，OpenAI 兼容协议；地址与密钥只在 `.env`——文本 `OPENAI_BASE_URL` / `OPENAI_API_KEY`，
+视觉 `LLM_VISION_BASE_URL` / `LLM_VISION_API_KEY`）。2026-12-24 之前文本走阿里云百炼（`https://dashscope.aliyuncs.com/compatible-mode/v1`）。
+自建服务不校验密钥，占位值即可，但不能留空：几处入口以「密钥非空」判断模型可用。评测裁判 `evals/judge.py` 默认的 `qwen4-max` 只有百炼提供，
+要用裁判时把 `evals.judge.model` 设成自建服务上的模型，或给它单独配 `LLM_JUDGE_BASE_URL` / `LLM_JUDGE_API_KEY`（并给 judge 用途配 `thinking_arg: enable_thinking`）。
 
 ### 1.2 思考开关体系（2026-09-03）
 
@@ -32,9 +35,10 @@
   不再有绕过统一注入的直连调用；
 - **开思考的代价**：单篇深度提取 ~10s → ~90s，元数据分析 ~2s → ~15s。若某用途嫌慢，
   config 该用途加 `enable_thinking: false` 即可，无需改代码。
-- **开关放在请求的什么位置（`llm.models.<用途>.thinking_arg`，2026-12-20）**：默认是顶层 `enable_thinking`（百炼的写法）。
-  vLLM / SGLang 会忽略它并保持思考——实测自建 Qwen4 上带这个参数时 64 个 token 的预算全被思考吃掉、正文为空——
-  要写成 `chat_template_kwargs.enable_thinking`。只有换了供应商才需要配这一项，业务代码照旧不传。
+- **开关放在请求的什么位置**：全局 `llm.thinking_arg` 指定，`llm.models.<用途>.thinking_arg` 可单独覆盖（2026-12-24 起有全局一项）。
+  都没配时是顶层 `enable_thinking`（百炼的写法）。vLLM / SGLang 会忽略它并保持思考——实测自建 Qwen4 上带这个参数时 64 个 token 的预算全被思考吃掉、正文为空，
+  自建 DeepSeek 上关思考的 translate / analysis / nl2sql 会带着思考跑——要写成 `chat_template_kwargs.enable_thinking`。
+  现在文本与视觉都在 vLLM 上，全局配的就是这一项。只有换了供应商才需要动它，业务代码照旧不传。
 - **哪些用途不思考（2026-12-09，按逐用途实测划分）**：思考、上下文、正文各占文本模型用量约 59%、31%、11%，
   而思考只在需要判断的地方有用。不思考的是 `translate`（正文翻译：译文照着原文写，不是推出来的；实测关思考后
   正文长度相同、数字无缺失，每次输出 token 从约 1.06 万降到 1,874、77 秒降到 11 秒）、`analysis`（文件名元数据：
@@ -50,15 +54,17 @@
 llm:
   enable_thinking: true          # Default for text models.
   max_tokens: 32768              # Shared reasoning and output budget.
+  thinking_arg: chat_template_kwargs.enable_thinking   # Where vLLM reads the switch; llm.models.<purpose>.thinking_arg overrides
   models:
-    default:   {model: deepseek-v4.1-flash-1214}
-    agent:     {model: deepseek-v4.1-flash-1214}
-    extract:   {model: deepseek-v4.1-flash-1214}
-    translate: {model: deepseek-v4.1-flash-1214, enable_thinking: false}
-    analysis:  {model: deepseek-v4.1-flash-1214, enable_thinking: false}
-    nl2sql:    {model: deepseek-v4.1-flash-1214, enable_thinking: false, max_tokens: 4096}
-    vision:    {model: Qwen4-35B-A3B-FP8, enable_thinking: false, thinking_arg: chat_template_kwargs.enable_thinking}
+    default:   {model: DeepSeek-V4.1-Flash-1214}
+    agent:     {model: DeepSeek-V4.1-Flash-1214}
+    extract:   {model: DeepSeek-V4.1-Flash-1214}
+    translate: {model: DeepSeek-V4.1-Flash-1214, enable_thinking: false}
+    analysis:  {model: DeepSeek-V4.1-Flash-1214, enable_thinking: false}
+    nl2sql:    {model: DeepSeek-V4.1-Flash-1214, enable_thinking: false, max_tokens: 4096}
+    vision:    {model: Qwen4-35B-A3B-FP8, enable_thinking: false}
     embedding: {model: text-embedding-v3}
+# 文本模型的地址与密钥在 .env: OPENAI_BASE_URL / OPENAI_API_KEY（自建 vLLM）
 # vision 的地址与密钥在 .env: LLM_VISION_BASE_URL / LLM_VISION_API_KEY（自建 vLLM，不填 key 时会退回 OPENAI_API_KEY）
 ```
 
@@ -74,7 +80,9 @@ llm:
 
 **换模型只改 config.yaml 一处**；但 `.env` 的 `LLM_MODEL` 优先于 `llm.models.default.model`、只管 `default` 用途——
 已命名用途在 config 里写了模型就以 config 为准，不会跟着 `LLM_MODEL` 走。所以整批换文本模型要改 config 的各用途**和** `.env`，
-然后重启在线服务（2026-11-20、2026-12-18 两次都是这样换的）。每个用途还可单独覆盖 `api_key`/`base_url`（不同厂商混布，如 agent 用 Claude、extract 用 deepseek）：
+然后重启在线服务（2026-11-20、2026-12-18 两次都是这样换的）。换了服务商还要改 `.env` 的 `OPENAI_BASE_URL` / `OPENAI_API_KEY`，
+并看一眼开关该放在请求的什么位置（`llm.thinking_arg`）——2026-12-24 换到自建 vLLM 时三样都变了（地址、模型名大小写、开关位置）。
+每个用途还可单独覆盖 `api_key`/`base_url`（不同厂商混布，如 agent 用 Claude、extract 用 deepseek）：
 - 配置项 `llm.models.<用途>.api_key / base_url`
 - 或环境变量 `LLM_<用途>_API_KEY / LLM_<用途>_BASE_URL`
 
@@ -88,13 +96,14 @@ core/llm.py LLMClient(purpose=...)
    │ core/config.py llm_model_for(purpose)   ← 用途→模型名
    │ core/config.py llm_model_override(purpose) ← 用途→key/base_url 覆盖
    ▼
-OpenAI SDK (dashscope compatible-mode)
+OpenAI SDK (OpenAI-compatible: self-hosted vLLM)
 ```
 
 ## 二、历史问题与处理记录
 
 | 问题 | 根因 | 处理方案 | 状态 |
 |------|------|---------|------|
+| 文本模型从百炼的 `deepseek-v4.1-flash-1214` 换到自建 vLLM 的 `DeepSeek-V4.1-Flash-1214`（用户指定内网地址） | 地址与模型名改在 `.env` 和 config 的六个文本用途；vLLM 忽略顶层 `enable_thinking`，关思考的 translate / analysis / nl2sql 会带着思考跑、小预算下正文为空 | 新增全局 `llm.thinking_arg`（用途级仍可覆盖），删掉 vision 上重复的一行；`evals/judge.py` 的开关改由客户端决定位置；流式记录同时数 `reasoning` 与 `reasoning_content`（vLLM 用前一个字段名，否则思考字数记成 0）。切换前与云端对读：8 道投研题关键数字逐题一致（本地共 95.6 秒，云端 151.5 秒）；16 个真实文件名各两轮，元数据六个字段两边都有共同取值；SQL、翻译、结构化三个用途正常。速度（流式实测）：开思考单路 1.6–3.5 秒完成 500–880 token（云端约 6 秒），关思考翻译 640–650 tok/s（云端 310–330），8 路并发合计 1091 tok/s（云端 894），1.35 万 token 输入 0.6 秒出首字（与云端相同） | 2026-12-24 配置已切换，在线服务下次启动生效 |
 | 视觉用途改走自建 vLLM 的 `Qwen4-35B-A3B-FP8`（用户指定内网地址），此前是百炼 `qwen3.8-flash` | 按用途覆盖 `base_url`/`api_key`（地址在 `.env`，仓库不写）；vLLM 忽略顶层 `enable_thinking`，照原样发会带着思考跑、小预算下正文为空 | 新增 `llm.models.<用途>.thinking_arg` 决定开关放哪（默认不变），vision 配 `chat_template_kwargs.enable_thinking`；生产读图函数对带文字层的研报读 3 页：平均 9.7 秒，数字对文字层召回 100% / 98.8% / 100% | 2026-12-20 已上线 |
 | 文本模型从 `deepseek-v4.1-flash-1017` 换到 `deepseek-v4.1-flash-1214` | 同系列新版本；六个文本用途在 config 里各写了一行模型名，`.env` 的 `LLM_MODEL` 只管 default | `config.yaml` 六处与 `.env` 的 `LLM_MODEL` 一起改，重启在线服务；服务商 `/models` 列表里有该名字 | 2026-12-18 已上线 |
 | `.env` 设为 `-1017` 后，百炼仍收到旧模型调用 | 用途级模型配置优先用于已命名用途，在线实例也从独立发布目录读取配置 | 同步文本、视觉的用途配置和发布目录，重启在线服务 | 2026-11-20 已验证文本及读图调用 |

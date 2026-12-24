@@ -122,9 +122,10 @@ class Judge:
     def _call_model(self, messages: List[Dict[str, str]]) -> tuple:
         from core.llm import LLMClient
         client = LLMClient(model=self.cfg["model"], purpose="judge", timeout=120.0)
+        from core.llm import _switch_body, _usage_attrs
+        # The switch goes where this client's provider reads it; a small budget only works with thinking off.
         response = client._tracked(stream=False, messages=messages, temperature=0,
-                                   extra_body={"enable_thinking": False}, max_tokens=400)
-        from core.llm import _usage_attrs
+                                   extra_body=_switch_body(client._thinking_arg(), False), max_tokens=400)
         return (response.choices[0].message.content or ""), _usage_attrs(getattr(response, "usage", None))
 
     def key(self, case_id: str, question: str, answer: str) -> str:

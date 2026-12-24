@@ -9,27 +9,27 @@ app:
 llm:
   enable_thinking: true
   max_tokens: 32768
+  thinking_arg: chat_template_kwargs.enable_thinking   # Where the self-hosted vLLM reads the switch; it ignores a top-level enable_thinking
   models:
     default:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214   # Self-hosted vLLM; address and key come from .env (OPENAI_BASE_URL / OPENAI_API_KEY)
     agent:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214
     extract:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214
     translate:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214
       enable_thinking: false      # A body is rendered, not reasoned about
     nl2sql:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214
       enable_thinking: false
       max_tokens: 4096
     analysis:
-      model: deepseek-v4.1-flash-1214
+      model: DeepSeek-V4.1-Flash-1214
       enable_thinking: false      # A file name is read, not reasoned about
     vision:
       model: Qwen4-35B-A3B-FP8   # Self-hosted vLLM; address and key come from .env (LLM_VISION_BASE_URL / LLM_VISION_API_KEY)
       enable_thinking: false
-      thinking_arg: chat_template_kwargs.enable_thinking   # vLLM ignores a top-level enable_thinking
     embedding:
       model: text-embedding-v3
 

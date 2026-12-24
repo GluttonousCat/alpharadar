@@ -176,15 +176,54 @@ def test_a_purpose_can_place_the_thinking_switch_where_its_provider_reads_it(mon
     assert llm._switch_on(explicit, "chat_template_kwargs.enable_thinking")
 
 
+def test_a_provider_wide_switch_placement_reaches_every_purpose_without_its_own(monkeypatch):
+    """One line for the provider; only a purpose whose provider differs says so itself."""
+    values = {"llm.thinking_arg": "chat_template_kwargs.enable_thinking",
+              "llm.models.judge.thinking_arg": "enable_thinking",
+              "llm.models.vision.enable_thinking": False}
+    monkeypatch.setattr(llm, "get_config", lambda: SimpleNamespace(
+        get=lambda key, default=None: values.get(key, default),
+        llm_model_for=lambda purpose: "m", llm_model_override=lambda purpose: {},
+        openai_api_key="key", openai_base_url="http://example.invalid/v1"))
+    assert llm.LLMClient(purpose="agent")._default_kwargs()["extra_body"] == {
+        "chat_template_kwargs": {"enable_thinking": True}}
+    assert llm.LLMClient(purpose="vision")._default_kwargs()["extra_body"] == {
+        "chat_template_kwargs": {"enable_thinking": False}}
+    assert llm.LLMClient(purpose="judge")._default_kwargs()["extra_body"] == {"enable_thinking": True}
+
+
+def test_a_stream_counts_the_reasoning_under_either_field_name(monkeypatch):
+    """vLLM names it reasoning, DashScope reasoning_content; the call record counts both."""
+    from openai.types.chat import ChatCompletionChunk
+
+    ended = []
+    span = SimpleNamespace(input_messages=lambda messages: None, output=lambda value: None,
+                           fail=lambda error: None, set=lambda **attrs: None,
+                           end=lambda **attrs: ended.append(attrs))
+    monkeypatch.setattr(llm.tracing, "start", lambda *args, **kwargs: span)
+
+    def chunk(**delta):
+        return ChatCompletionChunk.model_validate({
+            "id": "c", "object": "chat.completion.chunk", "created": 0, "model": "m",
+            "choices": [{"index": 0, "delta": delta, "finish_reason": None}]})
+
+    for field in ("reasoning", "reasoning_content"):
+        client = client_answered_by(lambda **kwargs: iter([chunk(**{field: "想一想"}), _chunk("答")]), monkeypatch)
+        assert "".join(client.stream("研报正文")) == "答"
+        assert ended[-1]["reasoning_chars"] == 3, field
+
+
 def test_the_shipped_config_keeps_thinking_off_where_text_is_only_read_or_rendered():
     """config.yaml is the one place that decides; this reads it as the service does."""
     from core.config import get_config
 
     get_config()
+    # Both models run on vLLM, which reads the switch from chat_template_kwargs.
+    on = {"chat_template_kwargs": {"enable_thinking": True}}
+    off = {"chat_template_kwargs": {"enable_thinking": False}}
     for factory in (llm.get_translate_llm, llm.get_analysis_llm, llm.get_nl2sql_llm):
-        assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": False}, factory
-    # The vision reader runs on vLLM, which reads the switch from chat_template_kwargs.
-    assert llm.get_vision_llm()._default_kwargs()["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+        assert factory()._default_kwargs()["extra_body"] == off, factory
+    assert llm.get_vision_llm()._default_kwargs()["extra_body"] == off
     for factory in (llm.get_extract_llm, llm.get_agent_llm):
-        assert factory()._default_kwargs()["extra_body"] == {"enable_thinking": True}, factory
+        assert factory()._default_kwargs()["extra_body"] == on, factory
     assert llm.get_translate_llm().purpose == "translate"
