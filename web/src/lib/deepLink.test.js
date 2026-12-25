@@ -39,21 +39,53 @@ test('the 64 character limit applies to each value before encoding', () => {
   assert.equal(buildHash('example', { id, tooLong: id + 'b' }), `#example?id=${id}`)
 })
 
-test('reading and rewriting the same link never pushes another entry', (t) => {
+function mockHistory(t) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
   t.after(() => {
     if (original) Object.defineProperty(globalThis, 'window', original)
     else delete globalThis.window
   })
   const entries = ['#reports']
-  globalThis.window = { location: {
-    get hash() { return entries.at(-1) },
-    set hash(value) { entries.push(value) },
-  } }
+  const state = { scroll: 42 }
+  globalThis.window = {
+    location: {
+      get hash() { return entries.at(-1) },
+      set hash(value) { entries.push(value) },
+    },
+    history: {
+      state,
+      replaceState(next, title, hash) {
+        assert.equal(next, state)
+        assert.equal(title, '')
+        entries[entries.length - 1] = hash
+      },
+    },
+  }
+  return entries
+}
+
+test('reading and rewriting the same link never pushes another entry', (t) => {
+  const entries = mockHistory(t)
   writeLink('reports', {})
   writeLink('reports', { report: 12 })
   const { page, params } = readLink()
   assert.deepEqual(params, { report: '12' })
   writeLink(page, params)
   assert.deepEqual(entries, ['#reports', '#reports?report=12'])
+})
+
+test('tabs push by default and selecting an object replaces only the current entry', (t) => {
+  const entries = mockHistory(t)
+  assert.equal(writeLink('quant', { tab: 'results' }), true)
+  assert.deepEqual(entries, ['#reports', '#quant?tab=results'])
+  assert.equal(writeLink('quant', { tab: 'results', run: 'workspace:7' }, { replace: true }), true)
+  assert.deepEqual(entries, ['#reports', '#quant?tab=results&run=workspace%3A7'])
+})
+
+test('identical links return false without calling either history writer', (t) => {
+  const entries = mockHistory(t)
+  window.history.replaceState = () => assert.fail('unexpected replacement')
+  assert.equal(writeLink('reports', {}, { replace: true }), false)
+  assert.equal(writeLink('reports', {}), false)
+  assert.deepEqual(entries, ['#reports'])
 })

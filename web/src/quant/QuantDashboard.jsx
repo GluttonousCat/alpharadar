@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
+import { readLink, writeLink } from '../lib/deepLink'
 import EquityChart from './EquityChart'
 import TrancheFills from './TrancheFills'
 import useOverflow from './useOverflow'
@@ -207,8 +208,17 @@ function ReportOrigin({ origin }) {
   </section>
 }
 
+function readQuantLink() {
+  const { page, params } = readLink()
+  if (page !== 'quant') return null
+  return ['workspace', 'results'].includes(params.tab) ? params : {}
+}
+
 export default function QuantDashboard() {
-  const [tab, setTab] = useState('workspace')
+  const [tab, setTab] = useState(() => readQuantLink()?.tab || 'workspace')
+  const [linkRun, setLinkRun] = useState('')
+  const [linkedRunId, setLinkedRunId] = useState('')
+  const [invalidLink, setInvalidLink] = useState(false)
   const workspaceTab = useRef(null)
   const [tasks, setTasks] = useState(null)
   const [tasksError, setTasksError] = useState('')
@@ -217,17 +227,51 @@ export default function QuantDashboard() {
   const [runs, setRuns] = useState([])
   const [runsError, setRunsError] = useState('')
   const [platformRevision, setPlatformRevision] = useState(0)
-  const [runId, setRunId] = useState('')
+  const [selectedRunId, setSelectedRunId] = useState('')
+  const runId = linkedRunId || selectedRunId
   const workspaceSelected = runId.startsWith('workspace:')
   const [detail, setDetail] = useState(null)
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(true)
-  const [loadingDetail, setLoadingDetail] = useState(false)
   const [error, setError] = useState('')
 
+  function prepareLink(requested) {
+    setLinkRun(requested)
+    setLinkedRunId('')
+    setInvalidLink(false)
+    if (!requested) return
+    setSelectedRunId('')
+    setDetail(null)
+    setError('')
+  }
+  function refreshResults() {
+    const requested = readQuantLink()?.run
+    if (requested) {
+      if (requested.startsWith('workspace:')) {
+        setTasks(null)
+        setTasksError('')
+      }
+      prepareLink(requested)
+    }
+    setRevision((v) => v + 1)
+  }
   useEffect(() => {
-    if (tab !== 'results') return
+    function syncLink() {
+      const params = readQuantLink()
+      if (!params) return
+      if (params.tab) setTab(params.tab)
+      const requested = params.tab === 'results' ? params.run || '' : ''
+      prepareLink(requested)
+      if (requested) setPage(0)
+    }
+    syncLink()
+    window.addEventListener('hashchange', syncLink)
+    return () => window.removeEventListener('hashchange', syncLink)
+  }, [])
+
+  useEffect(() => {
+    if (tab !== 'results') { setTasks(null); setTasksError(''); return }
     const controller = new AbortController()
     const { signal } = controller
     setTasksError('')
@@ -240,39 +284,72 @@ export default function QuantDashboard() {
   }, [revision, tab, tasksRetry])
 
   useEffect(() => {
-    if (tab !== 'results') return
+    if (tab !== 'results') { setBusy(true); return }
     const controller = new AbortController()
     const { signal } = controller
     setBusy(true); setRunsError('')
     Promise.all([platformApi.quantStrategies({ signal }), platformApi.quantBacktests({ signal })]).then(([catalog, results]) => {
       if (signal.aborted) return
       setStrategies(catalog.data); setRuns(results.data)
-      const activeVersion = catalog.data.find((s) => s.id === 'dual_volume_release')?.version
-      setRunId((current) => current.startsWith('workspace:') || results.data.some((r) => r.run_id === current && !r.diagnostics?.superseded)
-        ? current : preferredRun(results.data, activeVersion)?.run_id || '')
+      setSelectedRunId((current) => current.startsWith('workspace:') || results.data.some((r) => r.run_id === current && !r.diagnostics?.superseded)
+        ? current : '')
     }).catch((e) => { if (!signal.aborted) setRunsError(e.message) }).finally(() => { if (!signal.aborted) setBusy(false) })
     return () => controller.abort()
   }, [revision, tab, platformRevision])
 
   useEffect(() => {
-    if (!runId) { setDetail(null); setLoadingDetail(false); return }
+    if (tab !== 'results' || invalidLink) return
+    if (linkRun) {
+      if (linkRun.startsWith('workspace:') && !tasksError) {
+        if (!tasks) return
+        if (!tasks.some((task) => `workspace:${task.id}` === linkRun && task.status === 'completed')) {
+          setInvalidLink(true)
+          setLinkRun('')
+          return
+        }
+      }
+      setLinkedRunId(linkRun)
+      setLinkRun('')
+    } else if (!linkedRunId && !selectedRunId && !busy && !runsError) {
+      const activeVersion = strategies.find((s) => s.id === 'dual_volume_release')?.version
+      setSelectedRunId(preferredRun(runs, activeVersion)?.run_id || '')
+    }
+  }, [tab, busy, runsError, invalidLink, linkRun, tasks, tasksError, runs, strategies, linkedRunId, selectedRunId])
+
+  useEffect(() => {
+    if (!runId) { setDetail(null); return }
     const controller = new AbortController()
     const { signal } = controller
-    setLoadingDetail(true); setError(''); setDetail(null)
+    setError(''); setDetail(null)
     const load = workspaceSelected ? platformApi.quantWorkspaceResult(runId.slice(10), page * PAGE_SIZE, PAGE_SIZE, { signal }) : platformApi.quantBacktest(runId, page * PAGE_SIZE, PAGE_SIZE, { signal })
-    load.then((r) => { if (!signal.aborted) setDetail(r) }).catch((e) => { if (!signal.aborted) setError(e.message) }).finally(() => { if (!signal.aborted) setLoadingDetail(false) })
+    load.then((r) => { if (!signal.aborted) setDetail(r) }).catch((e) => {
+      if (signal.aborted) return
+      if (e.status === 403 || e.status === 404) {
+        setSelectedRunId('')
+        setLinkedRunId('')
+        setInvalidLink(true)
+      } else setError(e.message)
+    })
     return () => controller.abort()
   }, [runId, page, revision, workspaceSelected])
 
   const names = Object.fromEntries(strategies.map((s) => [s.id, s.name]))
+  function selectTab(next) {
+    setTab(next)
+    prepareLink('')
+    writeLink('quant', { tab: next })
+  }
   function selectReport(id) {
+    setTab('results')
+    prepareLink('')
+    setSelectedRunId(id)
+    writeLink('quant', { tab: 'results', run: id }, { replace: true })
     if (id === runId && page === 0) return
-    setDetail(null); setError(''); setPage(0); setRunId(id)
+    setDetail(null); setError(''); setPage(0)
   }
   function viewTask(task) {
     if (task?.status !== 'completed') return
     selectReport(`workspace:${task.id}`)
-    setTab('results')
   }
   const selectedTask = tasks?.find((task) => `workspace:${task.id}` === runId)
   const personal = isPersonalReport(runId, detail)
@@ -313,18 +390,22 @@ export default function QuantDashboard() {
     <header className="page-head">
       <div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>
       {tab === 'results' && <div className="page-actions">
-        <button className="btn ghost" disabled={busy} onClick={() => setRevision((v) => v + 1)}>{busy ? '读取中…' : '刷新结果'}</button>
+        <button className="btn ghost" disabled={busy} onClick={refreshResults}>{busy ? '读取中…' : '刷新结果'}</button>
         {workspaceSelected && <button className="btn ghost" onClick={() => { selectReport(''); setPlatformRevision((v) => v + 1) }}>查看平台策略研究</button>}
       </div>}
     </header>
     <nav className="page-tabs" aria-label="量化工作区">
-      <button ref={workspaceTab} aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}>创作策略</button>
-      <button aria-pressed={tab === 'results'} onClick={() => setTab('results')}>回测报告</button>
+      <button ref={workspaceTab} aria-pressed={tab === 'workspace'} onClick={() => selectTab('workspace')}>创作策略</button>
+      <button aria-pressed={tab === 'results'} onClick={() => selectTab('results')}>回测报告</button>
     </nav>
 
     <div hidden={tab !== 'workspace'}><StrategyWorkspace active={tab === 'workspace'} onView={viewTask} /></div>
     {tab === 'results' && <>
     {error && <div className="quant-notice error" role="alert">{error}</div>}
+    {invalidLink && <div className="quant-notice error" role="alert">
+      链接指向的回测报告已失效或无权查看。
+      <button className="btn ghost" onClick={() => selectReport('')}>回到列表</button>
+    </div>}
     {detail && (personal
       ? <div className="quant-notice">本次结果来自你在创作策略页提交的任务，按提交时的冻结配置计算，不代表平台策略。</div>
       : <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>)}
@@ -333,7 +414,7 @@ export default function QuantDashboard() {
         <div className="quant-section-title"><h2 id="quant-mine-heading">我的回测</h2><span>你在创作策略页提交的任务 · 结果按提交时的冻结配置</span></div>
         <TaskPicker tasks={tasks} error={tasksError} selectedTask={selectedTask} onView={viewTask}
           onRetry={() => setTasksRetry((v) => v + 1)}
-          onCreate={() => { setTab('workspace'); workspaceTab.current?.focus() }} />
+          onCreate={() => { selectTab('workspace'); workspaceTab.current?.focus() }} />
       </section>
       <section className="quant-source-group" aria-labelledby="quant-platform-heading">
         <div className="quant-section-title"><h2 id="quant-platform-heading">平台策略研究</h2><span>平台发布的冻结研究报告，与你的策略无关</span></div>
@@ -341,12 +422,13 @@ export default function QuantDashboard() {
         <label className="quant-source-label">回测版本与股票池 <select className="quant-source-select" value={workspaceSelected ? '' : runId} onChange={(e) => selectReport(e.target.value)}>
         {workspaceSelected && <option value="" disabled>未选择平台报告</option>}
         {!runId && <option value="" disabled>请选择历史报告</option>}
+         {linkedRunId && !workspaceSelected && !runs.some((r) => r.run_id === linkedRunId) && <option value={linkedRunId} disabled>链接指向的报告（不在当前列表中）</option>}
         {runs.map((r) => <option key={r.run_id} value={r.run_id}>{r.strategy_version} · {reportLabel(r)}{r.strategy_version === 'v1.2' && (r.diagnostics?.allocation_revision ? ' · 行业领先与缺口守稳' : ' · 原筛选基线')}{r.end_date && ` · ${r.end_date}`}{r.diagnostics?.superseded && ' · 已替代'}</option>)}
         </select></label>
-        {!runs.length && !busy && !runsError && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
+         {!runs.length && !busy && !runsError && (!linkedRunId || workspaceSelected) && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
       </section>
     </div>
-    {((busy && !workspaceSelected) || loadingDetail) && !detail && <ReportSkeleton />}
+     {!detail && !invalidLink && !error && (busy || linkRun || runId) && <ReportSkeleton />}
       {detail && <>
         <div className="quant-section-title"><h2>{(personal && detail.workspace_spec.name) || names[detail.strategy_id] || reportLabel(detail)} · {period(detail.timeframe)}</h2><span>{origin.range} · {mode(detail.universe_mode)}</span></div>
         <ReportOrigin origin={origin} />

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { platformApi } from '../platformApi'
 import { previewQuestion, takePending } from '../lib/storage'
 import { trendScreenAccess } from '../lib/capabilities'
+import { readLink, writeLink } from '../lib/deepLink'
 import { startPolling } from '../lib/polling'
 import TrendChart from './TrendChart'
 import MarketBreadth from './MarketBreadth'
@@ -41,6 +42,16 @@ const SignalTracking = lazy(() => import('./SignalTracking'))
 const IntradayWatch = lazy(() => import('./IntradayWatch'))
 const ClosingReview = lazy(() => import('./ClosingReview'))
 const LimitBoard = lazy(() => import('./LimitBoard'))
+const publicSections = ['limits', 'review']
+const restrictedSections = ['screen', 'tracking', 'intraday']
+const stockCode = /^[0-9]{6}\.(SH|SZ|BJ)$/
+const snapshotDate = /^\d{4}-\d{2}-\d{2}$/
+
+function readMarketLink() {
+  const { page, params } = readLink()
+  if (page !== 'market') return null
+  return params
+}
 
 // One list entry. Selecting a stock or starring one re-renders only the rows it changes.
 const StockRow = memo(function StockRow({ row: r, selected, starred, industries, onSelect, onToggleStar }) {
@@ -66,7 +77,13 @@ export default function StockDashboard({ user }) {
   // Screening, signal tracking and the intraday watch stay with the super admin until their
   // logic is redesigned together with the quant strategy; other accounts get the two public tabs.
   const strategyOwner = trendScreenAccess(user) === 'allowed'
-  const [section, setSection] = useState(strategyOwner ? 'screen' : 'limits')
+  const [section, setSection] = useState(() => {
+    const requested = readMarketLink()?.section
+    if (publicSections.includes(requested) || (strategyOwner && restrictedSections.includes(requested))) return requested
+    return strategyOwner ? 'screen' : 'limits'
+  })
+  const [screenLink, setScreenLink] = useState(null)
+  const [jumpNotice, setJumpNotice] = useState('')
   const [snapshot, setSnapshot] = useState(null)
   const [freshness, setFreshness] = useState(null)
   const [industries, setIndustries] = useState({})
@@ -85,6 +102,10 @@ export default function StockDashboard({ user }) {
   const [visibleCount, setVisibleCount] = useState(250)
   const [board, setBoard] = useState('')
   const SCREEN_TIMEFRAME = mtfMode ? '1D' : '60F'
+  const meta = snapshot?.metadata
+  const viewMeta = meta?.timeframes?.[SCREEN_TIMEFRAME] || meta
+  const viewAsOf = viewMeta?.as_of || snapshot?.as_of
+  const currentDate = viewAsOf?.slice(0, 10)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -176,16 +197,61 @@ export default function StockDashboard({ user }) {
     setLookup(null)
     setLookupText('')
   }, [])
-  const selectStock = useCallback((next) => {
+  useEffect(() => {
+    function syncLink() {
+      const params = readMarketLink()
+      if (!params) return
+      const { section: next, code, as_of } = params
+      setScreenLink(null)
+      if (!publicSections.includes(next) && !restrictedSections.includes(next)) return
+      if (!strategyOwner && restrictedSections.includes(next)) {
+        setJumpNotice('当前账号未开放趋势筛选，无法打开链接指向的视图。')
+        writeLink('market', {}, { replace: true })
+        return
+      }
+      setJumpNotice('')
+      setSection(next)
+      if (next !== 'screen') return
+      const pendingCode = stockCode.test(code) ? code : ''
+      if (pendingCode) clearLookup()
+      setScreenLink({ pendingCode, asOf: snapshotDate.test(as_of) ? as_of : '' })
+    }
+    syncLink()
+    window.addEventListener('hashchange', syncLink)
+    return () => window.removeEventListener('hashchange', syncLink)
+  }, [strategyOwner, clearLookup])
+
+  function selectSection(next) {
+    setSection(next)
+    writeLink('market', { section: next, as_of: next === 'screen' ? currentDate : undefined })
+  }
+  function dismissLink() {
+    if (screenLink?.previousMode) setMode(screenLink.previousMode)
+    setScreenLink(null)
+    writeLink('market', { section }, { replace: true })
+  }
+  function clearListSwitchNotice() {
+    setScreenLink((link) => link?.previousMode ? { ...link, previousMode: undefined } : link)
+  }
+  function changeListMode(next) {
+    clearListSwitchNotice()
+    setMode(next)
+  }
+  const chooseStock = useCallback((next) => {
     clearLookup()
     setCode(next)
+    setScreenLink({ asOf: currentDate })
+    writeLink('market', { section: 'screen', code: next, as_of: currentDate }, { replace: true })
+  }, [clearLookup, currentDate])
+  const selectStock = useCallback((next) => {
+    chooseStock(next)
     // Only a deliberate selection in a stacked layout moves the reader to the chart.
     const panel = detailRef.current
     if (panel?.querySelector('.trend-back')?.getClientRects().length) {
       panel.focus({ preventScroll: true })
       panel.scrollIntoView({ block: 'start' })
     }
-  }, [clearLookup])
+  }, [chooseStock])
   function backToList() {
     const row = listRef.current?.querySelector('[aria-current="true"]')
     row?.focus({ preventScroll: true })
@@ -199,8 +265,7 @@ export default function StockDashboard({ user }) {
     const next = visible[Math.min(visible.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))]
     if (!next) return
     e.preventDefault()
-    clearLookup()
-    setCode(next.ts_code)
+    chooseStock(next.ts_code)
     listRef.current?.querySelector(`[data-code="${next.ts_code}"]`)?.focus()
   }
   // Once the open chart has loaded, fetch the neighbours' charts in the background.
@@ -216,14 +281,31 @@ export default function StockDashboard({ user }) {
     return () => clearTimeout(timer)
   }, [section, code, runId, chartTimeframe, chartRevision, chartBusy, rows])
   useEffect(() => {
+    // Resolve a link once, before the list's automatic selection. Later filters stay local.
+    if (screenLink?.pendingCode && snapshot) {
+      const at = rows.findIndex((r) => r.ts_code === screenLink.pendingCode)
+      // A copied row may come from “全部” instead of the initial candidate list.
+      if (at < 0 && mode === 'candidate' && !filterCount && !query.trim() && !deferredQuery.trim() && !lookupText.trim()
+        && snapshot.data?.some((r) => r.ts_code === screenLink.pendingCode && meetsDisplayScore(r))) {
+        setScreenLink({ ...screenLink, previousMode: mode })
+        setMode('all')
+        return
+      }
+      setScreenLink({ asOf: screenLink.asOf, previousMode: screenLink.previousMode, missing: at < 0 })
+      if (at >= 0) {
+        setVisibleCount((count) => Math.max(count, at + 1))
+        setCode(screenLink.pendingCode)
+        return
+      }
+    }
     if (rows.length && !rows.some((r) => r.ts_code === code)) setCode(rows[0].ts_code)
     if (!rows.length) setCode('')
-  }, [rows, code])
+  }, [rows, code, screenLink, snapshot, mode, filterCount, query, deferredQuery, lookupText])
   const toggleStar = useCallback((value) => setStars((old) => old.includes(value) ? old.filter((s) => s !== value) : [...old, value]), [])
   useEffect(() => {
     try { localStorage.setItem(starKey, JSON.stringify(stars)) } catch { /* Browsing remains usable if storage is unavailable. */ }
   }, [starKey, stars])
-  const [jumpNotice, setJumpNotice] = useState('')
+  const dateMismatch = screenLink?.asOf && currentDate && screenLink.asOf !== currentDate
   const [chatNotice, setChatNotice] = useState('')
   const askChat = useCallback((row, trigger) => {
     const question = `${row.name}（${row.ts_code}）当前的结构、筛选依据和主要风险是什么？`
@@ -246,6 +328,7 @@ export default function StockDashboard({ user }) {
       if (!strategyOwner) { setJumpNotice(`当前账号未开放趋势筛选，无法查看 ${pending.ts_code} 的走势。`); return }
       const target = normalizeLookupTerm(pending.ts_code)
       setJumpNotice('')
+      setScreenLink(null)
       setLookupText(target)
       setLookup({ ts_code: target })
       setSection('screen')
@@ -275,11 +358,9 @@ export default function StockDashboard({ user }) {
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }))
     const a = document.createElement('a'); a.href = url; a.download = `${SCREEN_TIMEFRAME}筛选_${viewAsOf.slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url)
   }
-  const meta = snapshot?.metadata
   const dualMode = mtfMode || meta?.config?.selection_mode === 'dual'
   const earlyMode = meta?.config?.selection_mode === 'dual' || meta?.config?.selection_mode === 'early'
-  const viewMeta=meta?.timeframes?.[SCREEN_TIMEFRAME] || meta
-  const viewAsOf=viewMeta?.as_of || snapshot?.as_of
+
   const releaseNotice = snapshot && pendingReleaseNotice(snapshot, dateLabel(viewAsOf))
   const chartAsOf=meta?.timeframes?.[chartTimeframe]?.as_of || snapshot?.as_of
   const metrics = selected?.metrics
@@ -305,8 +386,17 @@ export default function StockDashboard({ user }) {
         </button>
       </div>}
     </header>
-    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能">{strategyOwner && <><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => setSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => setSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => setSection('intraday')}>盘中观察</button></>}<button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => setSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => setSection('review')}>盘后解读</button></nav>
+    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能">{strategyOwner && <><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => selectSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => selectSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => selectSection('intraday')}>盘中观察</button></>}<button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => selectSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => selectSection('review')}>盘后解读</button></nav>
     {jumpNotice && <div className="trend-notice error" role="alert" style={{ fontSize: 13 }}>{jumpNotice}</div>}
+    {section === 'screen' && screenLink?.previousMode && <div className="trend-notice" role="status">
+      <span>链接指向的个股不在默认候选名单中，已切换到「全部」名单。</span>
+      <button className="btn ghost" onClick={dismissLink}>回到列表</button>
+    </div>}
+    {section === 'screen' && (screenLink?.missing || dateMismatch) && <div className="trend-notice error" role="alert">
+      {screenLink.missing && <span>链接指向的个股不在当前快照中。</span>}
+      {dateMismatch && <span>链接指向 {screenLink.asOf} 的快照，当前展示 {currentDate} 的快照。</span>}
+      <button className="btn ghost" onClick={dismissLink}>回到列表</button>
+    </div>}
     {section === 'review' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘后解读…</div>}><ClosingReview revision={snapshot?.run_id} /></Suspense> : section === 'limits' ? <Suspense fallback={<div className="trend-placeholder">正在打开涨停看板…</div>}><LimitBoard /></Suspense> : section === 'intraday' ? <Suspense fallback={<div className="trend-placeholder">正在打开盘中观察…</div>}>
       <IntradayWatch industries={industries} query={intradayQuery} onQueryChange={setIntradayQuery}
         actions={intradayActions} snapshotBusy={busy} snapshotError={error} refreshSnapshot={refreshSnapshot} />
@@ -340,10 +430,12 @@ export default function StockDashboard({ user }) {
         <aside className="trend-stock-panel">
           <StockLookup runId={runId} inputRef={lookupInput} value={lookupText}
             onChange={(text) => {
+              clearListSwitchNotice()
               setLookupText(text)
               if (!normalizeLookupTerm(text)) setLookup(null)
             }}
             onSelect={(item) => {
+              clearListSwitchNotice()
               setLookup({ ...item, runId })
               setLookupText(item.ts_code)
               const panel = detailRef.current
@@ -356,7 +448,7 @@ export default function StockDashboard({ user }) {
           <div className="trend-filter-bar">
             <div className="trend-search">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="m15 15 6 6" /></svg>
-              <input id="trend-list-filter" type="search" aria-label="本名单内搜索股票" placeholder="名称 / 代码 / 行业（本名单内）" title="只筛选当前名单；查全池个股请用上方「全池查个股」" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input id="trend-list-filter" type="search" aria-label="本名单内搜索股票" placeholder="名称 / 代码 / 行业（本名单内）" title="只筛选当前名单；查全池个股请用上方「全池查个股」" value={query} onChange={(e) => { clearListSwitchNotice(); setQuery(e.target.value) }} />
             </div>
             <button className="trend-filter-toggle" aria-expanded={filtersOpen} aria-controls="stock-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
               筛选{filterCount > 0 && ` · ${filterCount}`}
@@ -365,12 +457,12 @@ export default function StockDashboard({ user }) {
             <button className="trend-export" onClick={exportCsv} title="导出当前筛选" aria-label="导出当前筛选"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg></button>
           </div>
           <div id="stock-filters" className={`trend-filters${filtersOpen ? ' open' : ''}`}>
-            <select aria-label="指数成分池" value={index} onChange={(e) => setIndex(e.target.value)}><option value="">全部股票</option>{Object.entries(INDICES).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select>
-            <select aria-label="上市板块" value={board} onChange={e => setBoard(e.target.value)}><option value="">全部板块</option>{(meta.config.universe_scope === 'sh_sz_non_st' ? ['主板', '创业板', '科创板'] : ['主板', '创业板', '科创板', '北交所']).map(b => <option key={b} value={b}>{b}{meta.boards?.[b] != null ? ` · ${meta.boards[b]}` : ''}</option>)}</select>
-            {(dualMode || freshMode || riskMode) && <select aria-label="机会类型" value={pattern} onChange={e=>setPattern(e.target.value)}><option value="">趋势回调 / 底部反转 · 全部</option><option value="trend_pullback">↑ 趋势回调（含首次与后续）</option><option value="base_rebound">■ 底部反转（含阴跌 / 深坑修复）</option></select>}
+            <select aria-label="指数成分池" value={index} onChange={(e) => { clearListSwitchNotice(); setIndex(e.target.value) }}><option value="">全部股票</option>{Object.entries(INDICES).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select>
+            <select aria-label="上市板块" value={board} onChange={(e) => { clearListSwitchNotice(); setBoard(e.target.value) }}><option value="">全部板块</option>{(meta.config.universe_scope === 'sh_sz_non_st' ? ['主板', '创业板', '科创板'] : ['主板', '创业板', '科创板', '北交所']).map(b => <option key={b} value={b}>{b}{meta.boards?.[b] != null ? ` · ${meta.boards[b]}` : ''}</option>)}</select>
+            {(dualMode || freshMode || riskMode) && <select aria-label="机会类型" value={pattern} onChange={(e) => { clearListSwitchNotice(); setPattern(e.target.value) }}><option value="">趋势回调 / 底部反转 · 全部</option><option value="trend_pullback">↑ 趋势回调（含首次与后续）</option><option value="base_rebound">■ 底部反转（含阴跌 / 深坑修复）</option></select>}
           </div>
           {freshMode && <p className="trend-list-note">{meta.parent_context_version ? '先看日K母趋势，再看60F局部触发；观察标记不等于入场确认。' : riskMode ? '底部反转与趋势回调分别观察；以结构失效距离衡量风险，首次与后续回调保留细分。' : '观察阴跌 / 深坑后的早期反转；观察标记不代表已经确认底部。'}</p>}
-          <div className="trend-tabs" role="group" aria-label="名单类型">{[['candidate', (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', '观察'], ['star', '自选'], ['all', '全部']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} aria-pressed={mode === key} onClick={() => setMode(key)}>{label}{key === 'star' ? ` ${stars.length}` : ''}</button>)}</div>
+          <div className="trend-tabs" role="group" aria-label="名单类型">{[['candidate', (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', '观察'], ['star', '自选'], ['all', '全部']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} aria-pressed={mode === key} onClick={() => changeListMode(key)}>{label}{key === 'star' ? ` ${stars.length}` : ''}</button>)}</div>
           <div className="trend-list-heading"><span><ScreenVersionBadge version={snapshot.version} /> <span>{rows.length} 只 · {meta.config.selection_mode === 'resonance' ? `＞${meta.tracking_min_score}` : `≥${MIN_DISPLAY_SCORE}`}分</span></span></div>
           <div className="trend-stock-list" ref={listRef} onKeyDown={onListKeyDown} aria-busy={query !== deferredQuery} title="选中股票后可用 ↑/↓ 切换">
             {rows.slice(0, visibleCount).map((r) => <StockRow key={r.ts_code} row={r} selected={code === r.ts_code} starred={stars.includes(r.ts_code)}
@@ -443,7 +535,7 @@ export default function StockDashboard({ user }) {
               <p role="status">{emptyState.kind === 'filtered' ? '当前筛选条件下没有可展示的股票，右侧因此为空。' : emptyState.message}</p>
               {emptyState.kind === 'filtered' && <div className="trend-guide-actions">
                 {filterCount > 0 && <button className="btn ghost" onClick={() => { setIndex(''); setBoard(''); setPattern('') }}>清除 {filterCount} 个筛选条件</button>}
-                {mode !== 'all' && <button className="btn ghost" onClick={() => setMode('all')}>切换到「全部」名单</button>}
+                {mode !== 'all' && <button className="btn ghost" onClick={() => changeListMode('all')}>切换到「全部」名单</button>}
                 {query.trim() && <button className="btn ghost" onClick={() => setQuery('')}>清空搜索</button>}
               </div>}
             </div>}

@@ -28,9 +28,10 @@ export function readLink() {
   return parseHash(window.location.hash)
 }
 
-export function writeLink(page, params) {
+export function writeLink(page, params, { replace = false } = {}) {
   const hash = buildHash(page, params)
   if (window.location.hash === hash) return false
-  window.location.hash = hash
+  if (replace) window.history.replaceState(window.history.state, '', hash)
+  else window.location.hash = hash
   return true
 }
