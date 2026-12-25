@@ -842,7 +842,7 @@ export default function Reports({ visible = true, theme }) {
             <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading} aria-labelledby="reports-heading">
               <thead>
                 <tr>
-                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">主题</th><th scope="col">证券</th><th scope="col">行业</th><th scope="col">地区</th>
+                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">主题</th><th scope="col">行业</th><th scope="col">地区</th>
                   <th scope="col">市场</th><th scope="col">发布日期</th><th scope="col">状态</th><th scope="col">操作</th>
                 </tr>
               </thead>
@@ -850,7 +850,7 @@ export default function Reports({ visible = true, theme }) {
                 {items.map((r) => {
                   const done = r.analysis_status === 'done'
                   const canAnalyze = !done && r.analysis_status !== 'no_llm'
-                  const { topic, securities } = reportSubjects(r)
+                  const { topic } = reportSubjects(r)
                   const market = r.market?.trim()
                   return <tr key={r.report_id} onClick={(event) => {
                     event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
@@ -866,7 +866,6 @@ export default function Reports({ visible = true, theme }) {
                     </td>
                     <td>{reportValue(r.org_name?.trim())}</td>
                     <td>{reportValue(topic)}</td>
-                    <td>{reportValue(securities)}</td>
                     <td>{reportValue(r.industry?.trim())}</td>
                     <td>{reportValue(r.region?.trim())}</td>
                     <td>{market
