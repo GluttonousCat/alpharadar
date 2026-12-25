@@ -11,8 +11,17 @@
 .reports-page .control :is(select, input):focus { border-color: var(--accent-soft); box-shadow: var(--focus-ring); }
 .reports-page input::placeholder { color: var(--text-dim); opacity: 1; }
 .report-search { width: clamp(220px, 22vw, 320px); }
+.report-filters { flex: 0 0 100%; min-width: 0; }
+.report-more-filters { margin-top: 6px; font-size: 13px; }
+.report-more-filters summary { width: fit-content; padding: 8px 0; color: var(--accent-soft); cursor: pointer; }
+.report-extra-controls { padding-block: 4px; }
+.report-extra-controls .control :is(select, input) { max-width: 100%; }
+.report-filter-org input { width: 220px; }
+.report-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-2); }
+.report-date-presets, .report-draft, .report-applied { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .report-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 32px; margin-bottom: 8px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
-.report-draft { margin-left: 10px; color: var(--gold); }
+.report-draft { font-size: 13px; color: var(--gold); }
+.report-summary .report-filter-chip { min-width: 0; max-width: 100%; white-space: normal; text-align: left; }
 .report-reset { border: 0; background: none; font: inherit; color: var(--accent-soft); padding: 6px 0; cursor: pointer; }
 .report-reset:hover, .report-open:hover { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
 .report-unclassified { flex: 0 0 100%; min-width: 0; font-size: 13px; }
@@ -245,7 +254,12 @@ table.grid.report-table th:nth-child(1) { text-align: center; }
 }
 @media (max-width: 700px) {
   .reports-page :is(button, input, select, summary, .btn.sm),
-  .reports-page .control :is(input, select) { min-height: 44px; }
+  .reports-page .control :is(input, select), .reports-page .controls .btn { min-height: 44px; }
+  .report-more-filters, .report-extra-controls, .report-filter-org input { width: 100%; }
+  .report-more-filters summary { padding-block: 12px; }
+  .report-draft { grid-column: 1 / -1; }
+  .report-filter-org { flex-basis: 100%; }
+  .reports-page .report-draft .btn { width: auto; }
   .reports-page .modal-close { min-width: 44px; }
 }
 .report-skeleton { display: grid; gap: 1px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--border); }

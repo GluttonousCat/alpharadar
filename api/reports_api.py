@@ -42,7 +42,7 @@ async def list_reports(
     ts_code: Optional[str] = None,
     keyword: Optional[str] = None,
     source: Optional[str] = None,
-    analysis: Optional[str] = None,  # done / pending / all
+    analysis: Optional[str] = None,  # done / pending / failed / all
     market: Optional[
         str
     ] = None,  # A-shares / US stocks / HK stocks / macro / commodity / industry / other
@@ -54,22 +54,33 @@ async def list_reports(
     page: int = 1,
     page_size: int = 20,
     current: TokenPayload = Depends(get_current_user),
+    org: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    date_basis: str = "publish",
 ) -> Dict[str, Any]:
-    return await asyncio.to_thread(
-        catalog.list_reports,
-        ts_code=ts_code,
-        keyword=keyword,
-        source=source,
-        analysis=analysis,
-        market=market,
-        industry=industry,
-        region=region,
-        commodity=commodity,
-        theme=theme,
-        target=target,
-        page=page,
-        page_size=page_size,
-    )
+    try:
+        return await asyncio.to_thread(
+            catalog.list_reports,
+            ts_code=ts_code,
+            keyword=keyword,
+            source=source,
+            analysis=analysis,
+            market=market,
+            industry=industry,
+            region=region,
+            commodity=commodity,
+            theme=theme,
+            target=target,
+            page=page,
+            page_size=page_size,
+            org=org,
+            date_from=date_from,
+            date_to=date_to,
+            date_basis=date_basis,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @reports_router.get("/tags")

@@ -20,7 +20,31 @@ import './reports/reports.css'
 const REPORTS_THEME = 'alpha:reports-theme'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
-const INITIAL_FILTERS = { keyword: '', ts_code: '', analysis: 'all', market: 'all' }
+const STATUS_LABEL = { all: '全部状态', done: ANALYSIS_LABEL.done, pending: ANALYSIS_LABEL.none, failed: ANALYSIS_LABEL.failed }
+const DATE_LABEL = { publish: '发布日期', created: '入库日' }
+const INITIAL_FILTERS = {
+  keyword: '', ts_code: '', analysis: 'all', market: 'all',
+  org: '', industry: '', date_basis: 'publish', date_from: '', date_to: '',
+}
+
+function normalizeFilters(filters) {
+  return { ...filters, keyword: filters.keyword.trim(), ts_code: filters.ts_code.trim().toUpperCase(), org: filters.org.trim() }
+}
+
+function localDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function dateFilterLabel(filters) {
+  const { date_basis, date_from, date_to } = filters
+  const label = DATE_LABEL[date_basis]
+  if (date_from && date_to) return `${label} ${date_from} 至 ${date_to}`
+  if (date_from) return `${label} 自 ${date_from} 起`
+  if (date_to) return `${label} 截至 ${date_to}`
+  return date_basis === 'created' ? label : ''
+}
 
 function sourceLabel(row) {
   return `${row.source || '来源未知'} · ${row.report_type || '类型未知'}`
@@ -32,13 +56,16 @@ function pagesLabel(row) {
 
 function reportRowState(row) {
   const done = row.analysis_status === 'done'
+  const failed = row.analysis_status === 'failed'
+  const noModel = row.analysis_status === 'no_llm'
   const org = row.org_name?.trim()
   const target = row.target?.trim()
   const known = [org && `机构 ${org}`, target && `标的 ${target}`].filter(Boolean).join(' · ')
-  const note = row.extraction_status === 'failed'
-    ? '提取失败，可重新分析'
-    : known || (done ? '' : '待提取机构与标的')
-  return { done, org, target, note }
+  let note = done ? known : '待提取机构与标的'
+  if (row.extraction_status === 'failed') note = '提取失败，可重新分析'
+  if (noModel) note = '未配置分析模型，暂不能分析'
+  if (failed) note = 'AI 分析失败，可重试'
+  return { done, org, target, note, analysisAction: done || noModel ? null : failed ? '重试分析' : 'AI 分析' }
 }
 
 function ReportRowDownload({ reportId }) {
@@ -376,18 +403,27 @@ export default function Reports({ visible = true }) {
   const [unclassified, setUnclassified] = useState(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const [keyword, setKeyword] = useState('')
-  const [code, setCode] = useState('')
   const [comparison, setComparison] = useState(null)
   const [matchMode, setMatchMode] = useState(null)
   const [filters, setFilters] = useState(INITIAL_FILTERS)
+  const [draft, setDraft] = useState(INITIAL_FILTERS)
+  const [statusCounts, setStatusCounts] = useState(null)
+  const [loadIndustries, setLoadIndustries] = useState(false)
+  const [industryOptions, setIndustryOptions] = useState(null)
   const { analysis, market } = filters
+  const normalizedDraft = normalizeFilters(draft)
+  const draftCount = Object.keys(INITIAL_FILTERS).filter(key => normalizedDraft[key] !== filters[key]).length
+  const invalidRange = Boolean(draft.date_from && draft.date_to && draft.date_from > draft.date_to)
+  const dateLabel = dateFilterLabel(filters)
   const applied = [
-    filters.keyword && ((matchMode ? matchMode === 'report_id' : /^#?\d+$/.test(filters.keyword))
-      ? `编号精确匹配 #${filters.keyword.replace(/^#/, '')}` : `标题、作者或机构模糊匹配“${filters.keyword}”`),
-    filters.ts_code && `证券代码 ${filters.ts_code}`,
-    analysis !== 'all' && (analysis === 'done' ? '已分析' : '未分析'),
-    market !== 'all' && MARKET_LABEL[market],
+    filters.keyword && { keys: ['keyword'], label: (matchMode ? matchMode === 'report_id' : /^#?\d+$/.test(filters.keyword))
+      ? `编号精确匹配 #${filters.keyword.replace(/^#/, '')}` : `标题、作者或机构模糊匹配“${filters.keyword}”` },
+    filters.ts_code && { keys: ['ts_code'], label: `证券代码 ${filters.ts_code}` },
+    analysis !== 'all' && { keys: ['analysis'], label: `状态 ${STATUS_LABEL[analysis]}` },
+    market !== 'all' && { keys: ['market'], label: `市场 ${MARKET_LABEL[market]}` },
+    filters.org && { keys: ['org'], label: `机构 ${filters.org}` },
+    filters.industry && { keys: ['industry'], label: `行业 ${filters.industry}` },
+    dateLabel && { keys: ['date_basis', 'date_from', 'date_to'], label: dateLabel },
   ].filter(Boolean)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -399,6 +435,7 @@ export default function Reports({ visible = true }) {
   const analysisRef = useRef(null)
   const closeAnalysis = useRef(null)
   const listRequest = useRef(null)
+  const listSequence = useRef(0)
   const reloadList = useRef(null)
   const detailRequest = useRef(null)
   const openDetailId = useRef(null)
@@ -411,21 +448,24 @@ export default function Reports({ visible = true }) {
 
   const load = async (p, next = filters) => {
     reloadList.current = () => load(p, next)
+    const sequence = ++listSequence.current
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
+    const isCurrent = () => sequence === listSequence.current && !controller.signal.aborted
     setLoading(true)
     setUnclassified(null)
     setError(null)
     try {
       const params = {
-        keyword: next.keyword || undefined, analysis: next.analysis === 'all' ? undefined : next.analysis,
-        ts_code: next.ts_code || undefined,
+        ...next,
+        analysis: next.analysis === 'all' ? undefined : next.analysis,
         market: next.market === 'all' ? undefined : next.market,
+        date_basis: dateFilterLabel(next) ? next.date_basis : undefined,
         page: p, page_size: pageSize,
       }
       const res = await platformApi.reports(params, { signal: controller.signal })
-      if (controller.signal.aborted) return
+      if (!isCurrent()) return
       setItems(res.items || [])
       if (next.market !== 'all' && res.market_unclassified_count > 0) {
         setUnclassified({
@@ -434,12 +474,13 @@ export default function Reports({ visible = true }) {
         })
       }
       setMatchMode(res.match_mode)
+      setStatusCounts(res.status_counts)
       setTotal(res.total || 0)
       setPage(p)
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message)
+      if (isCurrent()) setError(e.message)
     } finally {
-      if (!controller.signal.aborted) setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }
 
@@ -448,6 +489,15 @@ export default function Reports({ visible = true }) {
     if (reloadList.current) reloadList.current()
     else load(1)
   }, []) // eslint-disable-line
+  useEffect(() => {
+    if (!loadIndustries) return
+    const controller = new AbortController()
+    platformApi.reportTags({ signal: controller.signal }).then(
+      data => { if (!controller.signal.aborted) setIndustryOptions(data.industries || []) },
+      () => { if (!controller.signal.aborted) setIndustryOptions(false) },
+    )
+    return () => controller.abort()
+  }, [loadIndustries])
   useEffect(() => () => {
     listRequest.current?.abort()
     detailRequest.current?.abort()
@@ -460,8 +510,11 @@ export default function Reports({ visible = true }) {
   const canJump = !loading && Number.isInteger(jumpPage) && jumpPage >= 1 && jumpPage <= pages && jumpPage !== page
 
   // Chat can pass a keyword and a security code through reports:pending.
-  const searchRef = useRef(null)
-  searchRef.current = search
+  const applyHandoff = useEffectEvent((pending) => {
+    const next = normalizeFilters({ ...filters, ...pending })
+    setDraft(next)
+    applyFilters(next)
+  })
   useEffect(() => {
     const take = () => {
       const result = takePending('reports:pending')
@@ -470,25 +523,51 @@ export default function Reports({ visible = true }) {
       if (!raw) return
       let pending
       try { pending = JSON.parse(raw) } catch { return }
-      const keyword = pending?.keyword || ''
+      const keyword = typeof pending?.keyword === 'string' ? pending.keyword : ''
       const tsCode = typeof pending?.ts_code === 'string' ? pending.ts_code.trim().toUpperCase() : ''
       if (!keyword && !tsCode) return
-      searchRef.current?.({ keyword, ts_code: tsCode })
+      applyHandoff({ keyword, ts_code: tsCode })
     }
     take()
     window.addEventListener('reports:pending', take)
     return () => window.removeEventListener('reports:pending', take)
   }, [])
 
-  function search(update = {}) {
-    const next = { ...filters, keyword: keyword.trim(), ts_code: code.trim().toUpperCase(), ...update }
+  function applyFilters(next) {
     setFilters(next)
     setMatchMode(null)
-    setKeyword(next.keyword)
-    setCode(next.ts_code)
+    setPage(1)
     setJumpInput('')
     setItems([])
     load(1, next)
+  }
+
+  function search() {
+    if (invalidRange) return
+    setDraft(normalizedDraft)
+    applyFilters(normalizedDraft)
+  }
+
+  function updateDraft(key, value) {
+    setDraft(current => ({ ...current, [key]: value }))
+  }
+
+  function setDatePreset(days) {
+    const today = new Date()
+    const start = new Date(today)
+    start.setDate(days ? today.getDate() - days + 1 : 1)
+    setDraft(current => ({ ...current, date_from: localDate(start), date_to: localDate(today) }))
+  }
+
+  function removeFilter(keys) {
+    const reset = Object.fromEntries(keys.map(key => [key, INITIAL_FILTERS[key]]))
+    setDraft(current => ({ ...current, ...reset }))
+    applyFilters({ ...filters, ...reset })
+  }
+
+  function clearFilters() {
+    setDraft(INITIAL_FILTERS)
+    applyFilters(INITIAL_FILTERS)
   }
 
   function askChat(r, trigger) {
@@ -642,47 +721,94 @@ export default function Reports({ visible = true }) {
             {theme === 'light' ? '切换到深色阅读' : '切换到浅色阅读'}
           </button>
         </div>
-        <div className="controls page-actions">
-          <div className="control report-keyword">
-            <input
-              className="report-search"
-              aria-label="搜索标题、分析师或机构，也可输入编号或 #编号"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => onEnter(e, search)}
-              placeholder="搜索标题、分析师或机构，或 #编号"
-            />
+        <div className="report-filters">
+          <div className="controls page-actions">
+            <div className="control report-keyword">
+              <input
+                className="report-search"
+                aria-label="搜索标题、分析师或机构，也可输入编号或 #编号"
+                value={draft.keyword}
+                onChange={(e) => updateDraft('keyword', e.target.value)}
+                onKeyDown={(e) => onEnter(e, search)}
+                placeholder="搜索标题、分析师或机构，或 #编号"
+              />
+            </div>
+            <div className="control report-keyword">
+              <input aria-label="证券代码" placeholder="证券代码，如 000001.SZ" size={20}
+                value={draft.ts_code} onChange={e => updateDraft('ts_code', e.target.value)} onKeyDown={e => onEnter(e, search)} />
+            </div>
+            <div className="control">
+              <select aria-label="分析状态" value={draft.analysis} onChange={(e) => updateDraft('analysis', e.target.value)}>
+                {Object.entries(STATUS_LABEL).map(([key, label]) => <option key={key} value={key}>
+                  {label}{statusCounts?.[key] != null && `（${statusCounts[key].toLocaleString('zh-CN')}）`}
+                </option>)}
+              </select>
+            </div>
+            <div className="control">
+              <select aria-label="市场" value={draft.market} onChange={(e) => updateDraft('market', e.target.value)}>
+                <option value="all">全部市场</option>
+                {Object.entries(MARKET_LABEL).filter(([k]) => k !== '台股')
+                  .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <button type="button" className="btn" disabled={invalidRange} onClick={search}>搜索</button>
+            {draftCount > 0 && <div className="report-draft">
+              <span role="status">有 {draftCount} 项条件待应用</span>
+              <button type="button" className="btn" disabled={invalidRange} onClick={search}>应用条件</button>
+              <button type="button" className="btn ghost" onClick={() => setDraft(filters)}>还原修改</button>
+            </div>}
           </div>
-          <div className="control report-keyword">
-            <input aria-label="证券代码" placeholder="证券代码，如 000001.SZ" size={20}
-              value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => onEnter(e, search)} />
-          </div>
-          <div className="control">
-            <select aria-label="分析状态" value={analysis} onChange={(e) => search({ analysis: e.target.value })}>
-              <option value="all">全部状态</option>
-              <option value="done">已分析</option>
-              <option value="pending">未分析</option>
-            </select>
-          </div>
-          <div className="control">
-            <select aria-label="市场" value={market} onChange={(e) => search({ market: e.target.value })}>
-              <option value="all">全部市场</option>
-              {Object.entries(MARKET_LABEL).filter(([k]) => k !== '台股')
-                .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          <button className="btn" onClick={() => search()}>搜索</button>
+          <details className="report-more-filters" onToggle={event => {
+            if (event.currentTarget.open) setLoadIndustries(true)
+          }}>
+            <summary>更多条件</summary>
+            <div className="page-actions report-extra-controls">
+              <div className="control report-filter-org">
+                <input aria-label="机构" placeholder="机构名称，多个用顿号分隔"
+                  value={draft.org} onChange={e => updateDraft('org', e.target.value)} onKeyDown={e => onEnter(e, search)} />
+              </div>
+              <div className="control">
+                <select aria-label="行业" value={draft.industry} disabled={!industryOptions}
+                  onChange={e => updateDraft('industry', e.target.value)}>
+                  <option value="">{industryOptions === false ? '行业选项暂不可用' : '全部行业'}</option>
+                  {(industryOptions || []).map(({ tag, n }) => <option key={tag} value={tag}>
+                    {tag}（{n.toLocaleString('zh-CN')}）
+                  </option>)}
+                </select>
+              </div>
+              <div className="control">
+                <select aria-label="日期基准" value={draft.date_basis} onChange={e => updateDraft('date_basis', e.target.value)}>
+                  {Object.entries(DATE_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </div>
+              <label className="control report-date">开始日期
+                <input type="date" value={draft.date_from} max={draft.date_to || undefined}
+                  onChange={e => updateDraft('date_from', e.target.value)} onKeyDown={e => onEnter(e, search)} />
+              </label>
+              <label className="control report-date">结束日期
+                <input type="date" value={draft.date_to} min={draft.date_from || undefined}
+                  onChange={e => updateDraft('date_to', e.target.value)} onKeyDown={e => onEnter(e, search)} />
+              </label>
+              <div className="report-date-presets">
+                <button type="button" className="btn ghost" onClick={() => setDatePreset(7)}>近 7 日</button>
+                <button type="button" className="btn ghost" onClick={() => setDatePreset(30)}>近 30 日</button>
+                <button type="button" className="btn ghost" onClick={() => setDatePreset()}>本月</button>
+              </div>
+            </div>
+          </details>
+          {invalidRange && <div role="alert" className="ai-error">开始日期不能晚于结束日期</div>}
         </div>
       </div>
 
       <div className="report-summary">
-        <span role="status">
-          {applied.length ? applied.join(' · ') : '全部研报'}
-          {loading ? ' · 正在更新…' : !error && ` · 共 ${total.toLocaleString()} 篇`}
-          {keyword.trim() !== filters.keyword && <span className="report-draft">关键词待搜索</span>}
-          {code.trim().toUpperCase() !== filters.ts_code && <span className="report-draft">证券代码待搜索</span>}
-        </span>
-        {(applied.length > 0 || keyword || code) && <button className="report-reset" onClick={() => search(INITIAL_FILTERS)}>清除筛选</button>}
+        <div className="report-applied" role="status">
+          {applied.length ? applied.map(({ keys, label }) => <button key={keys[0]} type="button"
+            className="btn ghost report-filter-chip" aria-label={`移除条件 ${label}`} onClick={() => removeFilter(keys)}>
+            {label} ×
+          </button>) : <span>全部研报</span>}
+          <span>{loading ? '正在更新…' : !error && `共 ${total.toLocaleString()} 篇`}</span>
+        </div>
+        {(applied.length > 0 || draftCount > 0) && <button type="button" className="report-reset" onClick={clearFilters}>清除筛选</button>}
         <UnclassifiedReports preview={unclassified} openDetail={openDetail} />
       </div>
       {handoffError && <div className="ai-error" role="alert">{handoffError}</div>}
@@ -713,7 +839,7 @@ export default function Reports({ visible = true }) {
               </thead>
               <tbody>
                 {items.map((r) => {
-                  const { done, org, target, note } = reportRowState(r)
+                  const { done, org, target, note, analysisAction } = reportRowState(r)
                   const market = done && r.market?.trim()
                   return <tr key={r.report_id} onClick={(event) => {
                     event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
@@ -755,10 +881,10 @@ export default function Reports({ visible = true }) {
                       <div className={`report-row-actions${done ? '' : ' with-download'}`}>
                         {done ? (
                           <span className="report-done" aria-hidden="true">查看详情</span>
-                        ) : (
+                        ) : analysisAction && (
                           <button className="btn ghost sm" disabled={busyId != null}
                             onClick={(e) => { e.stopPropagation(); analyze(r) }}>
-                            {busyId === r.report_id ? '分析中…' : 'AI 分析'}
+                            {busyId === r.report_id ? '分析中…' : analysisAction}
                           </button>
                         )}
                         <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}

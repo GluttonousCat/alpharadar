@@ -62,6 +62,7 @@ def test_report_reads_execute_outside_event_loop_and_preserve_filter_contract(
     monkeypatch,
 ):
     seen = []
+    counts = {"all": 9, "done": 3, "pending": 5, "failed": 1}
 
     def lookup(**params):
         with pytest.raises(RuntimeError):
@@ -72,13 +73,37 @@ def test_report_reads_execute_outside_event_loop_and_preserve_filter_contract(
             "page": params["page"],
             "page_size": params["page_size"],
             "items": [],
+            "status_counts": counts,
         }
 
     monkeypatch.setattr("api.reports_api.catalog.list_reports", lookup)
-    response = client().get("/api/reports?keyword=test&market=A股&ts_code=000001.SZ&page=2&page_size=15")
+    filters = dict(keyword="test", market="A股", ts_code="000001.SZ", analysis="failed",
+                   org="中金公司、中信证券", industry="软件", date_basis="created",
+                   date_from="2026-12-01", date_to="2026-12-31", page=2, page_size=15)
+    response = client().get("/api/reports", params=filters)
     assert response.status_code == 200 and response.json()["page"] == 2
-    assert seen[0]["keyword"] == "test" and seen[0]["market"] == "A股"
-    assert seen[0]["ts_code"] == "000001.SZ"
+    assert response.json()["status_counts"] == counts
+    assert {key: seen[0][key] for key in filters} == filters
+
+
+@pytest.mark.parametrize("field, value", [("date_from", "2026/12/01"), ("date_to", "2026-02-30")])
+def test_invalid_report_dates_return_422(monkeypatch, field, value):
+    pg = MagicMock()
+    monkeypatch.setattr(repo, "PgClient", pg)
+    response = client().get("/api/reports", params={field: value})
+    assert response.status_code == 422
+    assert field in response.json()["detail"] and "YYYY-MM-DD" in response.json()["detail"]
+    pg.assert_not_called()
+
+
+def test_reversed_report_dates_return_empty_page(monkeypatch):
+    pg = MagicMock()
+    monkeypatch.setattr(repo, "PgClient", pg)
+    response = client().get("/api/reports", params={"date_from": "2026-12-02", "date_to": "2026-12-01"})
+    assert response.status_code == 200
+    assert response.json()["items"] == [] and response.json()["total"] == 0
+    assert response.json()["status_counts"] == {"all": 0, "done": 0, "pending": 0, "failed": 0}
+    pg.assert_not_called()
 
 
 def test_detail_not_found_and_original_download_contract(tmp_path, monkeypatch):

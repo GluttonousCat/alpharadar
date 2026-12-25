@@ -2,6 +2,7 @@
 
 import re
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -13,6 +14,23 @@ _VISIBLE = (
     " AND extraction_status <> 'pending_ocr'"
 )
 _PAGE_COUNT = "CASE WHEN p.page_count > 0 THEN p.page_count END AS page_count"
+_ANALYSIS_FILTERS = {
+    "done": "analysis_status = 'done'",
+    "pending": "(analysis_status IS NULL OR analysis_status NOT IN ('done','failed'))",
+    "failed": "analysis_status = 'failed'",
+}
+_DATE_COLUMNS = {"publish": "m.publish_date", "created": "m.created_at::date"}
+
+
+def _report_date(value: Optional[str], field: str) -> Optional[date]:
+    if value is None:
+        return None
+    try:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError()
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"{field} 必须是 YYYY-MM-DD 格式的有效日期") from error
 
 
 def _same_editions(pg, rows, source):
@@ -49,9 +67,18 @@ def list_reports(
     target: Optional[str] = None,
     page: int = 1,
     page_size: int = 20,
+    org: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    date_basis: str = "publish",
 ):
     page = max(1, page)
     page_size = min(max(1, page_size), 100)
+    date_column = _DATE_COLUMNS.get(date_basis)
+    if date_column is None:
+        raise ValueError("date_basis 必须是 publish（发布日期）或 created（入库日）")
+    start = _report_date(date_from, "date_from")
+    end = _report_date(date_to, "date_to")
     scope = ["1=1"]
     scope_args: list = []
     if source:
@@ -71,6 +98,16 @@ def list_reports(
 
     where = []
     args: list = []
+    org_names = [name.strip() for name in re.split(r"[、,，;；]", org or "") if name.strip()]
+    if org_names:
+        where.append("(" + " OR ".join(["org_name ILIKE %s ESCAPE '!'"] * len(org_names)) + ")")
+        args.extend(f"%{name.replace('!', '!!').replace('%', '!%').replace('_', '!_')}%" for name in org_names)
+    if start is not None:
+        where.append(f"{date_column} >= %s")
+        args.append(start)
+    if end is not None:
+        where.append(f"{date_column} <= %s")
+        args.append(end)
     if industry:
         where.append(
             "(industry = %s OR ',' || COALESCE(tags_industries,'') || ',' LIKE %s)"
@@ -101,29 +138,42 @@ def list_reports(
             "(title ILIKE %s OR COALESCE(author,'') ILIKE %s OR COALESCE(org_name,'') ILIKE %s)"
         )
         args.extend([f"%{keyword}%"] * 3)
-    if analysis == "done":
-        where.append("analysis_status = 'done'")
-    elif analysis == "pending":
-        where.append(
-            "(analysis_status IS NULL OR analysis_status NOT IN ('done','failed'))"
-        )
+    result = {
+        "total": 0, "page": page, "page_size": page_size, "items": [],
+        "market_unclassified_count": 0, "market_unclassified": [],
+        "match_mode": "report_id" if by_id else "keyword" if keyword else None,
+        "status_counts": dict.fromkeys(("all", *_ANALYSIS_FILTERS), 0),
+    }
+    if start is not None and end is not None and start > end:
+        return result
+
+    status_filter = _ANALYSIS_FILTERS.get(analysis)
 
     def predicates(market_sql=None, market_args=()):
         middle = [market_sql] if market_sql else []
         return " AND ".join([*scope, *middle, *where]), (*scope_args, *market_args, *args)
 
     if market in ("TW股", "台股"):
-        where_sql, params = predicates("market IN (%s, %s)", ("TW股", "台股"))
+        count_sql, params = predicates("market IN (%s, %s)", ("TW股", "台股"))
     elif market:
-        where_sql, params = predicates("market = %s", (market,))
+        count_sql, params = predicates("market = %s", (market,))
     else:
-        where_sql, params = predicates()
+        count_sql, params = predicates()
+    where_sql = f"{count_sql} AND {status_filter}" if status_filter else count_sql
+    status_columns = ", ".join(
+        f'COUNT(*) FILTER (WHERE {predicate}) AS "{status}"'
+        for status, predicate in _ANALYSIS_FILTERS.items()
+    )
     order_by = "ORDER BY COALESCE(publish_date, m.created_at::date) DESC, report_id DESC"
     unclassified_count, unclassified = 0, []
     with PgClient(read_only=True) as pg:
         total = pg.fetch_one(
-            f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {where_sql}", params
+            f"SELECT COUNT(*) AS n FROM fin.report_meta m WHERE {where_sql}", params
         )["n"]
+        status_counts = pg.fetch_one(
+            f'SELECT COUNT(*) AS "all", {status_columns} FROM fin.report_meta m WHERE {count_sql}',
+            params,
+        )
         rows = pg.fetch_all(
             f"""SELECT m.report_id, topic_id, ts_code, title, author, org_name, m.file_size,
                        {_PAGE_COUNT}, target, industry, region, market, publish_date, report_type,
@@ -139,8 +189,10 @@ def list_reports(
         _same_editions(pg, rows, source)
         if market:
             missing_sql, missing_params = predicates("(market IS NULL OR market = '')")
+            if status_filter:
+                missing_sql = f"{missing_sql} AND {status_filter}"
             unclassified_count = pg.fetch_one(
-                f"SELECT COUNT(*) AS n FROM fin.report_meta WHERE {missing_sql}", missing_params
+                f"SELECT COUNT(*) AS n FROM fin.report_meta m WHERE {missing_sql}", missing_params
             )["n"]
             unclassified = pg.fetch_all(
                 f"""SELECT report_id, title, publish_date, file_name, analysis_status
@@ -153,9 +205,8 @@ def list_reports(
             r["publish_date"] = r["publish_date"].strftime("%Y-%m-%d")
         if r.get("created_at"):
             r["created_at"] = r["created_at"].strftime("%Y-%m-%d %H:%M")
-    return {"total": total, "page": page, "page_size": page_size, "items": rows,
-            "market_unclassified_count": unclassified_count, "market_unclassified": unclassified,
-            "match_mode": "report_id" if by_id else "keyword" if keyword else None}
+    return {**result, "total": total, "items": rows, "status_counts": status_counts,
+            "market_unclassified_count": unclassified_count, "market_unclassified": unclassified}
 
 
 def verify_reports(report_ids: list[int]):

@@ -81,6 +81,7 @@ export const platformApi = {
     ).toString()
     return request('GET', `/api/reports${qs ? `?${qs}` : ''}`, undefined, options)
   },
+  reportTags: (options) => request('GET', '/api/reports/tags', undefined, options),
   verifyReports: (ids, options = {}) => {
     const query = new URLSearchParams(ids.map(id => ['ids', String(id)]))
     return request('GET', `/api/reports/verify?${query}`, undefined, options)
