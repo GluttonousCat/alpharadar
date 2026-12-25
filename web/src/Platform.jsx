@@ -22,10 +22,62 @@ const loadReports = once(() => import('./Reports'))
 const AgentChat = lazy(loadChat)
 const Reports = lazy(loadReports)
 const ChainView = lazy(() => import('./ChainView'))
-const UserAdmin = lazy(() => import('./UserAdmin'))
-const Monitor = lazy(() => import('./monitor/Monitor'))
+const UserAdmin = retryablePage(() => import('./UserAdmin'))
+const Monitor = retryablePage(() => import('./monitor/Monitor'))
 const StockDashboard = lazy(loadMarket)
 const QuantDashboard = lazy(() => import('./quant/QuantDashboard'))
+
+function retryStylesheet(failedUrl, retryUrl) {
+  const failed = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).find((link) => link.href === failedUrl)
+  const link = failed?.cloneNode() ?? document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = retryUrl
+  return new Promise((resolve, reject) => {
+    link.onload = resolve
+    link.onerror = () => reject(new Error(`Unable to preload CSS for ${retryUrl}`))
+    if (failed) failed.replaceWith(link)
+    else document.head.appendChild(link)
+  })
+}
+
+function retryablePage(load) {
+  let loaded
+  let failedResource
+  let attempt = 0
+  async function loadPage() {
+    if (loaded) return loaded
+    try {
+      // A fresh Lazy component resets React's cache. A fresh resource URL also
+      // bypasses the browser's cached import failure and Vite's preload cache.
+      const failedUrl = failedResource?.url && new URL(failedResource.url, window.location.href)
+      if (failedUrl && failedUrl.origin === window.location.origin) {
+        const retryUrl = new URL(failedUrl)
+        retryUrl.searchParams.set('module-retry', String(++attempt))
+        if (failedResource.kind === 'script') {
+          loaded = await import(/* @vite-ignore */ retryUrl.href)
+          return loaded
+        }
+        await retryStylesheet(failedUrl.href, retryUrl.href)
+      }
+      loaded = await load()
+      return loaded
+    } catch (error) {
+      failedResource = FeatureBoundary.resourceError(error)
+      throw error
+    }
+  }
+  let Page = lazy(loadPage)
+  return function RetryablePage(props) {
+    const [CurrentPage, setPage] = useState(() => Page)
+    function retry() {
+      Page = lazy(loadPage)
+      setPage(() => Page)
+    }
+    return <FeatureBoundary onRetry={retry}><Suspense fallback={<PageLoading />}>
+      <CurrentPage {...props} />
+    </Suspense></FeatureBoundary>
+  }
+}
 
 // The daily pages stay mounted once opened: switching back keeps filters, the selected
 // stock and scroll position, and an answer still streaming in the chat keeps going.
@@ -264,10 +316,8 @@ export default function Platform({ user, onLogout }) {
             {key === 'quant' && <PageVisibility.Provider value={nav === key}><QuantDashboard /></PageVisibility.Provider>}
           </Suspense></FeatureBoundary>
         </div>)}
-        {!KEEP_ALIVE.has(nav) && <FeatureBoundary key={nav}><Suspense fallback={<PageLoading />}>
         {nav === 'monitor' && isAdmin && <Monitor />}
-        {nav === 'users' && isSuper && <UserAdmin currentUserId={user.user_id} />}
-        </Suspense></FeatureBoundary>}
+        {nav === 'users' && isSuper && <UserAdmin currentUserId={user.user_id} navigation={NAV} />}
       </main>
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} onChanged={() => { setPasswordOpen(false); showNotice('密码修改成功，下次登录请使用新密码') }} />

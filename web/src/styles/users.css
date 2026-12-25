@@ -1,6 +1,13 @@
 table.grid.user-grid :is(th, td) { text-align: left; padding: 12px 14px; font-size: 13px; }
 .user-grid .current-user { color: var(--accent-strong); }
 .user-grid .role-error { margin-top: 6px; color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
+.scoped-table-copy .table-copy-panel { flex: 0 1 100%; min-width: 0; max-width: 100%; padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg); overflow-wrap: anywhere; }
+.scoped-table-copy .data-table-status:not(:empty) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--text-dim); }
+.table-copy-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.table-copy-panel legend { margin-bottom: 4px; font-weight: 600; }
+.table-copy-panel label { display: flex; gap: 8px; align-items: center; width: fit-content; min-height: 36px; cursor: pointer; }
+.table-copy-panel p { margin: 8px 0 12px; color: var(--text-dim); }
+.table-copy-panel .page-actions { justify-content: flex-start; }
 
 @media (max-width: 1050px) {
   table.grid.user-grid, .user-grid tbody { display: block; min-width: 0; }
@@ -19,5 +26,5 @@ table.grid.user-grid :is(th, td) { text-align: left; padding: 12px 14px; font-si
 }
 
 @media (max-width: 700px) {
-  .user-grid .btn { min-height: 44px; }
+  .user-grid .btn, .table-copy-panel :is(label, .btn) { min-height: 44px; }
 }

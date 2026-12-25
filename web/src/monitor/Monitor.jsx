@@ -6,6 +6,7 @@ import './monitor.css'
 
 const PATH_LABEL = { fast: '快车道', subagent: '域子Agent', full: '全工具循环' }
 const EVENT_LABEL = { session_start: '开始', session_end: '结束', tool: '工具', llm_fail: '模型', error: '错误' }
+const CONNECTION_STATUS = { connecting: '连接中', connected: '已连接', retrying: '正在重连', syncing: '正在重新同步…' }
 
 const ago = (ts) => {
   const s = Math.max(0, Date.now() / 1000 - ts)
@@ -82,9 +83,9 @@ export default function Monitor() {
   }, [live, retryKey])
 
   const connected = live && connection === 'connected'
-  const status = !live ? '已暂停' : connected ? '已连接' : connection === 'retrying' ? '正在重连' : '连接中'
-  function reconnect() {
-    setConnection('connecting')
+  const status = live ? CONNECTION_STATUS[connection] : '自动刷新已暂停'
+  function reconnect(next = 'connecting') {
+    setConnection(next)
     setErr('')
     setRetryKey((key) => key + 1)
   }
@@ -92,7 +93,7 @@ export default function Monitor() {
   if (!st) {
     return <div className="monitor page-frame"><div className="mon-empty" role="status">
       监控服务{status}{err && <p>{err}</p>}
-      {connection === 'retrying' && <button className="btn ghost" onClick={reconnect}>立即重试</button>}
+      {connection === 'retrying' && <button className="btn ghost" onClick={() => reconnect()}>立即重试</button>}
     </div></div>
   }
 
@@ -127,13 +128,13 @@ export default function Monitor() {
             <span className={`live-dot ${live ? connection : ''}`} />
             <span className="live-word" role="status">{status}</span>
           </h1>
-          <p>
-            最近接收 {lastSeen} · 已运行 {fmtUp(m.uptime_s || 0)}{m.day && <span className="mon-day">统计日 {m.day}</span>}{live && err && <> · <span className="mon-err">{err}</span></>}
-          </p>
+          {live ? <p>
+            最近接收 {lastSeen} · 已运行 {fmtUp(m.uptime_s || 0)}{m.day && <span className="mon-day">统计日 {m.day}</span>}{err && <> · <span className="mon-err">{err}</span></>}
+          </p> : <p>最后接收 {lastSeen} · 自动刷新已暂停 · 后台任务继续运行</p>}
         </div>
         <div className="page-actions">
-          {live && connection === 'retrying' && <button className="btn ghost" onClick={reconnect}>立即重试</button>}
-          <button className="btn ghost" onClick={() => { if (!live) reconnect(); setLive(!live) }}>{live ? '暂停' : '恢复'}</button>
+          {live && connection === 'retrying' && <button className="btn ghost" onClick={() => reconnect()}>立即重试</button>}
+          <button className="btn ghost" onClick={() => { if (!live) reconnect('syncing'); setLive(!live) }}>{live ? '暂停自动刷新' : '恢复自动刷新'}</button>
         </div>
       </header>
 

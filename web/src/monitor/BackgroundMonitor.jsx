@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import { startPolling } from '../lib/polling'
 
 const STATUS = { running: '运行中', queued: '排队中', completed: '已完成', complete: '已完成', error: '失败', failed: '失败', partial: '部分完成', interrupted: '已中断', skipped: '已跳过', unknown: '待确认', sent: '已发送', uncertain: '发送待确认', prepared: '已准备', sending: '发送中', retry: '等待重试', collecting: '采集中', scanning: '扫描中' }
+const needsAttention = (row) => ['failed', 'partial', 'interrupted', 'unknown'].includes(row.status)
 const time = (value) => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
 const duration = (row) => {
   const seconds = Math.max(0, ((row.ended_at ? new Date(row.ended_at) : Date.now()) - new Date(row.started_at)) / 1000)
@@ -35,13 +36,18 @@ function LogViewer({ live }) {
   const [follow, setFollow] = useState(true)
   const [reload, setReload] = useState(0)
   const terminal = useRef(null)
+  const query = useMemo(() => ({ source, level, search, limit: 500 }), [source, level, search])
+  const previous = useRef({ query, reload })
   useEffect(() => {
-    setData(null)
+    const changed = previous.current.query !== query || previous.current.reload !== reload
+    previous.current = { query, reload }
+    if (!live && !changed) return
+    if (changed) setData(null)
     return startPolling(async (signal) => {
-      const next = await platformApi.monitorLogs({ source, level, search, limit: 500 }, signal)
+      const next = await platformApi.monitorLogs(query, signal)
       if (!signal.aborted) { setData(next); setError('') }
     }, { interval: live ? 2000 : 0, initialDelay: 300, onError: (error) => setError(error.message) })
-  }, [source, level, search, live, reload])
+  }, [query, live, reload])
   useEffect(() => {
     if (follow && terminal.current) terminal.current.scrollTop = terminal.current.scrollHeight
   }, [data, follow])
@@ -54,7 +60,7 @@ function LogViewer({ live }) {
       <label><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />跟随末尾</label>
       <button className="btn ghost" onClick={() => setReload((n) => n + 1)}>刷新</button>
     </div>
-    <div className="obs-log-meta"><span>最新 500 行 · {data?.truncated ? '已截取日志尾部 · ' : ''}敏感字段已脱敏</span><span>{data ? `更新于 ${time(data.updated_at)}` : '读取日志…'}</span></div>
+    <div className="obs-log-meta"><span>最新 500 行 · {data?.truncated ? '已截取日志尾部 · ' : ''}敏感字段已脱敏</span><span>{data ? `更新于 ${time(data.updated_at)}` : live ? '读取日志…' : '自动刷新已暂停'}</span></div>
     {error && <p className="mon-err" role="alert">{error}</p>}
     <div className="obs-terminal" ref={terminal} tabIndex={0} aria-label="运行日志">
       {data?.lines.map((line, index) => <div key={index} className={`obs-line ${line.level}`}>{line.text || ' '}</div>)}
@@ -66,22 +72,47 @@ function LogViewer({ live }) {
 export default function BackgroundMonitor({ state, mode, live, connected }) {
   const [kind, setKind] = useState('ALL')
   const [onlyErrors, setOnlyErrors] = useState(false)
+  const taskList = useRef(null)
   if (mode === 'logs') return <LogViewer live={live} />
   const active = state?.active || []
   const history = state?.history || []
   const all = [...active, ...history]
   const kinds = new Map(all.map((row) => [row.kind, row.label]))
-  const matches = (row) => (kind === 'ALL' || row.kind === kind) && (!onlyErrors || ['failed', 'partial', 'interrupted', 'unknown'].includes(row.status))
-  const failures = history.filter((row) => ['failed', 'partial', 'interrupted', 'unknown'].includes(row.status)).length
+  const matchesKind = (row) => kind === 'ALL' || row.kind === kind
+  const failures = history.filter(needsAttention)
+  const matchingActive = onlyErrors ? [] : active.filter(matchesKind)
+  const matchingHistory = (onlyErrors ? failures : history).filter(matchesKind)
+
+  function showFailures() {
+    setOnlyErrors(true)
+    if (failures.length) {
+      taskList.current.focus({ preventScroll: true })
+      taskList.current.scrollIntoView({ block: 'start' })
+    }
+  }
+
   return <div className="obs-background">
-    <div className="obs-summary"><span><b>{active.length}</b> 正在运行 / 排队</span><span><b>{history.filter((row) => row.status === 'completed').length}</b> 最近完成</span><span className={failures ? 'mon-err' : ''}><b>{failures}</b> 需关注</span><small>{!live ? '已暂停更新' : connected ? '每 2 秒更新' : '等待新数据'}</small></div>
+    <div className="obs-summary">
+      <span><b>{active.length}</b> 正在运行 / 排队</span>
+      <span><b>{history.filter((row) => row.status === 'completed').length}</b> 最近完成</span>
+      <button type="button" className={`obs-attention${failures.length ? ' mon-err' : ''}`} aria-pressed={onlyErrors} onClick={showFailures}><b>{failures.length}</b> 需关注</button>
+      <small>{!live ? '自动刷新已暂停' : connected ? '每 2 秒更新' : '等待新数据'}</small>
+    </div>
     <div className="obs-receipts">{state?.receipts?.map((receipt) => <div key={receipt.label}><strong>{receipt.label}</strong><span>{STATUS[receipt.status] || receipt.status || '暂无回执'}</span><p>{receipt.detail}</p><small>回执更新 {time(receipt.updated_at)}</small></div>)}</div>
     <div className="obs-toolbar"><select aria-label="任务类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ALL">全部任务类型</option>{[...kinds].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><label><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />只看异常</label><span className="mon-dim">展开任务查看阶段记录。下载间隔内的等待属于正常运行。</span></div>
-    <h3>当前任务</h3>
-    {active.filter(matches).map((row) => <Task key={row.id} row={row} active />)}
-    {!active.filter(matches).length && <div className="obs-idle">当前没有匹配的运行任务，后台将按原定计划执行。</div>}
-    <h3>最近运行</h3>
-    {history.filter(matches).map((row) => <Task key={row.id} row={row} />)}
-    {!history.filter(matches).length && <div className="obs-idle">暂无匹配记录。新任务执行后会自动出现在这里，历史任务不会补记为新运行。</div>}
+    {(kind !== 'ALL' || onlyErrors) && <p className="mon-dim" role="status">
+      {onlyErrors ? '异常记录' : '任务记录'} · 全局 {onlyErrors ? failures.length : all.length} 条 · 当前筛选 {matchingActive.length + matchingHistory.length} 条
+    </p>}
+    <section className="obs-task-list" ref={taskList} tabIndex={-1} aria-label="任务列表" aria-describedby="obs-attention-window">
+      <p className="mon-dim" id="obs-attention-window">「需关注」统计最近运行记录（当前 {history.length} 条），不含正在运行或排队的任务。</p>
+      {!onlyErrors && <>
+        <h3>当前任务</h3>
+        {matchingActive.map((row) => <Task key={row.id} row={row} active />)}
+        {!matchingActive.length && <div className="obs-idle">当前没有匹配的运行任务，后台将按原定计划执行。</div>}
+      </>}
+      <h3>最近运行</h3>
+      {matchingHistory.map((row) => <Task key={row.id} row={row} />)}
+      {!matchingHistory.length && <div className="obs-idle">暂无匹配记录。新任务执行后会自动出现在这里，历史任务不会补记为新运行。</div>}
+    </section>
   </div>
 }

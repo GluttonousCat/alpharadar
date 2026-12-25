@@ -27,12 +27,12 @@ export function visibleColumns(table) {
     cell.getClientRects().length > 0 && getComputedStyle(cell).visibility === 'visible')
 }
 
-export function visibleTableTsv(table) {
+export function visibleTableTsv(table, columns) {
   const included = visibleColumns(table)
   return Array.from(table.rows)
     .filter(row => row.getClientRects().length && getComputedStyle(row).visibility === 'visible')
     .map(row => Array.from(row.cells)
-      .filter((cell, i) => included[i] && cell.getClientRects().length && getComputedStyle(cell).visibility === 'visible')
+      .filter((cell, i) => (!columns || columns.includes(i)) && included[i] && cell.getClientRects().length && getComputedStyle(cell).visibility === 'visible')
       .map(cell => cell.innerText.replace(/[\t\r\n]+/g, ' ').trim()).join('\t'))
     .join('\n')
 }

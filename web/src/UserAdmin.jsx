@@ -4,8 +4,15 @@ import { platformApi } from './platformApi'
 import useConfirm from './components/useConfirm'
 import './styles/users.css'
 
+const ROLE_LABEL = { admin: '管理员', user: '普通用户' }
+const HEADERS = ['ID', '用户名', '角色', '状态', '最后登录', '注册时间', '操作']
+const COPY_OPTIONS = [
+  { label: '仅用户名与角色', columns: [1, 2] },
+  { label: '全部字段（不含操作列）', columns: [0, 1, 2, 3, 4, 5] },
+]
+
 // User management (admin only): account list + role toggle (grant/revoke admin)
-export default function UserAdmin({ currentUserId }) {
+export default function UserAdmin({ currentUserId, navigation }) {
   const tableRef = useRef(null)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -32,10 +39,16 @@ export default function UserAdmin({ currentUserId }) {
 
   async function toggleRole(u) {
     const next = u.role === 'admin' ? 'user' : 'admin'
-    const label = next === 'admin' ? '管理员' : '普通用户'
+    const adminPages = navigation.filter((page) => page.adminOnly && !page.superOnly).map((page) => page.label).join('、')
+    const superPages = navigation.filter((page) => page.superOnly).map((page) => page.label).join('、')
+    const capability = next === 'admin' ? `可进入${adminPages}` : `将失去${adminPages}入口`
     const ok = await confirm({
       title: '变更角色',
-      message: `确认将 ${u.username} ${next === 'admin' ? '提升为' : '降级为'}${label}？`,
+      message: <>
+        {u.username}：{ROLE_LABEL[u.role]} → {ROLE_LABEL[next]}<br />
+        {!u.is_active && '账号当前停用，恢复使用后'}{capability}<br />
+        立即生效；{superPages}仍仅超级管理员可见
+      </>,
       confirmLabel: next === 'admin' ? '设为管理员' : '降为普通用户',
       danger: next === 'user',
     })
@@ -64,7 +77,7 @@ export default function UserAdmin({ currentUserId }) {
         </div>
       </div>
 
-      {!loading && !error && items.length > 0 && <TableCopy tableRef={tableRef} />}
+      {!loading && !error && items.length > 0 && <TableCopy tableRef={tableRef} scope={{ rowCount: items.length, headers: HEADERS, options: COPY_OPTIONS }} />}
       <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-labelledby="users-heading">
         {loading ? (
           <div className="loading"><div className="spinner" />加载中…</div>
@@ -74,8 +87,7 @@ export default function UserAdmin({ currentUserId }) {
           <table ref={tableRef} className="grid data-table user-grid" aria-label="用户账号与角色">
             <thead>
               <tr>
-                <th scope="col">ID</th><th scope="col">用户名</th><th scope="col">角色</th><th scope="col">状态</th>
-                <th scope="col">最后登录</th><th scope="col">注册时间</th><th scope="col">操作</th>
+                {HEADERS.map((header) => <th key={header} scope="col">{header}</th>)}
               </tr>
             </thead>
             <tbody>
