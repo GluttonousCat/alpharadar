@@ -4,6 +4,7 @@ import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
 import { readLink, writeLink } from './lib/deepLink'
 import { frameBatcher } from './lib/frameBatch'
+import { readReportsTheme, saveReportsTheme } from './lib/reportsTheme'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { platformApi } from './platformApi'
@@ -16,8 +17,6 @@ import TableCopy from './components/TableCopy'
 import { columnClass } from './components/tableData'
 import { hasStructuredForecast } from './reports/structureTables'
 import './reports/reports.css'
-
-const REPORTS_THEME = 'alpha:reports-theme'
 
 const ANALYSIS_LABEL = { done: '已分析', failed: '失败', none: '未分析' }
 const STATUS_LABEL = { all: '全部状态', done: ANALYSIS_LABEL.done, pending: ANALYSIS_LABEL.none, failed: ANALYSIS_LABEL.failed }
@@ -334,7 +333,7 @@ function DetailForecast({ detail, forecasts = detailForecasts(detail), structure
   ) : legacy
 }
 
-function ReportDetailContent({ detail, dialogRef, busy, onDownload, onAnalyze }) {
+function ReportDetailContent({ detail, dialogRef, busy, theme, onSwitchTheme, onDownload, onAnalyze }) {
   const { topic, securities } = reportSubjects(detail)
   const forecasts = detailForecasts(detail)
   const structured = hasStructuredForecast(detail.structure)
@@ -360,10 +359,15 @@ function ReportDetailContent({ detail, dialogRef, busy, onDownload, onAnalyze })
         {sections.map(([id, label]) => <button key={id} type="button" className="btn ghost sm"
           aria-controls={id} onClick={() => jumpToSection(id)}>{label}</button>)}
       </nav>}
-      <button type="button" className="btn ghost sm report-original" disabled={!detail.file_path || detail.downloading}
-        onClick={onDownload}>
-        {!detail.file_path ? '原件暂不可用' : detail.downloading ? '下载中…' : '下载原文'}
-      </button>
+      <div className="report-reader-actions">
+        <button type="button" className="btn ghost sm" onClick={onSwitchTheme} aria-pressed={theme === 'dark'}>
+          深色阅读 · 研报中心整页
+        </button>
+        <button type="button" className="btn ghost sm report-original" disabled={!detail.file_path || detail.downloading}
+          onClick={onDownload}>
+          {!detail.file_path ? '原件暂不可用' : detail.downloading ? '下载中…' : '下载原文'}
+        </button>
+      </div>
     </div>
     <div className="report-detail-actions">
       <dl className="report-subjects">
@@ -770,15 +774,11 @@ export default function Reports({ visible = true }) {
     attempt.handle.promise.then(end, end)
   }
 
-  // Dark is the reading default here; the switch is remembered per browser.
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem(REPORTS_THEME) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
-  })
+  const [theme, setTheme] = useState(readReportsTheme)
   function switchTheme() {
     const next = theme === 'light' ? 'dark' : 'light'
     setTheme(next)
-    try { localStorage.setItem(REPORTS_THEME, next) } catch { /* The choice still applies to this visit. */ }
-    window.dispatchEvent(new CustomEvent('reports:theme', { detail: next }))
+    saveReportsTheme(next)
   }
 
   return (
@@ -787,11 +787,6 @@ export default function Reports({ visible = true }) {
         <div className="page-head-copy">
           <h1 id="reports-heading" className="page-title">研报中心</h1>
           <p className="page-head-mobile-copy">按关键词或证券代码查找研报</p>
-        </div>
-        <div className="page-actions">
-          <button className="btn ghost" onClick={switchTheme} aria-pressed={theme === 'light'}>
-            {theme === 'light' ? '切换到深色阅读' : '切换到浅色阅读'}
-          </button>
         </div>
         <div className="report-filters">
           <div className="controls page-actions">
@@ -1012,6 +1007,7 @@ export default function Reports({ visible = true }) {
               </div>
             ) : (
               <ReportDetailContent detail={detail} dialogRef={detailDialog} busy={busyId != null}
+                theme={theme} onSwitchTheme={switchTheme}
                 onDownload={() => downloadOriginal(detail)} onAnalyze={() => { closeDetail(); analyze(detail) }} />
             )}
         </dialog>

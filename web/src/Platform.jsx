@@ -7,6 +7,7 @@ import NavIcon from './components/NavIcon'
 import brandMark from './assets/favicon.svg?no-inline'
 import { parseHash } from './lib/deepLink'
 import { whenIdle } from './lib/idle'
+import { readReportsTheme, REPORTS_THEME_EVENT } from './lib/reportsTheme'
 import { auth } from './platformApi'
 
 // One promise per page chunk, shared by lazy() and the idle prefetch below. A failed
@@ -43,7 +44,6 @@ const NAV = [
 ]
 
 const SIDEBAR_PREFERENCE = 'alpha:sidebar-collapsed'
-const REPORTS_THEME = 'alpha:reports-theme'
 
 function allowedPage(page, isAdmin, isSuper) {
   const target = NAV.find(n => n.key === page)
@@ -87,13 +87,11 @@ export default function Platform({ user, onLogout }) {
   })
   const sidebarCollapsed = narrow ? !drawerOpen : desktopCollapsed
   // The reports page owns this preference; the shell only applies it to the dark token block.
-  const [reportsTheme, setReportsTheme] = useState(() => {
-    try { return localStorage.getItem(REPORTS_THEME) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
-  })
+  const [reportsTheme, setReportsTheme] = useState(readReportsTheme)
   useEffect(() => {
-    const onTheme = (event) => setReportsTheme(event.detail === 'light' ? 'light' : 'dark')
-    window.addEventListener('reports:theme', onTheme)
-    return () => window.removeEventListener('reports:theme', onTheme)
+    const onTheme = (event) => setReportsTheme(event.detail)
+    window.addEventListener(REPORTS_THEME_EVENT, onTheme)
+    return () => window.removeEventListener(REPORTS_THEME_EVENT, onTheme)
   }, [])
   useEffect(() => {
     const media = window.matchMedia('(max-width: 700px)')

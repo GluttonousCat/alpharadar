@@ -76,7 +76,9 @@
   top: var(--report-detail-head-height); display: flex; flex-wrap: wrap; gap: 6px 10px; padding-block: 6px;
 }
 .report-sections { display: flex; flex-wrap: wrap; gap: 4px; }
-.report-detail-toolbar .report-original { margin-inline-start: auto; }
+.report-reader-actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-inline-start: auto;
+}
 .report-detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; font-size: 13px; }
 .report-subjects { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 6px 20px; margin: 0; min-width: 0; }
 .report-subjects > div { min-width: 0; }

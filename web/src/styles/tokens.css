@@ -102,8 +102,8 @@
 
 /* Theme the active scroll surface, including the gutters and lazy-loading state.
    Hidden, kept-alive reports must not select the palette for another page. */
-/* The reports page reads dark by default; the page's own switch turns this block off. */
-.main[data-page="reports"]:not([data-reports-theme="light"]) {
+.main[data-page="reports"] { background: var(--bg); }
+.main[data-page="reports"][data-reports-theme="dark"] {
   color-scheme: dark;
   --bg: #0e1316;
   --bg-2: #161d21;
