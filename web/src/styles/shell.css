@@ -160,6 +160,21 @@
 .page-head h1, .page-head h2 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
 .page-head p, .page-head .sub { margin: 3px 0 0; color: var(--text-dim); font-size: 13px; }
 .page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-head-mobile-copy { display: none; }
+@media (max-width: 700px) {
+  .main .page-frame > .page-head { gap: 6px 12px; margin-bottom: 10px; }
+  .page-frame > .page-head > .page-head-copy { flex: 1 1 auto; min-width: 0; }
+  .page-head > .page-actions { flex: 0 0 auto; max-width: 100%; }
+  .page-head :is(.page-title, .page-title-text) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .page-frame > .page-head :is(p, .sub) {
+    margin: 0; font-size: 15px; line-height: 1.45; color: var(--text); text-wrap: balance;
+  }
+  .page-head-mobile-copy { display: block; }
+  .page-head-desktop-copy { display: none; }
+}
 .page-tabs {
   display: flex; gap: 4px; margin: 0 0 16px;
   overflow-x: auto; scrollbar-width: none;

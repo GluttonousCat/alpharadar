@@ -143,7 +143,7 @@
   .chat-toolbar > div { gap: 4px; }
   .chat-new { padding-inline: 4px; }
   .chat-workspace .history-delete, .history-toggle, .chat-new { min-height: 44px; }
-  .chat-toolbar-sub { display: none; }
+  .chat-toolbar :is(.chat-product, .chat-toolbar-sub) { display: none; }
   .chat-session { --gutter: 12px; }
   .chat-intro { gap: 10px; padding-bottom: 18px; }
   .chat-intro img { width: 32px; height: 32px; }

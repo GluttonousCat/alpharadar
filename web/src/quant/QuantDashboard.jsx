@@ -388,7 +388,11 @@ export default function QuantDashboard() {
 
   return <div className="quant-page page-frame">
     <header className="page-head">
-      <div><h1>量化策略</h1><p>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p></div>
+      <div className="page-head-copy">
+        <h1 className="page-title">量化策略</h1>
+        <p className={tab === 'results' ? 'page-head-desktop-copy' : undefined}>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p>
+        {tab === 'results' && <p className="page-head-mobile-copy">选择平台报告或个人任务，查看成交与净值</p>}
+      </div>
       {tab === 'results' && <div className="page-actions">
         <button className="btn ghost" disabled={busy} onClick={refreshResults}>{busy ? '读取中…' : '刷新结果'}</button>
         {workspaceSelected && <button className="btn ghost" onClick={() => { selectReport(''); setPlatformRevision((v) => v + 1) }}>查看平台策略研究</button>}

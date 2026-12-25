@@ -121,9 +121,9 @@ export default function Monitor() {
   return (
     <div className="monitor page-frame">
       <header className="page-head">
-        <div>
+        <div className="page-head-copy">
           <h1 className="mon-title">
-            实时监控
+            <span className="page-title-text">实时监控</span>
             <span className={`live-dot ${live ? connection : ''}`} />
             <span className="live-word" role="status">{status}</span>
           </h1>

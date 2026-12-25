@@ -240,8 +240,8 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
   return (
     <div className="chain-page page-frame">
       <header className="page-head">
-        <div>
-          <h1>行业挖掘</h1>
+        <div className="page-head-copy">
+          <h1 className="page-title">行业挖掘</h1>
           <p>{data ? `基准 ${data.benchmark || '未提供'} · 流通市值加权` : '按产业链环节比较超额收益与研报热度'}</p>
         </div>
         <div className="page-actions">

@@ -55,8 +55,8 @@ export default function UserAdmin({ currentUserId }) {
   return (
     <div className="page page-frame">
       <div className="page-head">
-        <div>
-          <h1 id="users-heading">用户管理</h1>
+        <div className="page-head-copy">
+          <h1 id="users-heading" className="page-title">用户管理</h1>
           <p>账号列表与角色管理 · 仅超级管理员可见</p>
         </div>
         <div className="page-actions">

@@ -628,8 +628,9 @@ export default function Reports({ visible = true }) {
   return (
     <div className="page page-frame reports-page">
       <div className="page-head">
-        <div>
-          <h1 id="reports-heading">研报中心</h1>
+        <div className="page-head-copy">
+          <h1 id="reports-heading" className="page-title">研报中心</h1>
+          <p className="page-head-mobile-copy">按关键词或证券代码查找研报</p>
         </div>
         <div className="page-actions">
           <button className="btn ghost" onClick={switchTheme} aria-pressed={theme === 'light'}>
