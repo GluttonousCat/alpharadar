@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { platformApi } from './platformApi'
 import { previewQuestion, setStorage } from './lib/storage'
 import { CopyStockCode, marketJumpPlan, TrendScreenNote } from './lib/capabilities'
@@ -9,13 +9,103 @@ import useDialog from './components/useDialog'
 import ForgeModal from './chain/ForgeModal'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { DATE_PENDING, chainDataScope, evidenceText, memberShareInfo, nodeDateDiff } from './chain/dataDates'
-import { askLabel, marketLabel } from './chain/labels'
+import { askLabel, associationLabel, benchmarkLabel, marketLabel } from './chain/labels'
 import './chain/chain.css'
 
 // Chain page: chain selection -> node card wall (excess/prosperity/members) -> on-demand AI streaming commentary
-function cls(v) { return v == null || v === 0 ? 'na' : v > 0 ? 'up' : 'down' }
-function fmtPct(v) { return v == null ? '—' : `${v > 0 ? '+' : ''}${v}%` }
+function cls(v) { return !Number.isFinite(v) || v === 0 ? 'na' : v > 0 ? 'up' : 'down' }
+function fmtPct(v) { return Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v}%` : '—' }
+function fmtCount(v, unit) { return Number.isFinite(v) ? `${v} ${unit}` : '—' }
 const TIER_CLS = { 强: 'strong', 中: 'mid', 弱: 'weak' }
+const COMPARE_COLUMNS = [
+  { label: '20 交易日超额', value: node => node.metrics?.excess_20d, format: fmtPct },
+  { label: '120 交易日超额', value: node => node.metrics?.excess_120d, format: fmtPct },
+  { label: '营收同比中位数', value: node => node.metrics?.or_yoy_median, format: fmtPct },
+  { label: '近 180 天研报', value: node => node.report_heat_6m, format: value => fmtCount(value, '篇') },
+  { label: '环节提及', value: node => node.chain_mentions, format: value => fmtCount(value, '次') },
+]
+
+function ChainCompare({ nodes, openNode, onToggle }) {
+  const [sort, setSort] = useState(null)
+  const table = useRef(null)
+  if (!nodes.length) return null
+
+  const sorted = sort ? [...nodes].sort((a, b) => {
+    const aValue = sort.column.value(a)
+    const bValue = sort.column.value(b)
+    const aValid = Number.isFinite(aValue)
+    const bValid = Number.isFinite(bValue)
+    if (!aValid || !bValid) return Number(bValid) - Number(aValid)
+    return sort.direction === 'ascending' ? aValue - bValue : bValue - aValue
+  }) : nodes
+  const columnClasses = COMPARE_COLUMNS.map(column =>
+    columnClass(nodes.map(node => {
+      const value = column.value(node)
+      return Number.isFinite(value) ? value : null
+    })) || 'chain-compare-empty')
+
+  function sortBy(column) {
+    setSort(current => ({
+      column,
+      direction: current?.column === column && current.direction === 'ascending' ? 'descending' : 'ascending',
+    }))
+  }
+
+  return <section className="chain-compare" aria-labelledby="chain-compare-title">
+    <div className="chain-compare-toolbar">
+      <h2 id="chain-compare-title">环节对照</h2>
+      <TableCopy tableRef={table} getText={() => visibleTableTsv(table.current)} />
+      <button type="button" className="btn ghost sm" onClick={() => setSort(null)}>恢复产业顺序</button>
+    </div>
+    <div className="data-table-scroll data-table-long">
+      <table ref={table} className="grid data-table chain-compare-table">
+        <caption>环节对照：默认按产业顺序，点击列头排序</caption>
+        <thead>
+          <tr>
+            <th scope="col">环节</th>
+            <th scope="col">关联度</th>
+            {COMPARE_COLUMNS.map((column, i) => (
+              <th key={column.label} scope="col" className={columnClasses[i]}
+                aria-sort={sort?.column === column ? sort.direction : 'none'}>
+                <button type="button" className="chain-compare-button" onClick={() => sortBy(column)}>
+                  {column.label}<span className="chain-sort-icon" aria-hidden="true" />
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map(node => <tr key={node.id}>
+            <td><button type="button" className="chain-compare-button chain-compare-node" title={node.name}
+              aria-expanded={openNode === node.id} aria-controls={`chain-evidence-${node.id}`}
+              onClick={e => onToggle(node.id, e.currentTarget, true)}>{node.name}</button></td>
+            <td>{associationLabel(node)}</td>
+            {COMPARE_COLUMNS.map((column, i) => (
+              <td key={column.label} className={columnClasses[i]}>{column.format(column.value(node))}</td>
+            ))}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+function ChainMethod({ nodes }) {
+  const members = nodes.reduce((total, node) => total + node.members.length, 0)
+  const indexed = nodes.filter(node => node.metrics)
+  const constituents = indexed.every(node => Array.isArray(node.metrics.members_used))
+    ? indexed.reduce((total, node) => total + node.metrics.members_used.length, 0)
+    : '—'
+  return <details className="chain-method">
+    <summary>口径说明：关联档位、权重与覆盖样本</summary>
+    <dl>
+      <div><dt>关联档位判定</dt><dd>强档主营占比至少 30%；中档占比 10% 至不足 30%，或同时满足申万二级行业与研报条件。</dd></div>
+      <div><dt>指数权重</dt><dd>环节指数取强、中档标的，按流通市值加权。</dd></div>
+      <div><dt>覆盖样本</dt><dd>本链环节数 {nodes.length} · 成员总数 {members} · 指数成分总数 {constituents}（成员和指数成分按环节累计，成员统计使用接口返回名单）</dd></div>
+      <div><dt>数据来源</dt><dd>主营构成、申万二级行业、研报。</dd></div>
+    </dl>
+  </details>
+}
 
 function ChainScope({ scope }) {
   return <dl className="chain-scope" aria-label="数据口径">
@@ -28,6 +118,62 @@ function ChainScope({ scope }) {
       </div>
     ))}
   </dl>
+}
+
+function ChainEvidence({ node, chainName, scope, marketPlan, askMember, onMarket }) {
+  const table = useRef(null)
+  const locked = marketPlan.mode === 'explain'
+  const members = node.members
+  if (!members.length) return <p className="text-dim">暂无匹配标的</p>
+  const columns = [
+    undefined, columnClass(members.map(m => m.tier)),
+    columnClass(members.map(m => m.mainbz_share)),
+    columnClass(members.map(m => m.mainbz_items)),
+    columnClass(members.map(m => m.report_hits)),
+    columnClass(members.map(m => m.evidence)), undefined,
+  ]
+  return <>
+    {locked && <TrendScreenNote className="chain-lock-note" hint={marketPlan.hint} />}
+    <TableCopy tableRef={table}
+      getText={() => evidenceText(chainName, node, scope, visibleTableTsv(table.current))} />
+    <div className="chain-evidence-scroll data-table-scroll data-table-long" tabIndex={0}>
+      <table ref={table} className="grid data-table chain-member-table" aria-label={`${node.name}成员证据`}>
+        <caption>左右滑动查看完整证据与操作</caption>
+        <thead>
+          <tr>{['标的', '档位', '主营占比', '主营业务', '近一年研报', '证据', '操作'].map((label, i) =>
+            <th key={label} scope="col" className={columns[i]}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {members.map(mem => {
+            const info = memberShareInfo(mem)
+            return <tr key={mem.ts_code}>
+              <td><strong>{mem.name}</strong><small>{mem.ts_code}</small></td>
+              <td className={columns[1]}><span className={`tier-dot t-${TIER_CLS[mem.tier] || 'weak'}`}>{mem.tier}</span></td>
+              <td className={columns[2]}>
+                {info.share ?? '—'}
+                <small>{info.period}</small>
+                <small>{info.amounts}</small>
+              </td>
+              <td className={columns[3]}>{mem.mainbz_items || '—'}</td>
+              <td className={columns[4]}>{mem.report_hits ?? '—'}</td>
+              <td className={`evi ${columns[5] || ''}`}>{mem.evidence || '—'}</td>
+              <td>
+                <div className="chain-row-actions">
+                  <button className="btn ghost sm" aria-label={askLabel(mem, node.name, info)} aria-haspopup="dialog" onClick={e => askMember(mem, node.name, e.currentTarget)}>追问</button>
+                  <button className="btn ghost sm"
+                    aria-label={marketLabel(mem, node.name, info) + (locked ? '（当前账号未开放）' : '')}
+                    aria-disabled={locked || undefined}
+                    style={locked ? { color: 'var(--text-dim)', cursor: 'default' } : undefined}
+                    onClick={locked ? undefined : () => onMarket(mem.ts_code)}>在行情中查看</button>
+                  {locked && <CopyStockCode name={mem.name} code={mem.ts_code} />}
+                </div>
+              </td>
+            </tr>
+          })}
+        </tbody>
+      </table>
+    </div>
+  </>
 }
 
 function memberQuestion(mem, chainName, nodeName) {
@@ -102,7 +248,6 @@ function QuestionDialog({ target, visible, onClose, marketPlan }) {
 
 export default function ChainView({ canEdit = false, visible = true, user }) {
   const marketPlan = marketJumpPlan(user)
-  const locked = marketPlan.mode === 'explain'
   const [chains, setChains] = useState([])
   const [active, setActive] = useState(null)
   const [analysis, setData] = useState(null)
@@ -113,8 +258,8 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
   const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState('')
   const aiHeading = useRef(null)
-  const memberTable = useRef(null)
   const [openNode, setOpenNode] = useState(null)
+  const evidenceScroll = useRef(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [forgeOpen, setForgeOpen] = useState(false)
   const [askTarget, setAskTarget] = useState(null)
@@ -146,6 +291,7 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
   useEffect(() => {
     if (!active) return
     stopAI()
+    evidenceScroll.current = null
     setLoading(true); setErr(''); setData(null); setAiText(''); setOpenNode(null)
     // A slow analysis of the chain just left must not overwrite the one selected now.
     const controller = new AbortController()
@@ -158,6 +304,29 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
   }, [active, refreshKey])
 
   useEffect(() => () => stopAI(), []) // cached navigation keeps the active chain alive
+
+  useLayoutEffect(() => {
+    const saved = evidenceScroll.current
+    if (!saved) return
+    if (openNode === null) {
+      saved.head.focus({ preventScroll: true })
+      if (saved.main) saved.main.scrollTop = saved.top
+      evidenceScroll.current = null
+    } else if (saved.fromTable) {
+      saved.head.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [openNode])
+
+  function toggleNode(id, trigger, fromTable = false) {
+    if (openNode === id) {
+      setOpenNode(null)
+      return
+    }
+    const head = fromTable ? document.getElementById(`chain-card-head-${id}`) : trigger
+    const main = trigger.closest('main.main')
+    evidenceScroll.current = { head, main, top: main?.scrollTop, fromTable }
+    setOpenNode(id)
+  }
 
   function stopAI() {
     // Closing the stream no longer stops the answer on the server; cancel the run explicitly.
@@ -229,7 +398,7 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
     const indexCount = node.metrics?.members_used?.length
     setAskTarget({
       title: `${node.name} · 追问环节`,
-      subtitle: [chainName, `强 ${node.strong_count ?? '—'} 只 · 中 ${node.medium_count ?? '—'} 只`,
+      subtitle: [chainName, associationLabel(node),
         indexCount ? `指数 ${indexCount} 只` : ''].filter(Boolean).join(' · '),
       trigger,
       source: { type: 'chain', chain: chainName, node: node.name, members: (node.members || []).slice(0, 3).map(m => m.name).join('、') },
@@ -242,7 +411,7 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
       <header className="page-head">
         <div className="page-head-copy">
           <h1 className="page-title">行业挖掘</h1>
-          <p>{data ? `基准 ${data.benchmark || '未提供'} · 流通市值加权` : '按产业链环节比较超额收益与研报热度'}</p>
+          <p>{data ? `基准 ${benchmarkLabel(data.benchmark)}${data.benchmark ? ' · 流通市值加权 · 超额窗口 20 与 120 个交易日' : ''}` : '按产业链环节比较超额收益与研报热度'}</p>
         </div>
         <div className="page-actions">
           {/* Saving replaces a chain every account shares, so only administrators get the entry. */}
@@ -257,7 +426,10 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
           </button>
         </div>
       </header>
-      {data && !loading && !err && <ChainScope scope={scope} />}
+      {data && !loading && !err && <>
+        <ChainMethod nodes={data.nodes} />
+        <ChainScope scope={scope} />
+      </>}
       <div className="chain-head">
         <div className="chain-chips">
           {chains.map((c) => (
@@ -291,112 +463,67 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
 
       {data && !loading && (
         <>
+          <ChainCompare nodes={data.nodes} openNode={openNode} onToggle={toggleNode} />
           <div className="chain-grid">
             {data.nodes.map((n) => {
               const m = n.metrics || {}
               const ex = m.excess_120d
               const open = openNode === n.id
               const diff = nodeDateDiff(n, scope)
-              const memberColumns = open && [
-                undefined, columnClass(n.members.map(m => m.tier)),
-                columnClass(n.members.map(m => m.mainbz_share)),
-                columnClass(n.members.map(m => m.mainbz_items)),
-                columnClass(n.members.map(m => m.report_hits)),
-                columnClass(n.members.map(m => m.evidence)), undefined,
-              ]
               return (
-                <div key={n.id} className={`chain-card ${open ? 'open' : ''}`}>
-                  <button className="chain-card-head" aria-expanded={open}
-                    aria-controls={open ? `chain-evidence-${n.id}` : undefined}
-                    onClick={() => setOpenNode(open ? null : n.id)}>
-                    <span className="chain-card-title">
-                      {n.name}
-                      <span className="chain-tier">
-                        强 {n.strong_count ?? '—'} · 中 {n.medium_count ?? '—'}
+                <Fragment key={n.id}>
+                  <div className={`chain-card ${open ? 'open' : ''}`}>
+                    <button id={`chain-card-head-${n.id}`} className="chain-card-head" aria-expanded={open}
+                      aria-controls={`chain-evidence-${n.id}`}
+                      onClick={e => toggleNode(n.id, e.currentTarget)}>
+                      <span className="chain-card-title">
+                        {n.name}
+                        <span className="chain-tier">{associationLabel(n)}</span>
+                        <span className="chain-toggle">{open ? '收起证据' : '查看证据'}
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
+                        </span>
                       </span>
-                      <span className="chain-toggle">{open ? '收起证据' : '查看证据'}
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
+                      <span className={`chain-excess ${cls(ex)}`}>
+                        <b>{fmtPct(ex)}</b>
+                        <span>120 交易日超额</span>
                       </span>
-                    </span>
-                    <span className={`chain-excess ${cls(ex)}`}>
-                      <b>{fmtPct(ex)}</b>
-                      <span>120 交易日超额</span>
-                    </span>
-                  </button>
-                  <div className="chain-metrics">
-                    <span>20 交易日超额 <b className={cls(m.excess_20d)}>{fmtPct(m.excess_20d)}</b></span>
-                    <span>营收同比中位数 <b>{fmtPct(m.or_yoy_median)}</b></span>
-                    <span>近 180 天研报 <b>{n.report_heat_6m == null ? '—' : `${n.report_heat_6m} 篇`}</b></span>
-                    {n.chain_mentions > 0 && <span>环节提及 <b>{n.chain_mentions}</b></span>}
-                  </div>
-                  {diff && <div className="chain-diff-note">{diff}</div>}
-                  {!open && <div className="chain-members">
-                    {n.members.length > 0 && <span className="chain-ask-label">问预期差</span>}
-                    {n.members.slice(0, 6).map((mem) => {
-                      const info = memberShareInfo(mem)
-                      return <button
-                        key={mem.ts_code}
-                        className={`member-chip t-${TIER_CLS[mem.tier] || 'weak'}`}
-                        aria-label={askLabel(mem, n.name, info)}
-                        aria-haspopup="dialog"
-                        title={mem.evidence}
-                        onClick={e => askMember(mem, n.name, e.currentTarget)}
-                      >
-                        {mem.name}
-                        {info.share && <em>主营占比 {info.share}</em>}
-                      </button>
-                    })}
-                    {!n.members.length && <span className="text-dim">暂无匹配标的</span>}
-                    {(n.members.length > 0 || n.metrics?.members_used?.length > 0) && (
-                      <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={e => askNode(n, e.currentTarget)}>追问环节</button>
-                    )}
-                  </div>}
-
-                  {open && <>
-                    {locked && n.members.length > 0 && <TrendScreenNote className="chain-lock-note" hint={marketPlan.hint} />}
-                    {n.members.length > 0 && <TableCopy tableRef={memberTable}
-                      getText={() => evidenceText(data.chain.name, n, scope, visibleTableTsv(memberTable.current))} />}
-                    <div id={`chain-evidence-${n.id}`} className="chain-evidence data-table-scroll data-table-long" role="region" aria-label={`${n.name}成员证据`} tabIndex={0}>
-                    {n.members.length ? (
-                    <table ref={memberTable} className="grid data-table chain-member-table" aria-label={`${n.name}成员证据`}>
-                      <caption>左右滑动查看完整证据与操作</caption>
-                      <thead>
-                        <tr>{['标的', '档位', '主营占比', '主营业务', '近一年研报', '证据', '操作'].map((label, i) =>
-                          <th key={label} scope="col" className={memberColumns[i]}>{label}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {n.members.map((mem) => {
-                          const info = memberShareInfo(mem)
-                          return <tr key={mem.ts_code}>
-                            <td><strong>{mem.name}</strong><small>{mem.ts_code}</small></td>
-                            <td className={memberColumns[1]}><span className={`tier-dot t-${TIER_CLS[mem.tier] || 'weak'}`}>{mem.tier}</span></td>
-                            <td className={memberColumns[2]}>
-                              {info.share ?? '—'}
-                              <small>{info.period}</small>
-                              <small>{info.amounts}</small>
-                            </td>
-                            <td className={memberColumns[3]}>{mem.mainbz_items || '—'}</td>
-                            <td className={memberColumns[4]}>{mem.report_hits ?? '—'}</td>
-                            <td className={`evi ${memberColumns[5] || ''}`}>{mem.evidence || '—'}</td>
-                            <td>
-                              <div className="chain-row-actions">
-                                <button className="btn ghost sm" aria-label={askLabel(mem, n.name, info)} aria-haspopup="dialog" onClick={e => askMember(mem, n.name, e.currentTarget)}>追问</button>
-                                <button className="btn ghost sm"
-                                  aria-label={marketLabel(mem, n.name, info) + (locked ? '（当前账号未开放）' : '')}
-                                  aria-disabled={locked || undefined}
-                                  style={locked ? { color: 'var(--text-dim)', cursor: 'default' } : undefined}
-                                  onClick={locked ? undefined : () => goMarket(mem.ts_code, setErr)}>在行情中查看</button>
-                                {locked && <CopyStockCode name={mem.name} code={mem.ts_code} />}
-                              </div>
-                            </td>
-                          </tr>
-                        })}
-                      </tbody>
-                    </table>
-                    ) : <p className="text-dim">暂无匹配标的</p>}
+                    </button>
+                    <div className="chain-metrics">
+                      <span>20 交易日超额 <b className={cls(m.excess_20d)}>{fmtPct(m.excess_20d)}</b></span>
+                      <span>营收同比中位数 <b>{fmtPct(m.or_yoy_median)}</b></span>
+                      <span>近 180 天研报 <b>{fmtCount(n.report_heat_6m, '篇')}</b></span>
+                      {n.chain_mentions > 0 && <span>环节提及 <b>{n.chain_mentions}</b></span>}
                     </div>
-                  </>}
-                </div>
+                    {diff && <div className="chain-diff-note">{diff}</div>}
+                    {!open && <div className="chain-members">
+                      {n.members.length > 0 && <span className="chain-ask-label">问预期差</span>}
+                      {n.members.slice(0, 6).map((mem) => {
+                        const info = memberShareInfo(mem)
+                        return <button
+                          key={mem.ts_code}
+                          className={`member-chip t-${TIER_CLS[mem.tier] || 'weak'}`}
+                          aria-label={askLabel(mem, n.name, info)}
+                          aria-haspopup="dialog"
+                          title={mem.evidence}
+                          onClick={e => askMember(mem, n.name, e.currentTarget)}
+                        >
+                          {mem.name}
+                          {info.share && <em>主营占比 {info.share}</em>}
+                        </button>
+                      })}
+                      {!n.members.length && <span className="text-dim">暂无匹配标的</span>}
+                      {(n.members.length > 0 || n.metrics?.members_used?.length > 0) && (
+                        <button className="btn ghost sm chain-node-ask" aria-haspopup="dialog" aria-label={`追问${n.name}环节`} onClick={e => askNode(n, e.currentTarget)}>追问环节</button>
+                      )}
+                    </div>}
+                  </div>
+
+                  <div id={`chain-evidence-${n.id}`} className="chain-evidence" hidden={!open}
+                    role="region" aria-label={`${n.name}成员证据`}>
+                    {open && <ChainEvidence node={n} chainName={data.chain.name} scope={scope}
+                      marketPlan={marketPlan} askMember={askMember} onMarket={code => goMarket(code, setErr)} />}
+                  </div>
+                </Fragment>
               )
             })}
           </div>

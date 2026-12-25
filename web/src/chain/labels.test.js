@@ -1,7 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chainDataScope, evidenceText, memberShareInfo } from './dataDates.js'
-import { askLabel, marketLabel } from './labels.js'
+import { askLabel, associationLabel, benchmarkLabel, marketLabel } from './labels.js'
+
+test('benchmark labels retain known names and unknown codes', () => {
+  assert.equal(benchmarkLabel('000300.SH'), '沪深300（000300.SH）')
+  assert.equal(benchmarkLabel('399006.SZ'), '399006.SZ')
+  assert.equal(benchmarkLabel('constructor'), 'constructor')
+  for (const code of [null, undefined, '']) assert.equal(benchmarkLabel(code), '未提供')
+})
+
+test('association labels distinguish counts of zero from missing counts', () => {
+  assert.equal(associationLabel({ strong_count: 3, medium_count: 6 }), '关联度 强 3 家、中 6 家')
+  assert.equal(associationLabel({ strong_count: 0, medium_count: 0 }), '关联度 强 0 家、中 0 家')
+  for (const missing of [null, undefined, NaN, Infinity]) {
+    assert.equal(associationLabel({ strong_count: missing, medium_count: 6 }), '关联度 待核实')
+    assert.equal(associationLabel({ strong_count: 3, medium_count: missing }), '关联度 待核实')
+  }
+})
 
 const member = { name: '验收公司', ts_code: '600001.SH', mainbz_share: 96.1, mainbz_end_date: '20260630' }
 
