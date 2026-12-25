@@ -7,7 +7,7 @@ import NavIcon from './components/NavIcon'
 import brandMark from './assets/favicon.svg?no-inline'
 import { parseHash } from './lib/deepLink'
 import { whenIdle } from './lib/idle'
-import { readReportsTheme, REPORTS_THEME_EVENT } from './lib/reportsTheme'
+import { readReportsTheme, readReportsThemePreference, REPORTS_THEME_EVENT, REPORTS_THEME_QUERY } from './lib/reportsTheme'
 import { auth } from './platformApi'
 
 // One promise per page chunk, shared by lazy() and the idle prefetch below. A failed
@@ -89,9 +89,19 @@ export default function Platform({ user, onLogout }) {
   // The reports page owns this preference; the shell only applies it to the dark token block.
   const [reportsTheme, setReportsTheme] = useState(readReportsTheme)
   useEffect(() => {
-    const onTheme = (event) => setReportsTheme(event.detail)
+    const media = window.matchMedia(REPORTS_THEME_QUERY)
+    const followSystem = (event) => setReportsTheme(event.matches ? 'dark' : 'light')
+    const stopFollowingSystem = () => media.removeEventListener('change', followSystem)
+    const onTheme = (event) => {
+      stopFollowingSystem()
+      setReportsTheme(event.detail)
+    }
+    if (!readReportsThemePreference()) media.addEventListener('change', followSystem)
     window.addEventListener(REPORTS_THEME_EVENT, onTheme)
-    return () => window.removeEventListener(REPORTS_THEME_EVENT, onTheme)
+    return () => {
+      stopFollowingSystem()
+      window.removeEventListener(REPORTS_THEME_EVENT, onTheme)
+    }
   }, [])
   useEffect(() => {
     const media = window.matchMedia('(max-width: 700px)')
@@ -249,7 +259,7 @@ export default function Platform({ user, onLogout }) {
           <FeatureBoundary><Suspense fallback={<PageLoading />}>
             {key === 'chat' && <AgentChat user={user} />}
             {key === 'market' && <StockDashboard key={user.username} user={user} />}
-            {key === 'reports' && <Reports visible={nav === key} />}
+            {key === 'reports' && <Reports visible={nav === key} theme={reportsTheme} />}
             {key === 'chain' && <ChainView visible={nav === key} canEdit={isAdmin} user={user} />}
             {key === 'quant' && <PageVisibility.Provider value={nav === key}><QuantDashboard /></PageVisibility.Provider>}
           </Suspense></FeatureBoundary>

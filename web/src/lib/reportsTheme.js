@@ -1,11 +1,16 @@
 export const REPORTS_THEME = 'alpha:reports-theme'
 export const REPORTS_THEME_EVENT = 'reports:theme'
+export const REPORTS_THEME_QUERY = '(prefers-color-scheme: dark)'
+
+export function readReportsThemePreference() {
+  try {
+    const theme = localStorage.getItem(REPORTS_THEME)
+    return theme === 'dark' || theme === 'light' ? theme : null
+  } catch { return null }
+}
 
 export function readReportsTheme() {
-  try {
-    if (localStorage.getItem(REPORTS_THEME) === 'dark') return 'dark'
-  } catch { /* Use the workbench theme when storage is unavailable. */ }
-  return 'light'
+  return readReportsThemePreference() ?? (window.matchMedia(REPORTS_THEME_QUERY).matches ? 'dark' : 'light')
 }
 
 export function saveReportsTheme(theme) {

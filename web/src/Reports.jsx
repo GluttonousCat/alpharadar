@@ -4,7 +4,7 @@ import NavIcon from './components/NavIcon'
 import useDialog from './components/useDialog'
 import { readLink, writeLink } from './lib/deepLink'
 import { frameBatcher } from './lib/frameBatch'
-import { readReportsTheme, saveReportsTheme } from './lib/reportsTheme'
+import { saveReportsTheme } from './lib/reportsTheme'
 import { applyAnalysisEvent } from './reports/analysisEvents'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
 import { platformApi } from './platformApi'
@@ -55,53 +55,18 @@ function pagesLabel(row) {
 
 function reportSubjects(row) {
   const symbols = Array.isArray(row.symbols) ? row.symbols : (row.symbols || '').split(',')
-  const industryReport = row.market?.trim() === '行业' || row.report_type?.includes('行业')
   return {
-    topic: row.target?.trim() || '未标注主题',
-    securities: row.ts_code?.trim() || symbols.map(symbol => symbol?.trim()).filter(Boolean).join('、') ||
-      (industryReport ? '行业报告' : '证券待识别'),
+    topic: row.target?.trim(),
+    securities: row.ts_code?.trim() || symbols.map(symbol => symbol?.trim()).filter(Boolean).join('、'),
   }
 }
 
-function reportRowState(row) {
-  const done = row.analysis_status === 'done'
-  const failed = row.analysis_status === 'failed'
-  const noModel = row.analysis_status === 'no_llm'
-  const org = row.org_name?.trim()
-  let note = done || org ? '' : '待提取机构'
-  if (noModel) note = '未配置分析模型，暂不能分析'
-  if (failed) note = 'AI 分析失败，可重试'
-  if (row.extraction_status === 'failed') note = '提取失败，可重新分析'
-  return { done, org, note, analysisAction: done || noModel ? null : failed ? '重试分析' : 'AI 分析' }
-}
-
-function ReportRowDownload({ reportId }) {
-  const [downloading, setDownloading] = useState(false)
-  const [error, setError] = useState('')
-
-  async function download(event) {
-    event.stopPropagation()
-    setDownloading(true)
-    setError('')
-    try {
-      await platformApi.downloadReport(reportId)
-    } catch (e) {
-      setError(e.message || '原件暂不可用')
-    } finally {
-      setDownloading(false)
-    }
-  }
-
-  return <>
-    <button type="button" className="btn ghost sm" disabled={downloading} onClick={download}>
-      {downloading ? '下载中…' : '下载原件'}
-    </button>
-    {error && <div role="alert" className="ai-error">原文下载失败，点击「下载原件」重试。{error}</div>}
-  </>
+function reportValue(value) {
+  return value || <span className="dim">—</span>
 }
 
 function identity(row) {
-  return `#${row.report_id} · ${row.org_name?.trim() || '机构未标注'} · ${row.publish_date || '日期未知'}`
+  return `#${row.report_id} · ${row.org_name?.trim() || '—'} · ${row.publish_date || '日期未知'}`
 }
 
 function EditionComparison({ row, onClose }) {
@@ -116,7 +81,7 @@ function EditionComparison({ row, onClose }) {
       tabIndex={0} role="region" aria-label="同名研报对比">
       {[row, ...row.same_editions].map(item => <div key={item.report_id} style={{ overflowWrap: 'anywhere' }}>
         <strong>#{item.report_id}</strong>
-        <div>{item.org_name?.trim() || '机构未标注'}</div>
+        <div>{reportValue(item.org_name?.trim())}</div>
         <div>{item.publish_date}</div>
         <div>{sourceLabel(item)}</div>
         <div>{pagesLabel(item)}</div>
@@ -333,32 +298,11 @@ function DetailForecast({ detail, forecasts = detailForecasts(detail), structure
   ) : legacy
 }
 
-function ReportDetailContent({ detail, dialogRef, busy, theme, onSwitchTheme, onDownload, onAnalyze }) {
+function ReportDetailContent({ detail, busy, theme, onSwitchTheme, onDownload, onAnalyze, onCompare }) {
   const { topic, securities } = reportSubjects(detail)
-  const forecasts = detailForecasts(detail)
-  const structured = hasStructuredForecast(detail.structure)
-  const showForecast = structured || forecasts?.length > 0
-  const firstSectionId = useId()
-  const sections = [
-    detail.analysis && [`${firstSectionId}-analysis`, '分析概览'],
-    showForecast && [`${firstSectionId}-forecast`, '盈利预测'],
-    detail.content_text?.trim() && [`${firstSectionId}-text`, '正文节选'],
-  ].filter(Boolean)
-  const toolbarRef = useRef(null)
-
-  function jumpToSection(id) {
-    const dialog = dialogRef.current
-    const section = document.getElementById(id)
-    const toolbar = toolbarRef.current
-    dialog.scrollTop += section.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
-  }
 
   return <>
-    <div className="report-detail-toolbar" ref={toolbarRef}>
-      {sections.length > 0 && <nav className="report-sections" aria-label="研报章节">
-        {sections.map(([id, label]) => <button key={id} type="button" className="btn ghost sm"
-          aria-controls={id} onClick={() => jumpToSection(id)}>{label}</button>)}
-      </nav>}
+    <div className="report-detail-toolbar">
       <div className="report-reader-actions">
         <button type="button" className="btn ghost sm" onClick={onSwitchTheme} aria-pressed={theme === 'dark'}>
           深色阅读 · 研报中心整页
@@ -371,11 +315,14 @@ function ReportDetailContent({ detail, dialogRef, busy, theme, onSwitchTheme, on
     </div>
     <div className="report-detail-actions">
       <dl className="report-subjects">
-        <div><dt>研究主题</dt><dd>{topic}</dd></div>
-        <div><dt>覆盖证券</dt><dd>{securities}</dd></div>
+        <div><dt>研究主题</dt><dd>{reportValue(topic)}</dd></div>
+        <div><dt>覆盖证券</dt><dd>{reportValue(securities)}</dd></div>
       </dl>
+      {onCompare && <button type="button" className="btn ghost sm" aria-haspopup="dialog" onClick={onCompare}>
+        疑似同版 · 对比
+      </button>}
       <button type="button" className="btn ghost sm" disabled={busy} onClick={onAnalyze}>
-        {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
+        AI 分析
       </button>
     </div>
     {detail.downloadError && <div role="alert" className="ai-error">原文下载失败，点击「下载原文」重试。{detail.downloadError}</div>}
@@ -388,11 +335,7 @@ function ReportDetailContent({ detail, dialogRef, busy, theme, onSwitchTheme, on
     </div>
     {detail.file_name && <div className="report-filename">原始文件 · {detail.file_name}</div>}
 
-    {detail.analysis && <div id={`${firstSectionId}-analysis`}><AnalysisOverview data={detail.analysis} /></div>}
-    {showForecast && <div id={`${firstSectionId}-forecast`}>
-      <DetailForecast detail={detail} forecasts={forecasts} structured={structured} />
-    </div>}
-    <div className="report-text" id={`${firstSectionId}-text`}>
+    <div className="report-text">
       <div className="panel-title">研报正文节选</div>
       <pre>{detail.content_text || '(无文本内容)'}</pre>
     </div>
@@ -474,7 +417,7 @@ function UnclassifiedReports({ preview, openDetail }) {
 }
 
 // Reports center: Zhixingqiu (知识星球) report library + LLM extraction results
-export default function Reports({ visible = true }) {
+export default function Reports({ visible = true, theme }) {
   const [items, setItems] = useState([])
   const [unclassified, setUnclassified] = useState(null)
   const [total, setTotal] = useState(0)
@@ -515,6 +458,7 @@ export default function Reports({ visible = true }) {
   const reloadList = useRef(null)
   const detailRequest = useRef(null)
   const openDetailId = useRef(null)
+  const detailListRow = useRef(null)
   const pushedDetail = useRef(false)
   const streamBoxRef = useRef(null)
 
@@ -683,16 +627,20 @@ export default function Reports({ visible = true }) {
     // A retry or a refresh after AI analysis keeps the original entry's ownership.
     if (openDetailId.current !== id) {
       pushedDetail.current = !fromLink && writeLink('reports', { report: id })
+      detailListRow.current = null
+      setComparison(null)
     }
+    const listRow = detailListRow.current ?? items.find(r => r.report_id === id)
+    detailListRow.current = listRow
     openDetailId.current = id
     detailRequest.current?.abort()
     const controller = new AbortController()
     detailRequest.current = controller
-    const heading = title || items.find(r => r.report_id === id)?.title
+    const heading = title || listRow?.title
     setDetail({ report_id: id, title: heading, loading: true })
     try {
       const d = await platformApi.reportDetail(id, { signal: controller.signal })
-      if (!controller.signal.aborted) setDetail({ ...d, analysis: parseAnalysis(d.analysis_json) })
+      if (!controller.signal.aborted) setDetail({ ...d, listRow })
     } catch (e) {
       if (!controller.signal.aborted) setDetail({ report_id: id, title: heading, error: e.message })
     }
@@ -712,7 +660,9 @@ export default function Reports({ visible = true }) {
     }
     pushedDetail.current = false
     openDetailId.current = null
+    detailListRow.current = null
     detailRequest.current?.abort()
+    setComparison(null)
     setDetail(null)
   }
 
@@ -774,57 +724,44 @@ export default function Reports({ visible = true }) {
     attempt.handle.promise.then(end, end)
   }
 
-  const [theme, setTheme] = useState(readReportsTheme)
   function switchTheme() {
-    const next = theme === 'light' ? 'dark' : 'light'
-    setTheme(next)
-    saveReportsTheme(next)
+    saveReportsTheme(theme === 'dark' ? 'light' : 'dark')
   }
 
   return (
     <div className="page page-frame reports-page">
       <div className="page-head">
-        <div className="page-head-copy">
-          <h1 id="reports-heading" className="page-title">研报中心</h1>
-          <p className="page-head-mobile-copy">按关键词或证券代码查找研报</p>
-        </div>
-        <div className="report-filters">
-          <div className="controls page-actions">
-            <div className="control report-keyword">
-              <input
-                className="report-search"
-                aria-label="搜索标题、分析师或机构，也可输入编号或 #编号"
-                value={draft.keyword}
-                onChange={(e) => updateDraft('keyword', e.target.value)}
-                onKeyDown={(e) => onEnter(e, search)}
-                placeholder="搜索标题、分析师或机构，或 #编号"
-              />
-            </div>
-            <div className="control report-keyword">
-              <input aria-label="证券代码" placeholder="证券代码，如 000001.SZ" size={20}
-                value={draft.ts_code} onChange={e => updateDraft('ts_code', e.target.value)} onKeyDown={e => onEnter(e, search)} />
-            </div>
-            <div className="control">
-              <select aria-label="分析状态" value={draft.analysis} onChange={(e) => updateDraft('analysis', e.target.value)}>
-                {Object.entries(STATUS_LABEL).map(([key, label]) => <option key={key} value={key}>
-                  {label}{statusCounts?.[key] != null && `（${statusCounts[key].toLocaleString('zh-CN')}）`}
-                </option>)}
-              </select>
-            </div>
-            <div className="control">
-              <select aria-label="市场" value={draft.market} onChange={(e) => updateDraft('market', e.target.value)}>
-                <option value="all">全部市场</option>
-                {Object.entries(MARKET_LABEL).filter(([k]) => k !== '台股')
-                  .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </div>
-            <button type="button" className="btn" disabled={invalidRange} onClick={search}>搜索</button>
-            {draftCount > 0 && <div className="report-draft">
-              <span role="status">有 {draftCount} 项条件待应用</span>
-              <button type="button" className="btn" disabled={invalidRange} onClick={search}>应用条件</button>
-              <button type="button" className="btn ghost" onClick={() => setDraft(filters)}>还原修改</button>
-            </div>}
+        <h1 id="reports-heading" className="page-title">研报中心</h1>
+        <div className="controls page-actions">
+          <div className="control report-keyword">
+            <input
+              className="report-search"
+              aria-label="搜索标题、分析师或机构，也可输入编号或 #编号"
+              value={draft.keyword}
+              onChange={(e) => updateDraft('keyword', e.target.value)}
+              onKeyDown={(e) => onEnter(e, search)}
+              placeholder="搜索标题、分析师或机构，或 #编号"
+            />
           </div>
+          <div className="control report-keyword">
+            <input aria-label="证券代码" placeholder="证券代码，如 000001.SZ" size={20}
+              value={draft.ts_code} onChange={e => updateDraft('ts_code', e.target.value)} onKeyDown={e => onEnter(e, search)} />
+          </div>
+          <div className="control">
+            <select aria-label="分析状态" value={draft.analysis} onChange={(e) => updateDraft('analysis', e.target.value)}>
+              {Object.entries(STATUS_LABEL).map(([key, label]) => <option key={key} value={key}>
+                {label}{statusCounts?.[key] != null && `（${statusCounts[key].toLocaleString('zh-CN')}）`}
+              </option>)}
+            </select>
+          </div>
+          <div className="control">
+            <select aria-label="市场" value={draft.market} onChange={(e) => updateDraft('market', e.target.value)}>
+              <option value="all">全部市场</option>
+              {Object.entries(MARKET_LABEL).filter(([k]) => k !== '台股')
+                .map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+          <button type="button" className="btn" disabled={invalidRange} onClick={search}>搜索</button>
           <details className="report-more-filters" onToggle={event => {
             if (event.currentTarget.open) setLoadIndustries(true)
           }}>
@@ -863,7 +800,12 @@ export default function Reports({ visible = true }) {
               </div>
             </div>
           </details>
-          {invalidRange && <div role="alert" className="ai-error">开始日期不能晚于结束日期</div>}
+          {draftCount > 0 && <div className="report-draft">
+            <span role="status">有 {draftCount} 项条件待应用</span>
+            <button type="button" className="btn" disabled={invalidRange} onClick={search}>应用条件</button>
+            <button type="button" className="btn ghost" onClick={() => setDraft(filters)}>还原修改</button>
+          </div>}
+          {invalidRange && <div role="alert" className="ai-error report-filter-error">开始日期不能晚于结束日期</div>}
         </div>
       </div>
 
@@ -900,15 +842,16 @@ export default function Reports({ visible = true }) {
             <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading} aria-labelledby="reports-heading">
               <thead>
                 <tr>
-                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">主题 / 证券</th><th scope="col">行业</th><th scope="col">地区</th>
+                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">主题</th><th scope="col">证券</th><th scope="col">行业</th><th scope="col">地区</th>
                   <th scope="col">市场</th><th scope="col">发布日期</th><th scope="col">状态</th><th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((r) => {
-                  const { done, org, note, analysisAction } = reportRowState(r)
+                  const done = r.analysis_status === 'done'
+                  const canAnalyze = !done && r.analysis_status !== 'no_llm'
                   const { topic, securities } = reportSubjects(r)
-                  const market = done && r.market?.trim()
+                  const market = r.market?.trim()
                   return <tr key={r.report_id} onClick={(event) => {
                     event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
                     openDetail(r.report_id, r.title)
@@ -920,21 +863,15 @@ export default function Reports({ visible = true }) {
                       }}>
                         {r.title || `研报 #${r.report_id}`}
                       </button>
-                      <div className="dim" style={{ fontSize: 12 }}>
-                        #{r.report_id} · {sourceLabel(r)} · {pagesLabel(r)} · 语言未知
-                      </div>
-                      {note && <div className="report-row-note">{note}</div>}
                     </td>
-                    <td className="dim">{done && (org || '机构未标注')}</td>
-                    <td className="report-row-subjects">
-                      <div><span className="dim">主题</span> {topic}</div>
-                      <div><span className="dim">证券</span> {securities}</div>
-                    </td>
-                    <td className="dim">{done && (r.industry?.trim() || '无行业')}</td>
-                    <td className="dim">{done && (r.region?.trim() || '无地区')}</td>
-                    <td>{done && (market
+                    <td>{reportValue(r.org_name?.trim())}</td>
+                    <td>{reportValue(topic)}</td>
+                    <td>{reportValue(securities)}</td>
+                    <td>{reportValue(r.industry?.trim())}</td>
+                    <td>{reportValue(r.region?.trim())}</td>
+                    <td>{market
                       ? <span className="badge">{MARKET_LABEL[market] || market}</span>
-                      : <span className="dim">无市场</span>)}</td>
+                      : reportValue()}</td>
                     <td className="dim">{r.publish_date || '日期未知'}</td>
                     <td>
                       <span className={`badge ${done ? 'success' : r.analysis_status === 'failed' ? 'danger' : 'warn'}`}>
@@ -945,18 +882,14 @@ export default function Reports({ visible = true }) {
                       <div className="report-row-actions">
                         <button type="button" className="btn ghost sm" aria-haspopup="dialog" aria-label={`查看详情 ${identity(r)}`}
                           onClick={(event) => { event.stopPropagation(); openDetail(r.report_id, r.title) }}>详情</button>
-                        {analysisAction && (
+                        {canAnalyze && (
                           <button className="btn ghost sm" disabled={busyId != null}
                             onClick={(e) => { e.stopPropagation(); analyze(r) }}>
-                            {busyId === r.report_id ? '分析中…' : analysisAction}
+                            {busyId === r.report_id ? '分析中…' : 'AI 分析'}
                           </button>
                         )}
                         <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}
                           onClick={(e) => { e.stopPropagation(); askChat(r, e.currentTarget) }}>追问</button>
-                        {!done && <ReportRowDownload reportId={r.report_id} />}
-                        {r.same_editions?.length > 0 && <button className="report-reset" aria-haspopup="dialog"
-                          aria-label={`对比疑似同版研报 ${identity(r)}`}
-                          onClick={event => { event.stopPropagation(); setComparison(r) }}>疑似同版 · 对比</button>}
                       </div>
                     </td>
                   </tr>
@@ -987,7 +920,6 @@ export default function Reports({ visible = true }) {
         )}
       </div>
 
-      {visible && comparison && <EditionComparison row={comparison} onClose={() => setComparison(null)} />}
       {detail && (
         <dialog className="modal report-modal report-detail-modal" aria-labelledby="report-detail-heading" ref={detailDialog}>
             <div className="modal-head">
@@ -1006,12 +938,14 @@ export default function Reports({ visible = true }) {
                 <button className="btn ghost" onClick={closeDetail}>回到列表</button>
               </div>
             ) : (
-              <ReportDetailContent detail={detail} dialogRef={detailDialog} busy={busyId != null}
+              <ReportDetailContent detail={detail} busy={busyId != null}
                 theme={theme} onSwitchTheme={switchTheme}
-                onDownload={() => downloadOriginal(detail)} onAnalyze={() => { closeDetail(); analyze(detail) }} />
+                onDownload={() => downloadOriginal(detail)} onAnalyze={() => { closeDetail(); analyze(detail) }}
+                onCompare={detail.listRow?.same_editions?.length > 0 ? () => setComparison(detail.listRow) : undefined} />
             )}
         </dialog>
       )}
+      {visible && comparison && <EditionComparison row={comparison} onClose={() => setComparison(null)} />}
 
       {ai && (
         <dialog className="modal ai-modal" aria-label="AI 分析" ref={aiDialog}>
