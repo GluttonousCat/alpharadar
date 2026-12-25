@@ -2,45 +2,43 @@ import { memo, useRef } from 'react'
 import TableCopy from './TableCopy'
 import { columnClass } from './tableData'
 import { references } from '../chat/reportReferences'
+import { parseMarkdownBlocks } from './markdownBlocks'
 
-// Lightweight markdown renderer (shared by AgentChat / ChainView):
-// headings/bold/lists/tables/paragraphs (table rows must be consecutive lines starting with |)
+// Lightweight Markdown renderer shared by AgentChat and ChainView.
 function Markdownish({ text, renderReferences }) {
   const inline = value => inlineParts(value, renderReferences)
-  const lines = (text || '').split('\n')
-  const out = []
-  let i = 0
-  let k = 0
-  while (i < lines.length) {
-    const t = lines[i].trim()
-    if (t.startsWith('```')) {
-      const language = t.slice(3).trim()
-      const code = []
-      i++
-      while (i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i++])
-      if (i < lines.length) i++
-      out.push(<div key={k++}>{language && <div className="md-code-label">{language}</div>}<pre className="md-code"><code>{code.join('\n')}</code></pre></div>)
-      continue
+  return parseMarkdownBlocks(text).map((block, key) => renderBlock(block, key, inline))
+}
+
+function renderBlock(block, key, inline) {
+  switch (block.type) {
+    case 'code':
+      return <div key={key}>{block.language && <div className="md-code-label">{block.language}</div>}<pre className="md-code"><code>{block.text}</code></pre></div>
+    case 'table':
+      return <MdTable key={key} block={block.rows} inline={inline} />
+    case 'heading': {
+      const Heading = block.level === 3 ? 'h3' : 'h4'
+      return <Heading key={key}>{inline(block.text)}</Heading>
     }
-    if (t.startsWith('|')) {
-      const block = []
-      while (i < lines.length && lines[i].trim().startsWith('|')) {
-        block.push(lines[i].trim())
-        i++
-      }
-      out.push(<MdTable key={k++} block={block} inline={inline} />)
-      continue
+    case 'list': {
+      const List = block.ordered ? 'ol' : 'ul'
+      return <List key={key} role="list" className={block.ordered ? 'md-list md-list-ordered' : 'md-list'}>
+        {block.items.map(({ marker, text }, index) => (
+          <li key={index}><span className="md-list-marker">{marker}{' '}</span><span>{inline(text)}</span></li>
+        ))}
+      </List>
     }
-    if (!t) { out.push(<div key={k++} style={{ height: 8 }} />); i++; continue }
-    if (t.startsWith('### ')) { out.push(<h4 key={k++}>{inline(t.slice(4))}</h4>); i++; continue }
-    if (t.startsWith('## ')) { out.push(<h3 key={k++}>{inline(t.slice(3))}</h3>); i++; continue }
-    if (t.startsWith('# ')) { out.push(<h3 key={k++}>{inline(t.slice(2))}</h3>); i++; continue }
-    if (/^[-•*]\s+/.test(t)) { out.push(<div key={k++} className="md-li">{inline(t.replace(/^[-•*]\s+/, ''))}</div>); i++; continue }
-    if (/^\d+[.、)]\s+/.test(t)) { out.push(<div key={k++} className="md-li">{inline(t)}</div>); i++; continue }
-    out.push(<p key={k++}>{inline(t)}</p>)
-    i++
+    case 'quote':
+      return <blockquote key={key} className="md-quote">
+        {block.children.map((child, index) => renderBlock(child, index, inline))}
+      </blockquote>
+    case 'rule':
+      return <hr key={key} className="md-hr" />
+    case 'blank':
+      return <div key={key} style={{ height: 8 }} />
+    case 'paragraph':
+      return <p key={key}>{inline(block.text)}</p>
   }
-  return out
 }
 
 // Markdown table: rows like "| a | b |" plus a "|---|---|" separator row

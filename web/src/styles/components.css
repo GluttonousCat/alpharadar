@@ -204,10 +204,16 @@ dialog.modal.confirm-dialog { width: min(440px, calc(100vw - 24px)); }
 .chat-bubble.md h3 { margin: 4px 0 8px; font-size: 15px; color: var(--accent-soft); }
 .chat-bubble.md h4 { margin: 4px 0 6px; font-size: 14px; color: var(--accent-soft); }
 .chat-bubble.md p { margin: 6px 0; }
-.md-li { padding-left: 14px; position: relative; margin: 4px 0; }
-.md-li::before { content: '·'; position: absolute; left: 2px; color: var(--accent-soft); }
+.md-list { list-style: none; margin: 0 0 .75em; padding: 0; overflow-wrap: anywhere; }
+.md-list > li { padding-inline-start: 1em; text-indent: -1em; }
+.md-list > li + li { margin-top: 4px; }
+.md-list-marker { color: var(--accent-soft); }
+.md-hr { margin: .75em 0; border: 0; border-top: 1px solid var(--line); }
+.md-quote { margin: 0 0 .75em; padding: 10px 14px; border-inline-start: 3px solid var(--border-strong); color: var(--text-dim); overflow-wrap: anywhere; }
+.md-quote > :last-child { margin-bottom: 0; }
 /* Streaming cursor. */
-.chat-bubble.streaming > *:last-child::after {
+.chat-bubble.streaming > :not(.md-list):last-child::after,
+.chat-bubble.streaming > .md-list:last-child > li:last-child::after {
   content: '';
   display: inline-block; width: 7px; height: 14px; margin-left: 4px;
   background: var(--accent-soft); vertical-align: -2px;

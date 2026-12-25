@@ -74,10 +74,15 @@
 .chat-workspace .chat-avatar { background: transparent; color: var(--accent-soft); border: none; flex: none; }
 .chat-workspace .chat-msg.assistant { gap: 12px; }
 .chat-workspace .chat-bubble.md { background: none; border: none; padding: 0; font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; width: 100%; }
+.chat-workspace .chat-bubble.md > :is(p, h3, h4, .md-list, .md-quote, .md-hr) { max-width: 46rem; }
 .chat-workspace .chat-bubble.md p { margin: 0 0 .75em; }
 .chat-workspace .chat-bubble.md p:last-child { margin-bottom: 0; }
 .chat-workspace .chat-bubble.user { background: var(--accent-tint-solid); color: var(--text); border: 0; border-radius: 18px 18px 4px 18px; padding: 12px 18px; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-workspace .chat-bubble.md h3, .chat-workspace .chat-bubble.md h4 { color: var(--text); margin-top: 20px; }
+.chat-workspace .chat-bubble.md :is(h3, h4) { color: var(--text); margin: 20px 0 8px; font-weight: 600; }
+.chat-workspace .chat-bubble.md h3 { font-size: 18px; line-height: 1.4; }
+.chat-workspace .chat-bubble.md h4 { font-size: 16px; line-height: 1.45; }
+.chat-workspace .chat-bubble.md a { color: var(--accent-soft); }
+.chat-workspace .chat-bubble.md .dim { color: var(--text-dim); }
 .chat-intent-slot { height: 26px; }
 .chat-process { position: relative; height: 30px; margin-bottom: 8px; font-size: 12px; color: var(--text-dim); }
 .process-toggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; font-size: inherit; text-align: left; cursor: pointer; }
