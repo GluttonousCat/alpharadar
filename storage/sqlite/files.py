@@ -32,7 +32,9 @@ class FilesDatabase(BaseDatabase):
                 download_time TIMESTAMP,
                 fail_count INTEGER DEFAULT 0,
                 last_error TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reask_count INTEGER DEFAULT 0,
+                reask_day TEXT
             )
         ''')
 
@@ -51,6 +53,10 @@ class FilesDatabase(BaseDatabase):
         # A database created before a column existed gets it here.
         present = {row[1] for row in self.cursor.execute("PRAGMA table_info(files)")}
         for column, definition in (("fail_count", "INTEGER DEFAULT 0"), ("last_error", "TEXT")):
+            if column not in present:
+                self.cursor.execute(f"ALTER TABLE files ADD COLUMN {column} {definition}")
+        # How often a file has been asked for again on one day, see set_ask_again
+        for column, definition in (("reask_count", "INTEGER DEFAULT 0"), ("reask_day", "TEXT")):
             if column not in present:
                 self.cursor.execute(f"ALTER TABLE files ADD COLUMN {column} {definition}")
 
@@ -75,9 +81,9 @@ class FilesDatabase(BaseDatabase):
         return self.cursor.fetchone()[0]
 
     def get_pending_files(self, limit: int = 1, order_by: str = 'create_time DESC',
-                          since: str = None) -> List[tuple]:
+                          since: str = None, day: str = None) -> List[tuple]:
         """Get files pending download (excludes audio and other non-report files, and
-        files listed before ``since``)"""
+        files listed before ``since``). A file kept for another ask on ``day`` comes first"""
         self.cursor.execute(f'''
             SELECT file_id, name, size, download_count, create_time
             FROM files
@@ -88,9 +94,9 @@ class FilesDatabase(BaseDatabase):
               AND lower(name) NOT LIKE '%.aac'
               AND lower(name) NOT LIKE '%.flac'
               AND (? IS NULL OR create_time >= ?)
-            ORDER BY {order_by}
+            ORDER BY (COALESCE(reask_day = ?, 0) AND reask_count > 0) DESC, {order_by}
             LIMIT ?
-        ''', (since, since, limit))
+        ''', (since, since, day, limit))
         return self.cursor.fetchall()
 
     def get_retry_files(self, limit: int = 3, since: str = None) -> List[tuple]:
@@ -139,6 +145,20 @@ class FilesDatabase(BaseDatabase):
                 SET download_status = ?, download_time = CURRENT_TIMESTAMP
                 WHERE file_id = ?
             ''', (status, file_id))
+
+    def set_ask_again(self, file_id: int, day: str, reason: str, limit: int) -> bool:
+        """Keep a file the API gave no address for pending, first in the next round, and
+        count it among the ``limit`` asks again it may have on ``day``. False once it has
+        had them all, when it is left to wait with the other failures."""
+        self.cursor.execute('''
+            UPDATE files
+            SET download_status = 'pending', last_error = ?,
+                reask_count = CASE WHEN reask_day = ? THEN reask_count + 1 ELSE 1 END,
+                reask_day = ?
+            WHERE file_id = ? AND (reask_day IS NULL OR reask_day != ? OR reask_count < ?)
+        ''', (reason, day, day, file_id, day, limit))
+        self.conn.commit()
+        return self.cursor.rowcount > 0
 
     def count_by_status(self, status: str) -> int:
         """Number of files in one download status"""

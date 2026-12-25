@@ -11,6 +11,7 @@ from typing import Dict, Optional
 
 from core.helpers import clean_cookie, reaches, sanitize_filename, is_chinese_translated
 from core.logger import get_logger
+from core.offpeak import local_time
 from storage.sqlite.files import FilesDatabase
 from storage.sqlite.topics import TopicsDatabase
 from core.paths import PathManager
@@ -18,6 +19,18 @@ from tools.zsxq.anti_detect import AntiDetectManager
 from tools.zsxq.pause import ZSXQSession, state as pause_state
 
 logger = get_logger(__name__)
+
+# The API answers 内部错误 to about one ask in five, whatever the file and however long since
+# it was last asked: the same file gets an address on the next ask four times in five. The
+# answer is not held against the file. It stays pending and is asked for first in the next
+# round, at the usual spacing, at most ASKS_AGAIN_A_DAY more times that day.
+INNER_ERROR = "内部错误"
+ASKS_AGAIN_A_DAY = 2
+
+
+def _today() -> str:
+    """The day in Beijing time, which a file's asks again are counted by"""
+    return local_time().strftime("%Y-%m-%d")
 
 
 class FileDownloader:
@@ -53,6 +66,7 @@ class FileDownloader:
         self.session = ZSXQSession()
         self.session.headers.update(self.anti_detect.identity())
         self.last_refusal = None          # the API's answer when it gave no download address
+        self.transient = False            # that answer was 内部错误, which says nothing about the file
 
         # Download pacing config (config.yaml zsxq: section; falls back to
         # built-in defaults)
@@ -223,12 +237,13 @@ class FileDownloader:
 
     def get_download_url(self, file_id: int) -> Optional[str]:
         """Fetch the download URL. An answer from the API is final for this file and is
-        not asked for again at once; only a failed connection or server is."""
+        not asked for again at once; only a failed connection or server is. 内部错误
+        is remembered as saying nothing about the file, see INNER_ERROR."""
         if pause_state():
             return None
         url = f"{self.base_url}/v2/files/{file_id}/download_url"
 
-        failure, self.last_refusal = "接口未返回下载地址", None
+        failure, self.last_refusal, self.transient = "接口未返回下载地址", None, False
         for retry in range(3):
             try:
                 headers = self.anti_detect.get_headers()
@@ -239,6 +254,7 @@ class FileDownloader:
                     if data.get('succeeded'):
                         return data.get('resp_data', {}).get('download_url')
                     failure = f"接口返回 {data.get('error')}"
+                    self.transient = data.get('error') == INNER_ERROR
                 else:
                     failure = f"HTTP {resp.status_code}"
                 if resp.status_code < 500:
@@ -256,6 +272,7 @@ class FileDownloader:
 
     def download_file(self, file_info: Dict) -> Optional[str]:
         """Download a single file. Returns None on success, otherwise the failure reason."""
+        self.transient = False
         file_data = file_info.get('file', {})
         file_id = file_data.get('file_id') or file_data.get('id')
         file_name = file_data.get('name', 'unknown')
@@ -418,7 +435,7 @@ class FileDownloader:
         # otherwise "limit=1 lands on a translated copy -> empty batch ->
         # the caller's loop misreads 'no pending files' and exits the round"
         files = self.db.get_pending_files(limit=max_files * 3, order_by='create_time DESC',
-                                          since=self.download_since)
+                                          since=self.download_since, day=_today())
 
         # Skip Chinese-translated copies (keep the English originals):
         # mark skipped as a terminal state so they never re-enter pending
@@ -492,7 +509,10 @@ class FileDownloader:
                 stats['failed'] += 1
                 if self.last_refusal:
                     stats['refused'] = stats.get('refused', 0) + 1
-                self.db.update_status(file_id, 'failed', error=reason)
+                if self.transient and self.db.set_ask_again(file_id, _today(), reason, ASKS_AGAIN_A_DAY):
+                    self.log(f"   🔁 下一轮再问一次 (当天至多 {ASKS_AGAIN_A_DAY} 次)")
+                else:
+                    self.db.update_status(file_id, 'failed', error=reason)
 
             self.db.commit()
 

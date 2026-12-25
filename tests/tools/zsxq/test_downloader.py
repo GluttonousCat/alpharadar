@@ -310,6 +310,119 @@ def test_a_file_the_api_would_not_serve_is_counted_as_refused(downloader_, monke
     stats = downloader_.download_pending(max_files=1)
     assert stats == {"total": 1, "success": 0, "failed": 1, "refused": 1}
     assert "没有找到文件" in db.get_file_by_id(8)["last_error"]
+    assert db.get_file_by_id(8)["download_status"] == "failed"      # waits with the other failures
+
+
+def test_an_inner_error_is_not_held_against_the_file(downloader_, monkeypatch):
+    """内部错误 comes at random, one ask in five, whatever the file: the next ask gets an
+    address four times in five, so the file is asked for again first in the next round."""
+    db = downloader_.db
+    db.add_file(8, None, "b.pdf", 4, create_time="2026-12-25T10:00:00+08:00")
+    db.commit()
+    asked = []
+
+    def download_file(info):
+        asked.append(info["file"]["id"])
+        if len(asked) == 1:
+            downloader_.last_refusal, downloader_.transient = "接口返回 内部错误", True
+            return "file_id=8 b.pdf 无法获取下载链接: 接口返回 内部错误"
+        return None
+
+    monkeypatch.setattr(downloader_, "download_file", download_file)
+    assert downloader_.download_pending(max_files=1) == {"total": 1, "success": 0, "failed": 1, "refused": 1}
+    row = db.get_file_by_id(8)
+    assert (row["download_status"], row["fail_count"], row["reask_count"]) == ("pending", 0, 1)
+    assert "内部错误" in row["last_error"]
+    db.add_file(9, None, "c.pdf", 5, create_time="2026-12-25T11:00:00+08:00")     # newer, arrived since
+    db.commit()
+    assert downloader_.download_pending(max_files=1) == {"total": 1, "success": 1, "failed": 0}
+    assert asked == [8, 8] and db.get_file_by_id(8)["download_status"] == "completed"
+    assert db.get_file_by_id(9)["download_status"] == "pending"
+
+
+def test_a_file_is_asked_again_at_most_twice_a_day(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(8, None, "b.pdf", 4)
+    db.commit()
+
+    def refused(info):
+        downloader_.last_refusal, downloader_.transient = "接口返回 内部错误", True
+        return f"file_id={info['file']['id']} b.pdf 无法获取下载链接: 接口返回 内部错误"
+
+    monkeypatch.setattr(downloader_, "download_file", refused)
+    for count in (1, 2):
+        assert downloader_.download_pending(max_files=1)["failed"] == 1
+        row = db.get_file_by_id(8)
+        assert (row["download_status"], row["reask_count"]) == ("pending", count)
+    assert downloader_.download_pending(max_files=1)["failed"] == 1
+    row = db.get_file_by_id(8)
+    assert (row["download_status"], row["fail_count"], row["reask_count"]) == ("failed", 1, 2)
+    assert db.get_retry_files() == []                         # an hour at least, like any failure
+    assert downloader_.download_pending(max_files=1) == {"total": 0, "success": 0, "failed": 0}
+
+
+def test_an_old_failure_answered_inner_error_is_asked_again_before_its_next_wait(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(7, None, "a.pdf", 3)
+    db.commit()
+    db.update_status(7, "failed", error="HTTP 503")
+    db.cursor.execute("UPDATE files SET download_time = datetime('now', '-2 hours') WHERE file_id = 7")
+    db.commit()
+
+    def refused(info):
+        downloader_.last_refusal, downloader_.transient = "接口返回 内部错误", True
+        return "file_id=7 a.pdf 无法获取下载链接: 接口返回 内部错误"
+
+    monkeypatch.setattr(downloader_, "download_file", refused)
+    assert downloader_.download_retry(limit=3) == {"total": 1, "success": 0, "failed": 1, "refused": 1}
+    assert db.get_file_by_id(7)["download_status"] == "pending"
+    monkeypatch.setattr(downloader_, "download_file", lambda info: None)
+    assert downloader_.download_pending(max_files=1) == {"total": 1, "success": 1, "failed": 0}
+
+
+def test_the_asks_again_are_counted_by_day_and_put_the_file_first(downloader_):
+    db = downloader_.db
+    db.add_file(8, None, "b.pdf", 4, create_time="2026-12-25T10:00:00+08:00")
+    db.add_file(9, None, "c.pdf", 5, create_time="2026-12-25T11:00:00+08:00")
+    db.commit()
+    assert db.set_ask_again(8, "2026-12-25", "内部错误", 2) and db.set_ask_again(8, "2026-12-25", "内部错误", 2)
+    assert not db.set_ask_again(8, "2026-12-25", "内部错误", 2)             # had them both that day
+    assert [row[0] for row in db.get_pending_files(limit=5, day="2026-12-25")] == [8, 9]
+    assert db.set_ask_again(8, "2026-12-26", "内部错误", 2)                 # a new day
+    assert [row[0] for row in db.get_pending_files(limit=5, day="2026-12-26")] == [8, 9]
+    assert [row[0] for row in db.get_pending_files(limit=5, day="2026-12-25")] == [9, 8]
+    assert [row[0] for row in db.get_pending_files(limit=5)] == [9, 8]
+    assert (db.get_file_by_id(8)["reask_day"], db.get_file_by_id(8)["reask_count"]) == ("2026-12-26", 1)
+
+
+def test_the_api_s_inner_error_is_told_from_its_other_answers(downloader_, monkeypatch):
+    def answering(error):
+        return SimpleNamespace(get=lambda url, **kwargs: SimpleNamespace(
+            status_code=200, json=lambda: {"succeeded": False, "error": error}))
+
+    monkeypatch.setattr(downloader_, "session", answering("内部错误"))
+    assert downloader_.get_download_url(8) is None and downloader_.transient
+    monkeypatch.setattr(downloader_, "session", answering("没有找到文件"))
+    assert downloader_.get_download_url(8) is None and not downloader_.transient
+    assert downloader_.last_refusal == "接口返回 没有找到文件"
+
+
+def test_database_from_before_the_ask_again_columns_gets_them(tmp_path):
+    from storage.sqlite.files import FilesDatabase
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE files (file_id INTEGER PRIMARY KEY, topic_id INTEGER, name TEXT, size INTEGER, "
+                 "hash TEXT, download_count INTEGER DEFAULT 0, create_time TEXT, "
+                 "download_status TEXT DEFAULT 'pending', local_path TEXT, download_time TIMESTAMP, "
+                 "fail_count INTEGER DEFAULT 0, last_error TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+    conn.commit()
+    conn.close()
+    db = FilesDatabase(str(path))
+    db.add_file(1, None, "a.pdf", 10)
+    db.commit()
+    assert db.set_ask_again(1, "2026-12-25", "接口返回 内部错误", 2)
+    assert [row[0] for row in db.get_pending_files(day="2026-12-25")] == [1]
 
 
 def test_the_session_names_the_browser_even_where_no_headers_are_passed(downloader_):
