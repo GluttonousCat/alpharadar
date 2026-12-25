@@ -194,6 +194,7 @@ def test_report_detail_returns_only_display_fields_from_structure(monkeypatch, s
     pg.__enter__.return_value = pg
     pg.fetch_one.return_value = {
         "report_id": 7, "publish_date": date(2026, 12, 9), "created_at": datetime(2026, 12, 9, 8, 45),
+        "target": "贵金属", "industry": "有色金属", "region": "北美", "market": "行业", "symbols": "GLD,SLV",
         "analysis_json": '{"analysis_version":4}', "structured_doc": doc if schema_version else None,
         "structure_schema_version": schema_version,
         "structure_extractor": f"structure-{schema_version}" if schema_version else None,
@@ -207,6 +208,7 @@ def test_report_detail_returns_only_display_fields_from_structure(monkeypatch, s
     payload = response.json()
     assert payload == {
         "report_id": 7, "publish_date": "2026-12-09", "created_at": "2026-12-09 08:45",
+        "target": "贵金属", "industry": "有色金属", "region": "北美", "market": "行业", "symbols": "GLD,SLV",
         "analysis_json": '{"analysis_version":4}', "content_text": "",
         "forecasts": [{"forecast_type": "eps", "forecast_value": 1.2}],
         "structure": {

@@ -18,6 +18,22 @@ def pg(monkeypatch):
     return mock
 
 
+def test_report_detail_reads_object_fields_in_existing_query(pg):
+    fields = dict(target="贵金属", industry="有色金属", region="北美", market="行业", symbols="GLD,SLV")
+    pg.fetch_one.return_value = {"report_id": 7, **fields}
+    pg.fetch_all.return_value = []
+
+    detail = reports.report_detail(7)
+
+    assert {field: detail[field] for field in fields} == fields
+    pg.fetch_one.assert_called_once()
+    pg.fetch_all.assert_called_once()
+    sql, params = pg.fetch_one.call_args.args
+    selected = sql.split("FROM fin.report_meta", 1)[0].removeprefix("SELECT ")
+    assert {f"m.{field}" for field in fields} <= {column.strip() for column in selected.split(",")}
+    assert params == (7,)
+
+
 def test_catalog_filter_results(pg):
     with sqlite3.connect(":memory:") as db:
         db.execute("CREATE TABLE reports(report_id, source, ts_code, symbols, market, industry, tags_industries, analysis_status, title, author, org_name, publish_date, created_at)")

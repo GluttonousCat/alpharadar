@@ -315,6 +315,7 @@ def report_detail(report_id: int, citation_page: Optional[int] = None):
         row = pg.fetch_one(
             """SELECT m.report_id, m.topic_id, m.file_id, m.ts_code, m.title, m.author,
                       m.org_name, m.publish_date, m.report_type, m.source, m.file_name, m.file_path,
+                      m.target, m.industry, m.region, m.market, m.symbols,
                       m.content_chars, m.content_text, m.content_text_cn, m.extraction_status,
                       m.analysis_status, m.analysis_json, m.created_at,
                       d.doc AS structured_doc, d.schema_version AS structure_schema_version,

@@ -54,18 +54,26 @@ function pagesLabel(row) {
   return row.page_count > 0 ? `${row.page_count} 页` : '未解析'
 }
 
+function reportSubjects(row) {
+  const symbols = Array.isArray(row.symbols) ? row.symbols : (row.symbols || '').split(',')
+  const industryReport = row.market?.trim() === '行业' || row.report_type?.includes('行业')
+  return {
+    topic: row.target?.trim() || '未标注主题',
+    securities: row.ts_code?.trim() || symbols.map(symbol => symbol?.trim()).filter(Boolean).join('、') ||
+      (industryReport ? '行业报告' : '证券待识别'),
+  }
+}
+
 function reportRowState(row) {
   const done = row.analysis_status === 'done'
   const failed = row.analysis_status === 'failed'
   const noModel = row.analysis_status === 'no_llm'
   const org = row.org_name?.trim()
-  const target = row.target?.trim()
-  const known = [org && `机构 ${org}`, target && `标的 ${target}`].filter(Boolean).join(' · ')
-  let note = done ? known : '待提取机构与标的'
-  if (row.extraction_status === 'failed') note = '提取失败，可重新分析'
+  let note = done || org ? '' : '待提取机构'
   if (noModel) note = '未配置分析模型，暂不能分析'
   if (failed) note = 'AI 分析失败，可重试'
-  return { done, org, target, note, analysisAction: done || noModel ? null : failed ? '重试分析' : 'AI 分析' }
+  if (row.extraction_status === 'failed') note = '提取失败，可重新分析'
+  return { done, org, note, analysisAction: done || noModel ? null : failed ? '重试分析' : 'AI 分析' }
 }
 
 function ReportRowDownload({ reportId }) {
@@ -308,19 +316,83 @@ function ForecastTable({ forecasts, materialType, analysisVersion }) {
   )
 }
 
-function DetailForecast({ detail }) {
-  const { analysis, structure } = detail
-  const forecasts = analysis?.analysis_version >= 2 ? analysis.forecasts : detail.forecasts?.map(f => ({
+function detailForecasts(detail) {
+  return detail.analysis?.analysis_version >= 2 ? detail.analysis.forecasts : detail.forecasts?.map(f => ({
     ts_code: f.ts_code, symbol: f.symbol,
     metric: f.forecast_type, period: f.forecast_period,
     value: f.forecast_value, unit: f.forecast_unit, raw_text: f.raw_text,
   }))
+}
+
+function DetailForecast({ detail, forecasts = detailForecasts(detail), structured = hasStructuredForecast(detail.structure) }) {
+  const { analysis, structure } = detail
   const legacy = <ForecastTable forecasts={forecasts} analysisVersion={analysis?.analysis_version} materialType={analysis?.material_type} />
-  return hasStructuredForecast(structure) ? (
+  return structured ? (
     <StructuredForecast structure={structure} legacyCount={forecasts?.length ?? 0}>
       {legacy}
     </StructuredForecast>
   ) : legacy
+}
+
+function ReportDetailContent({ detail, dialogRef, busy, onDownload, onAnalyze }) {
+  const { topic, securities } = reportSubjects(detail)
+  const forecasts = detailForecasts(detail)
+  const structured = hasStructuredForecast(detail.structure)
+  const showForecast = structured || forecasts?.length > 0
+  const firstSectionId = useId()
+  const sections = [
+    detail.analysis && [`${firstSectionId}-analysis`, '分析概览'],
+    showForecast && [`${firstSectionId}-forecast`, '盈利预测'],
+    detail.content_text?.trim() && [`${firstSectionId}-text`, '正文节选'],
+  ].filter(Boolean)
+  const toolbarRef = useRef(null)
+
+  function jumpToSection(id) {
+    const dialog = dialogRef.current
+    const section = document.getElementById(id)
+    const toolbar = toolbarRef.current
+    dialog.scrollTop += section.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
+  }
+
+  return <>
+    <div className="report-detail-toolbar" ref={toolbarRef}>
+      {sections.length > 0 && <nav className="report-sections" aria-label="研报章节">
+        {sections.map(([id, label]) => <button key={id} type="button" className="btn ghost sm"
+          aria-controls={id} onClick={() => jumpToSection(id)}>{label}</button>)}
+      </nav>}
+      <button type="button" className="btn ghost sm report-original" disabled={!detail.file_path || detail.downloading}
+        onClick={onDownload}>
+        {!detail.file_path ? '原件暂不可用' : detail.downloading ? '下载中…' : '下载原文'}
+      </button>
+    </div>
+    <div className="report-detail-actions">
+      <dl className="report-subjects">
+        <div><dt>研究主题</dt><dd>{topic}</dd></div>
+        <div><dt>覆盖证券</dt><dd>{securities}</dd></div>
+      </dl>
+      <button type="button" className="btn ghost sm" disabled={busy} onClick={onAnalyze}>
+        {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
+      </button>
+    </div>
+    {detail.downloadError && <div role="alert" className="ai-error">原文下载失败，点击「下载原文」重试。{detail.downloadError}</div>}
+    <div className="report-meta">
+      <span>{identity(detail)}</span>
+      <span>{detail.author || '未知作者'}</span>
+      <span className="badge accent">{detail.report_type || '研报'}</span>
+      {detail.market && <span className="badge">{MARKET_LABEL[detail.market] || detail.market}</span>}
+      {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}
+    </div>
+    {detail.file_name && <div className="report-filename">原始文件 · {detail.file_name}</div>}
+
+    {detail.analysis && <div id={`${firstSectionId}-analysis`}><AnalysisOverview data={detail.analysis} /></div>}
+    {showForecast && <div id={`${firstSectionId}-forecast`}>
+      <DetailForecast detail={detail} forecasts={forecasts} structured={structured} />
+    </div>}
+    <div className="report-text" id={`${firstSectionId}-text`}>
+      <div className="panel-title">研报正文节选</div>
+      <pre>{detail.content_text || '(无文本内容)'}</pre>
+    </div>
+  </>
 }
 
 export function CitationDetail({ row, page, quote, onClose }) {
@@ -833,13 +905,14 @@ export default function Reports({ visible = true }) {
             <table className={`grid report-table${loading ? ' is-refreshing' : ''}`} aria-busy={loading} aria-labelledby="reports-heading">
               <thead>
                 <tr>
-                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">标的</th><th scope="col">行业</th><th scope="col">地区</th>
+                  <th scope="col">标题</th><th scope="col">机构</th><th scope="col">主题 / 证券</th><th scope="col">行业</th><th scope="col">地区</th>
                   <th scope="col">市场</th><th scope="col">发布日期</th><th scope="col">状态</th><th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((r) => {
-                  const { done, org, target, note, analysisAction } = reportRowState(r)
+                  const { done, org, note, analysisAction } = reportRowState(r)
+                  const { topic, securities } = reportSubjects(r)
                   const market = done && r.market?.trim()
                   return <tr key={r.report_id} onClick={(event) => {
                     event.currentTarget.querySelector('.report-open').focus({ preventScroll: true })
@@ -856,15 +929,11 @@ export default function Reports({ visible = true }) {
                         #{r.report_id} · {sourceLabel(r)} · {pagesLabel(r)} · 语言未知
                       </div>
                       {note && <div className="report-row-note">{note}</div>}
-                      {r.same_editions?.length > 0 && <button className="report-reset" aria-haspopup="dialog"
-                        aria-label={`对比疑似同版研报 ${identity(r)}`}
-                        onClick={event => { event.stopPropagation(); setComparison(r) }}>疑似同版 · 对比</button>}
                     </td>
                     <td className="dim">{done && (org || '机构未标注')}</td>
-                    <td>
-                      {done && (target
-                        ? <span className="sym">{target}</span>
-                        : <span className="dim">无标的</span>)}
+                    <td className="report-row-subjects">
+                      <div><span className="dim">主题</span> {topic}</div>
+                      <div><span className="dim">证券</span> {securities}</div>
                     </td>
                     <td className="dim">{done && (r.industry?.trim() || '无行业')}</td>
                     <td className="dim">{done && (r.region?.trim() || '无地区')}</td>
@@ -878,10 +947,10 @@ export default function Reports({ visible = true }) {
                       </span>
                     </td>
                     <td>
-                      <div className={`report-row-actions${done ? '' : ' with-download'}`}>
-                        {done ? (
-                          <span className="report-done" aria-hidden="true">查看详情</span>
-                        ) : analysisAction && (
+                      <div className="report-row-actions">
+                        <button type="button" className="btn ghost sm" aria-haspopup="dialog" aria-label={`查看详情 ${identity(r)}`}
+                          onClick={(event) => { event.stopPropagation(); openDetail(r.report_id, r.title) }}>详情</button>
+                        {analysisAction && (
                           <button className="btn ghost sm" disabled={busyId != null}
                             onClick={(e) => { e.stopPropagation(); analyze(r) }}>
                             {busyId === r.report_id ? '分析中…' : analysisAction}
@@ -890,6 +959,9 @@ export default function Reports({ visible = true }) {
                         <button className="btn ghost sm" aria-label={`就「${r.title || `研报 #${r.report_id}`}」向智能对话追问`}
                           onClick={(e) => { e.stopPropagation(); askChat(r, e.currentTarget) }}>追问</button>
                         {!done && <ReportRowDownload reportId={r.report_id} />}
+                        {r.same_editions?.length > 0 && <button className="report-reset" aria-haspopup="dialog"
+                          aria-label={`对比疑似同版研报 ${identity(r)}`}
+                          onClick={event => { event.stopPropagation(); setComparison(r) }}>疑似同版 · 对比</button>}
                       </div>
                     </td>
                   </tr>
@@ -922,10 +994,13 @@ export default function Reports({ visible = true }) {
 
       {visible && comparison && <EditionComparison row={comparison} onClose={() => setComparison(null)} />}
       {detail && (
-        <dialog className="modal report-modal" aria-labelledby="report-detail-heading" ref={detailDialog}>
+        <dialog className="modal report-modal report-detail-modal" aria-labelledby="report-detail-heading" ref={detailDialog}>
             <div className="modal-head">
-              <h2 id="report-detail-heading">{detail.title || `研报 #${detail.report_id}`}</h2>
-              <button className="modal-close" onClick={closeDetail} aria-label="关闭详情"><NavIcon name="close" /></button>
+              <div className="report-detail-title">
+                <h2 id="report-detail-heading" title={detail.title}>{detail.title || `研报 #${detail.report_id}`}</h2>
+                <div className="report-detail-date">{detail.publish_date || '日期未知'}</div>
+              </div>
+              <button type="button" className="modal-close" onClick={closeDetail} aria-label="关闭详情"><NavIcon name="close" /></button>
             </div>
             {detail.loading ? (
               <div className="loading" role="status"><div className="spinner" />加载研报…</div>
@@ -936,40 +1011,8 @@ export default function Reports({ visible = true }) {
                 <button className="btn ghost" onClick={closeDetail}>回到列表</button>
               </div>
             ) : (
-              <>
-                <div className="report-detail-actions">
-                  <span className="code">{detail.ts_code || (Array.isArray(detail.symbols) ? detail.symbols.join('、') : detail.symbols) || '未识别标的'}</span>
-                  {detail.file_path && (
-                    <button className="btn ghost sm" disabled={detail.downloading}
-                      onClick={() => downloadOriginal(detail)}>
-                      {detail.downloading ? '下载中…' : '下载原文'}
-                    </button>
-                  )}
-                  <button className="btn ghost sm" disabled={busyId != null}
-                    onClick={() => { closeDetail(); analyze(detail) }}>
-                    {detail.analysis_status === 'done' ? '重新分析' : 'AI 分析'}
-                  </button>
-                </div>
-                {detail.downloadError && <div role="alert" className="ai-error">原文下载失败，点击「下载原文」重试。{detail.downloadError}</div>}
-                <div className="report-meta">
-                  <span>{identity(detail)}</span>
-                  <span>{detail.author || '未知作者'}</span>
-                  <span className="badge accent">{detail.report_type || '研报'}</span>
-                  {detail.market && <span className="badge">{MARKET_LABEL[detail.market] || detail.market}</span>}
-                  {detail.analysis_status === 'done' && <span className="badge violet">已 AI 分析</span>}
-                </div>
-                {detail.file_name && (
-                  <div className="report-filename">原始文件 · {detail.file_name}</div>
-                )}
-
-                <AnalysisOverview data={detail.analysis} />
-                <DetailForecast detail={detail} />
-
-                <div className="report-text">
-                  <div className="panel-title">研报正文节选</div>
-                  <pre>{detail.content_text || '(无文本内容)'}</pre>
-                </div>
-              </>
+              <ReportDetailContent detail={detail} dialogRef={detailDialog} busy={busyId != null}
+                onDownload={() => downloadOriginal(detail)} onAnalyze={() => { closeDetail(); analyze(detail) }} />
             )}
         </dialog>
       )}

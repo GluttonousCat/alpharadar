@@ -44,7 +44,6 @@
 .report-message { display: grid; justify-items: center; gap: 10px; text-align: center; padding: clamp(32px, 8vh, 80px) 16px; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
 .report-message strong { color: var(--text); font-size: 16px; }
 .report-message[role="alert"] strong { color: var(--danger); }
-.report-done { color: var(--accent-soft); font-size: 12px; }
 .panel-title { font-size: 13px; color: var(--text); font-weight: 600; margin: 10px 0; }
 .report-modal .modal-head h2, .ai-modal .modal-head h2 { font-size: 17px; }
 .ai-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -59,8 +58,30 @@
 .reports-page .modal-close { display: grid; place-items: center; }
 .report-modal { width: 900px; }
 .report-modal .modal-head h2 { flex: 1; overflow-wrap: anywhere; line-height: 1.6; }
+.modal.report-detail-modal {
+  --report-detail-padding: clamp(14px, 3vw, 26px);
+  --report-detail-head-height: 55px;
+  padding: 0 var(--report-detail-padding) var(--report-detail-padding);
+}
+.report-detail-modal :is(.modal-head, .report-detail-toolbar) {
+  position: sticky; z-index: 2; align-items: center;
+  margin-inline: calc(-1 * var(--report-detail-padding)); padding-inline: var(--report-detail-padding);
+  background: var(--bg-2); border-bottom: 1px solid var(--border);
+}
+.report-detail-modal .modal-head { top: 0; height: var(--report-detail-head-height); margin-bottom: 0; }
+.report-detail-title { flex: 1; min-width: 0; }
+.report-detail-modal .modal-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
+.report-detail-date { color: var(--text-dim); font-size: 12px; line-height: 1.4; }
+.report-detail-toolbar {
+  top: var(--report-detail-head-height); display: flex; flex-wrap: wrap; gap: 6px 10px; padding-block: 6px;
+}
+.report-sections { display: flex; flex-wrap: wrap; gap: 4px; }
+.report-detail-toolbar .report-original { margin-inline-start: auto; }
 .report-detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; font-size: 13px; }
-.report-detail-actions .code { margin-right: auto; color: var(--text-2); overflow-wrap: anywhere; }
+.report-subjects { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 6px 20px; margin: 0; min-width: 0; }
+.report-subjects > div { min-width: 0; }
+.report-subjects dt { color: var(--text-dim); font-size: 12px; }
+.report-subjects dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .report-detail-actions .btn { min-height: 32px; }
 .ai-modal .modal-head { align-items: center; }
 .ai-modal .modal-head h2 { flex-shrink: 0; }
@@ -202,6 +223,7 @@ table.grid.report-table th:nth-child(1) { text-align: center; }
   pointer-events: none;
 }
 .report-row-note { font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+table.grid.report-table .report-row-subjects { font-size: 12px; }
 .report-table .badge {
   padding: 2px 8px; border-radius: var(--r-pill); font-weight: 500;
   border-color: color-mix(in srgb, var(--badge) 26%, transparent);
@@ -246,8 +268,8 @@ table.grid.report-table th:nth-child(1) { text-align: center; }
   .report-text pre { padding: 12px; }
   .ai-foot { flex-wrap: wrap; }
 }
-.report-row-actions { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: max-content; }
-.report-row-actions.with-download { flex-wrap: wrap; min-width: 0; max-width: 128px; }
+.report-row-actions { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 134px; }
+.report-row-actions .report-reset { flex-basis: 100%; font-size: 12px; padding-block: 0; }
 .report-row-actions .ai-error {
   flex-basis: 100%; min-width: 0; margin: 0; padding: 6px;
   white-space: normal; overflow-wrap: anywhere; text-align: left;
