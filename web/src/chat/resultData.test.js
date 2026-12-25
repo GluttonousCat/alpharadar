@@ -17,6 +17,7 @@ test('comparison bars remain sorted and bounded without mutating source rows', (
   assert.equal(result.rows.length, 12)
   assert.equal(result.omitted, 4)
   assert.equal(result.rows[0].value, 15)
+  result.rows.forEach((row, index) => assert.strictEqual(row.source, rows[15 - index]))
   assert.deepEqual(rows, copy)
 })
 

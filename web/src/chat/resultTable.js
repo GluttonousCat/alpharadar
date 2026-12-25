@@ -73,7 +73,7 @@ export function chartTable(tb, spec) {
     || 'value'
   return {
     columns: [nameCol, metricCol],
-    rows: spec.rows.map((r) => ({ [nameCol]: r.label, [metricCol]: r.value })),
+    rows: spec.rows.map((r) => ({ [nameCol]: r.label, [metricCol]: r.value, source: r.source })),
   }
 }
 

@@ -443,7 +443,11 @@ export default function Reports({ visible = true }) {
     }
   }
 
-  useEffect(() => { load(1) }, []) // eslint-disable-line
+  useEffect(() => {
+    // If effects are replayed, the pending search may already have been consumed.
+    if (reloadList.current) reloadList.current()
+    else load(1)
+  }, []) // eslint-disable-line
   useEffect(() => () => {
     listRequest.current?.abort()
     detailRequest.current?.abort()
@@ -455,7 +459,7 @@ export default function Reports({ visible = true }) {
   const jumpPage = Number(jumpInput)
   const canJump = !loading && Number.isInteger(jumpPage) && jumpPage >= 1 && jumpPage <= pages && jumpPage !== page
 
-  // Another page (chat) asks for a report search by writing { keyword } and firing reports:pending.
+  // Chat can pass a keyword and a security code through reports:pending.
   const searchRef = useRef(null)
   searchRef.current = search
   useEffect(() => {
@@ -466,9 +470,10 @@ export default function Reports({ visible = true }) {
       if (!raw) return
       let pending
       try { pending = JSON.parse(raw) } catch { return }
-      if (!pending?.keyword) return
-      setKeyword(pending.keyword)
-      searchRef.current?.({ keyword: pending.keyword, ts_code: '' })
+      const keyword = pending?.keyword || ''
+      const tsCode = typeof pending?.ts_code === 'string' ? pending.ts_code.trim().toUpperCase() : ''
+      if (!keyword && !tsCode) return
+      searchRef.current?.({ keyword, ts_code: tsCode })
     }
     take()
     window.addEventListener('reports:pending', take)

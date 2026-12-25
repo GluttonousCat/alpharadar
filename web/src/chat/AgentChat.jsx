@@ -6,6 +6,7 @@ import QuestionPreview from './QuestionPreview'
 import ResultChart from './ResultChart'
 import { buildChartSpec, COL_LABELS, fmtDateCol } from './resultData'
 import { chartSummary, chartTable, formatCell, tableTsv, dataScopeText, chartScopeText, longTextColumns } from './resultTable'
+import { reportsTarget, rowSubject, rowSubjectMode } from './rowSubjects'
 import ResearchProgress from './ResearchProgress'
 import { chatNumericColumns, visibleColumns } from '../components/tableData'
 import TableCopy from '../components/TableCopy'
@@ -62,20 +63,26 @@ function resultView(tb) {
   return view
 }
 
-const DataTable = memo(function DataTable({ columns, rows, titleId, longColumns, expanded, tableRef }) {
+const DataTable = memo(function DataTable({ columns, rows, titleId, longColumns, expanded, tableRef, rowActions }) {
   const numeric = useMemo(() => chatNumericColumns(columns, rows), [columns, rows])
   return (
     <div className="chat-table data-table-scroll data-table-long" tabIndex={0} role="region" aria-labelledby={titleId}>
       <table ref={tableRef} className="grid data-table" aria-labelledby={titleId}>
         <thead>
-          <tr>{columns.map((c) => <th scope="col" className={numeric.has(c) ? 'numeric' : undefined} key={c}>{COL_LABELS[c] || c}</th>)}</tr>
+          <tr>
+            {columns.map((c) => <th scope="col" className={numeric.has(c) ? 'numeric' : undefined} key={c}>{COL_LABELS[c] || c}</th>)}
+            {rowActions && <th scope="col" className="chat-row-action-heading">操作</th>}
+          </tr>
         </thead>
         <tbody>
-          {rows.map((row, j) => <tr key={j}>{columns.map((c) => (
-            <td key={c} className={numeric.has(c) ? 'numeric' : undefined} title={longColumns?.has(c) ? formatCell(c, row[c]) : undefined}>
-              <span className={longColumns?.has(c) ? `chat-long-text${expanded ? ' expanded' : ''}` : undefined}>{formatCell(c, row[c])}</span>
-            </td>
-          ))}</tr>)}
+          {rows.map((row, j) => <tr key={j}>
+            {columns.map((c) => (
+              <td key={c} className={numeric.has(c) ? 'numeric' : undefined} title={longColumns?.has(c) ? formatCell(c, row[c]) : undefined}>
+                <span className={longColumns?.has(c) ? `chat-long-text${expanded ? ' expanded' : ''}` : undefined}>{formatCell(c, row[c])}</span>
+              </td>
+            ))}
+            {rowActions && <td>{rowActions(row)}</td>}
+          </tr>)}
         </tbody>
       </table>
     </div>
@@ -90,8 +97,8 @@ function openInMarket(tsCode, onError) {
   window.dispatchEvent(new Event('market:pending'))
   window.location.hash = 'market'
 }
-function openInReports(keyword, onError) {
-  if (!setStorage('reports:pending', JSON.stringify({ keyword }))) { onError('无法跳转到研报中心，请手动搜索相关研报。'); return }
+function openInReports(keyword, onError, tsCode = '') {
+  if (!setStorage('reports:pending', JSON.stringify({ keyword, ts_code: tsCode }))) { onError('无法跳转到研报中心，请手动搜索相关研报。'); return }
   onError('')
   window.dispatchEvent(new Event('reports:pending'))
   window.location.hash = 'reports'
@@ -110,11 +117,36 @@ const ResultBlock = memo(function ResultBlock({ tb, view, index, variant, market
   const longColumns = useMemo(() => longTextColumns(table.columns, table.rows), [table])
   const scope = variant === 'chart' ? chartScopeText(tb, view.chart) : dataScopeText(tb)
   const expandButton = longColumns.size > 0 && <button type="button" className="btn ghost sm chat-expand-text" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起长文本' : '展开长文本'}</button>
-  const subject = useMemo(() => {
-    const row = tb.data?.find((r) => r.ts_code || r.stock_name || r.name)
-    return row ? { code: row.ts_code, name: row.stock_name || row.name } : null
-  }, [tb])
-  const locked = variant === 'data' && subject?.code && marketPlan.mode === 'explain'
+  const projectedBars = variant === 'chart' && view.chart.kind === 'bar'
+  const subjectRows = useMemo(() => projectedBars ? table.rows.map((row) => row.source) : table.rows, [projectedBars, table])
+  const subjectMode = useMemo(() => rowSubjectMode(subjectRows), [subjectRows])
+  const subject = variant === 'data' && subjectMode === 'single' ? rowSubject(subjectRows[0]) : null
+  const inline = subjectMode === 'inline' && (variant === 'data' || mode === 'table')
+  const explainMarket = marketPlan.mode === 'explain'
+  const locked = explainMarket && (Boolean(subject?.code) || (inline && subjectRows.some((row) => rowSubject(row)?.code)))
+  const showRowCode = !table.columns.includes('ts_code')
+  const rowActions = inline ? (row) => {
+    const source = projectedBars ? row.source : row
+    const target = rowSubject(source)
+    if (!target) return null
+    const { name, code } = target
+    const label = [name, code].filter(Boolean).join(' ')
+    return <>
+      {code && showRowCode && <div className="chat-row-code">{code}</div>}
+      <div className="chat-row-actions">
+        {code && (explainMarket
+          ? <label><span className="chat-row-action-label">{label}</span><CopyStockCode name={name} code={code} /></label>
+          : <button type="button" className="btn ghost sm" aria-label={`行情 ${label}`}
+            onClick={() => openInMarket(code, setHandoffError)}>行情</button>)}
+        <button type="button" className="btn ghost sm" aria-label={`研报 ${label}`} onClick={() => {
+          const { keyword, ts_code } = reportsTarget(tb.data, source)
+          openInReports(keyword, setHandoffError, ts_code)
+        }}>研报</button>
+      </div>
+    </>
+  } : undefined
+  const dataTable = <DataTable tableRef={tableRef} columns={table.columns} rows={table.rows} titleId={titleId}
+    longColumns={longColumns} expanded={expanded} rowActions={rowActions} />
   const title = view.caption || `数据表 ${index + 1}`
   const copyButton = table.columns.length > 0 && table.rows.length > 0 && (
     <TableCopy label="复制" getText={() => {
@@ -130,11 +162,11 @@ const ResultBlock = memo(function ResultBlock({ tb, view, index, variant, market
         {(variant === 'data' || mode === 'table') && copyButton}
       </div>
       {variant === 'data' ? <>
-        <DataTable tableRef={tableRef} columns={table.columns} rows={table.rows} titleId={titleId} longColumns={longColumns} expanded={expanded} />
+        {dataTable}
         <div className="chat-scope-row"><span className="chat-scope">{scope}</span>{expandButton}</div>
       </> : <>
         <div className="chat-chart-frame" tabIndex={0} role="region" aria-labelledby={titleId}>
-          {mode === 'chart' ? <ResultChart spec={view.chart} /> : <DataTable tableRef={tableRef} columns={table.columns} rows={table.rows} titleId={titleId} longColumns={longColumns} expanded={expanded} />}
+          {mode === 'chart' ? <ResultChart spec={view.chart} /> : dataTable}
         </div>
         <div className="chat-scope">{scope}</div>
         <div className="chart-summary">{summary.map((line) => <span key={line}>{line}</span>)}</div>
@@ -147,7 +179,7 @@ const ResultBlock = memo(function ResultBlock({ tb, view, index, variant, market
           {mode === 'table' && expandButton}
         </div>
       </>}
-      {variant === 'data' && subject && <div className="chat-result-links" style={locked ? { overflowWrap: 'anywhere' } : undefined}>
+      {subject && <div className="chat-result-links" style={locked ? { overflowWrap: 'anywhere' } : undefined}>
         {subject.code && <button type="button" className="btn ghost sm"
           aria-disabled={locked || undefined}
           aria-label={locked ? `在行情中查看${subject.name || subject.code}（当前账号未开放）` : undefined}
@@ -203,7 +235,7 @@ const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copie
               {m.text ? <div className={`chat-bubble md${streaming ? ' streaming' : ''}`}><AnswerText text={m.text} streaming={streaming} /></div>
                 : <div className="chat-typing" aria-label="正在生成解读"><span /><span /><span /></div>}
             </div>}
-            {settled && <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="chart" />}
+            {settled && <ChatResults tables={m.tables} data={m.data} columns={m.columns} variant="chart" marketPlan={marketPlan} />}
             {m.error && <div className="chat-error" role="alert">{m.error}<button disabled={busy} onClick={() => onRetry(retryText)}>重试</button></div>}
             {m.notice && <div className="chat-notice">{m.notice}</div>}
             {!streaming && m.text && <div className="chat-actions">

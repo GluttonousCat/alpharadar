@@ -81,11 +81,19 @@ test('line chart table mirrors the charted times and metrics', () => {
 })
 
 test('bar chart table stays sorted like the chart and copies as TSV with headers', () => {
-  const rows = [{ name: 'A', value: 5 }, { name: 'B', value: 20 }, { name: 'C', value: -3 }]
-  const columns = ['name', 'value']
+  const rows = [
+    { name: 'A', value: 5, ts_code: '600001.SH' },
+    { name: 'B', value: 20, ts_code: '000002.SZ' },
+    { name: 'C', value: -3, ts_code: '600003.SH' },
+  ]
+  const columns = ['name', 'value', 'ts_code']
   const spec = buildChartSpec(columns, rows)
   const table = chartTable({ columns, data: rows }, spec)
+  assert.deepEqual(table.columns, ['name', 'value'])
   assert.deepEqual(table.rows.map((r) => r.name), ['B', 'A', 'C'])
+  assert.strictEqual(table.rows[0].source, rows[1])
+  assert.strictEqual(table.rows[1].source, rows[0])
+  assert.strictEqual(table.rows[2].source, rows[2])
   const tsv = tableTsv(table)
   assert.deepEqual(tsv.split('\n'), ['股票\t数值', 'B\t20', 'A\t5', 'C\t-3'])
 })

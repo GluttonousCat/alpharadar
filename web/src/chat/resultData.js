@@ -142,7 +142,7 @@ export function buildChartSpec(columns, data) {
   if (nameCol && metricCols.length === 1 && data.length >= 2 && data.length <= 30) {
     const col = metricCols[0]
     const rows = data
-      .map((r) => ({ label: String(r[nameCol] ?? '—'), value: parseNum(r[col]) }))
+      .map((r) => ({ label: String(r[nameCol] ?? '—'), value: parseNum(r[col]), source: r }))
       .filter((r) => r.value !== null)
       .sort((a, b) => b.value - a.value)
     if (rows.length >= 2) {
