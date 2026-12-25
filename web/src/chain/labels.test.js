@@ -1,7 +1,39 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chainDataScope, evidenceText, memberShareInfo } from './dataDates.js'
-import { askLabel, associationLabel, benchmarkLabel, marketLabel } from './labels.js'
+import { askLabel, associationLabel, benchmarkLabel, chainMentionLabel, chainMentionValue, marketLabel, metricLabel, reportCountLabel } from './labels.js'
+
+test('metrics keep numeric zero and distinguish all known reasons from legacy missing data', () => {
+  const key = 'excess_20d'
+  for (const [state, expected] of [
+    ['no_constituents', '无成分'], ['insufficient_history', '历史不足'],
+    ['not_disclosed', '未披露'], ['benchmark_missing', '基准缺失'],
+    ['load_failed', '加载失败，可重试'], ['unknown', '未核实'], [undefined, '未核实'],
+    ['ok', '未核实'], ['constructor', '未核实'],
+  ]) {
+    assert.equal(metricLabel({ metrics_state: state }, key), `—（${expected}）`)
+    assert.equal(metricLabel({ metrics: { [key]: null, reasons: { [key]: state } } }, key), `—（${expected}）`)
+  }
+  assert.equal(metricLabel({ metrics: { [key]: 0 } }, key), '0%')
+  assert.equal(metricLabel({ metrics: { [key]: 2 } }, key), '+2%')
+  assert.equal(metricLabel({ metrics: { [key]: -2 } }, key), '-2%')
+})
+
+test('mention labels and sorting values distinguish failed, unavailable, legacy, and real zero', () => {
+  for (const [state, reason] of [['unavailable', '暂不可用'], ['load_failed', '加载失败']]) {
+    const node = { chain_mentions: 0, chain_mentions_state: state }
+    assert.equal(chainMentionValue(node), null)
+    assert.equal(chainMentionLabel(node), reason)
+    assert.equal(chainMentionLabel(node, true), `—（${reason}）`)
+  }
+  assert.equal(chainMentionValue({ chain_mentions: 0, chain_mentions_state: 'ok' }), 0)
+  assert.equal(chainMentionLabel({ chain_mentions: 0, chain_mentions_state: 'ok' }), '0 篇')
+  assert.equal(chainMentionLabel({ chain_mentions: 0 }), '未核实')
+  assert.equal(chainMentionLabel({ chain_mentions: 3 }), '3 篇')
+  assert.equal(chainMentionLabel({}), '未核实')
+  assert.equal(reportCountLabel(0), '0 篇')
+  assert.equal(reportCountLabel(null), '—（未核实）')
+})
 
 test('benchmark labels retain known names and unknown codes', () => {
   assert.equal(benchmarkLabel('000300.SH'), '沪深300（000300.SH）')

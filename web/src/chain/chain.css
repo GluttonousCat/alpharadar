@@ -44,8 +44,9 @@
 .chain-tier { font-size: 12px; font-weight: 400; color: var(--text-dim); }
 .chain-toggle { flex-basis: 100%; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--accent-soft); }
 .chain-card-head:hover .chain-toggle { color: var(--accent-strong); }
-.chain-excess { flex-shrink: 0; text-align: right; line-height: 1.3; }
+.chain-excess { flex-shrink: 0; max-width: 50%; text-align: right; line-height: 1.3; }
 .chain-excess b { font-size: 20px; font-weight: 700; }
+.chain-excess .chain-metric-missing { font-size: 13px; }
 .chain-excess span { display: block; font-size: 12px; color: var(--text-dim); }
 .chain-excess.up b { color: var(--up); }
 .chain-excess.down b { color: var(--down); }
@@ -61,6 +62,9 @@
 .chain-method dl { display: grid; gap: 6px; margin: 8px 0 0; }
 .chain-method dt { display: inline; font-weight: 600; }
 .chain-method dd { display: inline; margin-inline-start: 8px; }
+.chain-report-method { margin-top: 12px; }
+.chain-report-method h3 { margin: 0; font-size: 14px; }
+.chain-report-method p { margin: 6px 0 0; }
 .chain-compare { min-width: 0; margin-bottom: var(--gap); }
 .chain-compare-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .chain-compare-toolbar h2 { margin: 0 auto 0 0; font-size: 16px; }

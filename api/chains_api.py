@@ -46,6 +46,7 @@ async def get_chain_analysis(chain_id: str, node: Optional[str] = None):
             n["members"] = n["members"][:10]   # trim page payload
         return {"chain": res["chain"], "benchmark": res["benchmark"],
                 "data_scope": res.get("data_scope"),
+                "metrics_status": res["metrics_status"], "metrics_error": res["metrics_error"],
                 "nodes": res["nodes"], "table": {"columns": cols, "rows": rows}}
 
     result = await asyncio.to_thread(_run)

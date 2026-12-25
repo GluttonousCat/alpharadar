@@ -19,6 +19,7 @@ import copy
 import re
 import time
 from datetime import date, timedelta
+from math import isfinite
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -289,22 +290,13 @@ def _node_report_heat(keywords: List[str], reports: List[Dict], cutoff: date) ->
     return n
 
 
-_chain_extract_exists: Optional[bool] = None
-
-
-def _node_chain_mentions(keywords: List[str]) -> int:
-    """Mention count from report chain extraction (fin.chain_extract; silently
-    returns 0 when the table is missing)"""
-    global _chain_extract_exists
-    if _chain_extract_exists is False:
-        return 0
+def _node_chain_mentions(keywords: List[str]) -> Tuple[Optional[int], str]:
     try:
         count = industry_data.chain_mentions(keywords)
-        _chain_extract_exists = True
-        return count
-    except Exception:
-        _chain_extract_exists = False
-        return 0
+    except Exception as exc:
+        logger.warning("环节提及查询失败: %s", type(exc).__name__)
+        return None, "load_failed"
+    return count, "ok" if count is not None else "unavailable"
 
 
 # ============================================================
@@ -334,21 +326,40 @@ def _financial_scope(codes, indicators: Dict[str, Dict]) -> Dict:
 
 def _batch_metrics(
     codes_by_node: Dict[str, List[str]], *, financial_scope: Optional[Dict] = None
-) -> Dict[str, Dict]:
-    """Compute metrics for all chain segments at once: one merged query each for
-    quotes/benchmark/valuation/financials, split per segment in memory.
-    Returns {node_id: metrics}; segments with fewer than 2 constituents are skipped.
-    Populate financial_scope before discarding the stock-level indicator rows."""
-    if not codes_by_node:
-        return {}
+) -> Tuple[Dict[str, Dict], Dict[str, Dict], Optional[str]]:
+    """Return calculated metrics, per-segment coverage, and any batch load error."""
+    details = {
+        node_id: {
+            "metrics_state": "unknown",
+            "coverage": {
+                "constituents": None, "trading_days": None,
+                "fin_periods": None, "fin_missing": None,
+            },
+        }
+        for node_id in codes_by_node
+    }
     all_codes = sorted({c for cs in codes_by_node.values() for c in cs})
+    if not all_codes:
+        for detail in details.values():
+            detail["metrics_state"] = "no_constituents"
+            detail["coverage"].update(constituents=0, fin_periods=0, fin_missing=0)
+        return {}, details, None
     try:
         daily, bench, mv, or_yoy = industry_data.market_inputs(all_codes, BENCHMARK)
-    except Exception as e:
-        logger.warning(f"环节指标批量计算失败: {e}")
-        return {}
-    if not daily or not bench:
-        return {}
+    except Exception as exc:
+        logger.warning("环节指标批量查询失败: %s", type(exc).__name__)
+        error = "行情批量查询请求未完成。"
+    else:
+        if not daily:
+            error = "行情批量查询未返回个股行情。"
+        elif not bench:
+            error = "行情批量查询未返回基准行情。"
+        else:
+            error = None
+    if error:
+        for detail in details.values():
+            detail["metrics_state"] = "load_failed"
+        return {}, details, error
 
     # PG NUMERIC -> Decimal, uniformly cast to float; adjustment factor from
     # stock.adj_factor, adjusted price computed on the fly
@@ -361,29 +372,33 @@ def _batch_metrics(
     bdf = pd.DataFrame(bench)
     bdf["close"] = bdf["close"].astype(float)
     bdf = bdf.set_index("trade_date")["close"].tail(LOOKBACK_TRADE_DAYS + 10)
-    bench_ret = float(bdf.iloc[-1]) / float(bdf.iloc[0]) - 1 if len(bdf) >= 2 else None
-    b_short = bdf.tail(EXCESS_SHORT_DAYS + 1)
-    bench_short = (
-        float(b_short.iloc[-1]) / float(b_short.iloc[0]) - 1
-        if len(b_short) >= 2
-        else None
-    )
+    def benchmark_return(prices):
+        if len(prices) < 2:
+            return None
+        start, end = float(prices.iloc[0]), float(prices.iloc[-1])
+        return end / start - 1 if all(isfinite(p) and p > 0 for p in (start, end)) else None
+
+    bench_ret = benchmark_return(bdf)
+    bench_short = benchmark_return(bdf.tail(EXCESS_SHORT_DAYS + 1))
 
     mv_map = {r["ts_code"]: float(r["circ_mv"] or 0) for r in mv}
     indicators = {r["ts_code"]: r for r in or_yoy if r["or_yoy"] is not None}
     yoy_map = {code: float(r["or_yoy"]) for code, r in indicators.items()}
 
-    def _excess(p, b):
-        return (1 + p) / (1 + b) - 1 if (p is not None and b is not None) else None
-
     out: Dict[str, Dict] = {}
     for node_id, codes in codes_by_node.items():
         cols = [c for c in codes if c in wide_all.columns]
+        detail = details[node_id]
+        financial = _financial_scope(cols, indicators)
+        detail["coverage"].update(
+            constituents=len(cols),
+            fin_periods=sum(period["end_date"] is not None for period in financial["periods"]),
+            fin_missing=financial["missing"],
+        )
         if len(cols) < MIN_METRICS_MEMBERS:
+            detail["metrics_state"] = "no_constituents"
             continue
         wide = wide_all[cols].tail(LOOKBACK_TRADE_DAYS + 5)
-        if len(wide) < EXCESS_SHORT_DAYS + 5:
-            continue
         w = pd.Series({c: max(mv_map.get(c, 0.0), 1.0) for c in wide.columns})
         # fill_method=None: suspension gaps stay NaN, and the notna mask
         # redistributes weights (no forward filling)
@@ -391,12 +406,14 @@ def _batch_metrics(
         wr = (
             ret.mul(w, axis=1).sum(axis=1) / ret.notna().mul(w, axis=1).sum(axis=1)
         ).dropna()
-        if len(wr) < EXCESS_SHORT_DAYS + 2:
+        detail["coverage"]["trading_days"] = len(wr)
+        if len(wide) < EXCESS_SHORT_DAYS + 5 or len(wr) < EXCESS_SHORT_DAYS + 2:
+            detail["metrics_state"] = "insufficient_history"
             continue
         port_full = float((1 + wr).prod() - 1)
         port_short = float((1 + wr.tail(EXCESS_SHORT_DAYS)).prod() - 1)
         yoy_vals = [yoy_map[c] for c in cols if c in yoy_map]
-        financial = _financial_scope(cols, indicators)
+        detail["metrics_state"] = "ok"
         out[node_id] = {
             "as_of": _iso_date(wr.index[-1]),
             "window_start": _iso_date(wr.index[0]),
@@ -405,21 +422,26 @@ def _batch_metrics(
             "fin_periods": financial["periods"],
             "fin_missing": financial["missing"],
             "port_ret_120d": round(port_full * 100, 2),
-            "excess_120d": round(_excess(port_full, bench_ret) * 100, 2)
-            if _excess(port_full, bench_ret) is not None
+            "excess_120d": round(((1 + port_full) / (1 + bench_ret) - 1) * 100, 2)
+            if bench_ret is not None
             else None,
-            "excess_20d": round(_excess(port_short, bench_short) * 100, 2)
-            if _excess(port_short, bench_short) is not None
+            "excess_20d": round(((1 + port_short) / (1 + bench_short) - 1) * 100, 2)
+            if bench_short is not None
             else None,
             "or_yoy_median": round(float(pd.Series(yoy_vals).median()), 2)
             if yoy_vals
             else None,
             "members_used": cols,
+            "reasons": {
+                "excess_120d": "ok" if bench_ret is not None else "benchmark_missing",
+                "excess_20d": "ok" if bench_short is not None else "benchmark_missing",
+                "or_yoy_median": "ok" if yoy_vals else "not_disclosed",
+            },
         }
     if financial_scope is not None:
         used = {code for metrics in out.values() for code in metrics["members_used"]}
         financial_scope.update(_financial_scope(used, indicators))
-    return out
+    return out, details, None
 
 
 def _market_scope(metrics_map, node_count):
@@ -532,6 +554,7 @@ def map_chain_members(
             m["ts_code"] for m in members if m["tier"] in ("强", "中")
         ][:MAX_INDEX_MEMBERS]
 
+        chain_mentions, chain_mentions_state = _node_chain_mentions(kws)
         nodes_out.append(
             {
                 "id": node["id"],
@@ -541,17 +564,23 @@ def map_chain_members(
                 "strong_count": sum(1 for m in members if m["tier"] == "强"),
                 "medium_count": sum(1 for m in members if m["tier"] == "中"),
                 "weak_count": sum(1 for m in members if m["tier"] == "弱"),
-                "metrics": None,
+                "coverage": {"members": len(members)},
                 "report_heat_6m": _node_report_heat(kws, report_index, heat_start),
-                "chain_mentions": _node_chain_mentions(kws),
+                "chain_mentions": chain_mentions,
+                "chain_mentions_state": chain_mentions_state,
             }
         )
 
     # Segment metrics computed in one batch (avoids per-segment full-table scans on daily/daily_basic)
     financial = {"periods": [], "missing": 0}
-    metrics_map = _batch_metrics(index_members_map, financial_scope=financial)
+    metrics_map, metrics_details, metrics_error = _batch_metrics(
+        index_members_map, financial_scope=financial,
+    )
     for n in nodes_out:
         n["metrics"] = metrics_map.get(n["id"])
+        detail = metrics_details[n["id"]]
+        n["metrics_state"] = detail["metrics_state"]
+        n["coverage"].update(detail["coverage"])
 
     result = {
         "chain": {
@@ -562,6 +591,8 @@ def map_chain_members(
             "edges": chain.get("edges", []),
         },
         "nodes": nodes_out,
+        "metrics_status": "load_failed" if metrics_error else "ok",
+        "metrics_error": metrics_error,
         "data_scope": {
             "market": _market_scope(metrics_map, len(nodes_out)),
             "financial": financial,
@@ -571,12 +602,19 @@ def map_chain_members(
                 "data_start": _iso_date(min(published, default=None)),
                 "data_end": data_end,
             },
-            "chain_mentions": {"window": None},
+            "chain_mentions": {
+                "window": None,
+                "source_table": "fin.chain_extract",
+                "match_field": "segment",
+                "deduplicate_by": "report_id",
+                "account_filtered": False,
+            },
         },
         "benchmark": BENCHMARK,
         "node_filter": node_filter["id"] if node_filter else None,
     }
-    _result_cache[cache_key] = (time.time(), copy.deepcopy(result))
+    if not metrics_error and all(n["chain_mentions_state"] != "load_failed" for n in nodes_out):
+        _result_cache[cache_key] = (time.time(), copy.deepcopy(result))
     return result
 
 

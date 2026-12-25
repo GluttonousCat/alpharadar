@@ -36,12 +36,30 @@ function reportsText(reports) {
 
 export function chainDataScope(data) {
   const raw = data?.data_scope
+  const {
+    source_table = 'fin.chain_extract', match_field = 'segment',
+    deduplicate_by = 'report_id', window = null, account_filtered = false,
+  } = raw?.chain_mentions ?? {}
+  const mentionWindow = window === null
+    ? '全表，无时间窗口'
+    : `${showDate(window.start)} 至 ${showDate(window.end)}`
   return {
     raw,
     market: marketText(raw?.market),
     financial: financialText(raw?.financial?.periods, raw?.financial?.missing),
     reports: reportsText(raw?.reports),
+    chainMentions: `${source_table}（${mentionWindow}），按环节字段 ${match_field} 匹配关键词，按 ${deduplicate_by} 去重。`,
+    reportsVisibility: account_filtered
+      ? '180 天内研报与近一年研报按平台库存统计，环节提及按账号可见范围过滤。'
+      : '三个数字均按平台研报库存统计，未按账号可见范围过滤。',
   }
+}
+
+export function nodeCoverageText(node) {
+  if (!node.coverage) return ''
+  const { members, constituents, trading_days, fin_periods, fin_missing } = node.coverage
+  const count = (value, unit) => Number.isFinite(value) ? `${value} ${unit}` : '未核实'
+  return `成员 ${count(members, '家')} · 行情成分 ${count(constituents, '只')} · 有效收益日 ${count(trading_days, '天')} · 成分财报期 ${count(fin_periods, '期')} · 缺营收同比 ${count(fin_missing, '家')}`
 }
 
 export function nodeDateDiff(node, scope) {

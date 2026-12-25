@@ -8,21 +8,25 @@ import { columnClass, visibleTableTsv } from './components/tableData'
 import useDialog from './components/useDialog'
 import ForgeModal from './chain/ForgeModal'
 import { acceptEvent, beginAttempt } from './reports/streamRecovery'
-import { DATE_PENDING, chainDataScope, evidenceText, memberShareInfo, nodeDateDiff } from './chain/dataDates'
-import { askLabel, associationLabel, benchmarkLabel, marketLabel } from './chain/labels'
+import { DATE_PENDING, chainDataScope, evidenceText, memberShareInfo, nodeCoverageText, nodeDateDiff } from './chain/dataDates'
+import { askLabel, associationLabel, benchmarkLabel, chainMentionLabel, chainMentionValue, marketLabel, metricLabel, reportCountLabel } from './chain/labels'
 import './chain/chain.css'
 
 // Chain page: chain selection -> node card wall (excess/prosperity/members) -> on-demand AI streaming commentary
 function cls(v) { return !Number.isFinite(v) || v === 0 ? 'na' : v > 0 ? 'up' : 'down' }
-function fmtPct(v) { return Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v}%` : '—' }
-function fmtCount(v, unit) { return Number.isFinite(v) ? `${v} ${unit}` : '—' }
 const TIER_CLS = { 强: 'strong', 中: 'mid', 弱: 'weak' }
+const HEAT_LABEL = '180 天内研报'
+const MENTIONS_LABEL = '环节提及'
+const MEMBER_REPORT_LABEL = '近一年研报'
+function metricColumn(label, key) {
+  return { label, value: node => node.metrics?.[key], format: node => metricLabel(node, key) }
+}
 const COMPARE_COLUMNS = [
-  { label: '20 交易日超额', value: node => node.metrics?.excess_20d, format: fmtPct },
-  { label: '120 交易日超额', value: node => node.metrics?.excess_120d, format: fmtPct },
-  { label: '营收同比中位数', value: node => node.metrics?.or_yoy_median, format: fmtPct },
-  { label: '近 180 天研报', value: node => node.report_heat_6m, format: value => fmtCount(value, '篇') },
-  { label: '环节提及', value: node => node.chain_mentions, format: value => fmtCount(value, '次') },
+  metricColumn('20 交易日超额', 'excess_20d'),
+  metricColumn('120 交易日超额', 'excess_120d'),
+  metricColumn('营收同比中位数', 'or_yoy_median'),
+  { label: HEAT_LABEL, value: node => node.report_heat_6m, format: node => reportCountLabel(node.report_heat_6m) },
+  { label: MENTIONS_LABEL, value: chainMentionValue, format: node => chainMentionLabel(node, true) },
 ]
 
 function ChainCompare({ nodes, openNode, onToggle }) {
@@ -81,7 +85,7 @@ function ChainCompare({ nodes, openNode, onToggle }) {
               onClick={e => onToggle(node.id, e.currentTarget, true)}>{node.name}</button></td>
             <td>{associationLabel(node)}</td>
             {COMPARE_COLUMNS.map((column, i) => (
-              <td key={column.label} className={columnClasses[i]}>{column.format(column.value(node))}</td>
+              <td key={column.label} className={columnClasses[i]}>{column.format(node)}</td>
             ))}
           </tr>)}
         </tbody>
@@ -90,12 +94,12 @@ function ChainCompare({ nodes, openNode, onToggle }) {
   </section>
 }
 
-function ChainMethod({ nodes }) {
+function ChainMethod({ nodes, scope, metricsFailed }) {
   const members = nodes.reduce((total, node) => total + node.members.length, 0)
   const indexed = nodes.filter(node => node.metrics)
-  const constituents = indexed.every(node => Array.isArray(node.metrics.members_used))
+  const constituents = !metricsFailed && indexed.every(node => Array.isArray(node.metrics.members_used))
     ? indexed.reduce((total, node) => total + node.metrics.members_used.length, 0)
-    : '—'
+    : '未核实'
   return <details className="chain-method">
     <summary>口径说明：关联档位、权重与覆盖样本</summary>
     <dl>
@@ -104,6 +108,17 @@ function ChainMethod({ nodes }) {
       <div><dt>覆盖样本</dt><dd>本链环节数 {nodes.length} · 成员总数 {members} · 指数成分总数 {constituents}（成员和指数成分按环节累计，成员统计使用接口返回名单）</dd></div>
       <div><dt>数据来源</dt><dd>主营构成、申万二级行业、研报。</dd></div>
     </dl>
+    <section className="chain-report-method" aria-labelledby="chain-report-method-title">
+      <h3 id="chain-report-method-title">研报统计口径</h3>
+      <dl>
+        <div><dt>{HEAT_LABEL}</dt><dd>来自 fin.report_meta，按发布日期回看 180 天（含起始日）。行业标签、主题标签或标题命中环节关键词即计入，按记录行计数，不按标题去重。</dd></div>
+        <div><dt>{MENTIONS_LABEL}</dt><dd>{scope.chainMentions}</dd></div>
+        <div><dt>{MEMBER_REPORT_LABEL}</dt><dd>来自 fin.report_meta，按发布日期回看 365 天（含起始日）。只统计带该成员证券代码的记录。行业标签、主题标签、标的标签或标题命中环节关键词即计入，按记录行计数，不按标题去重。</dd></div>
+      </dl>
+      <p>{scope.reportsVisibility} 研报中心的关键词只匹配标题、作者或机构，无法用相同条件核对标签命中或环节提取记录。</p>
+      <p>为什么环节提及可能大于研报篇数？两者的时间窗口和去重方式不同。</p>
+      <p>为什么成员研报数可以是 0？近一年没有带该证券代码且命中环节关键词的研报。</p>
+    </section>
   </details>
 }
 
@@ -124,7 +139,9 @@ function ChainEvidence({ node, chainName, scope, marketPlan, askMember, onMarket
   const table = useRef(null)
   const locked = marketPlan.mode === 'explain'
   const members = node.members
-  if (!members.length) return <p className="text-dim">暂无匹配标的</p>
+  const coverage = nodeCoverageText(node)
+  const coverageNote = coverage && <p className="chain-diff-note">{coverage}</p>
+  if (!members.length) return <>{coverageNote}<p className="text-dim">暂无匹配标的</p></>
   const columns = [
     undefined, columnClass(members.map(m => m.tier)),
     columnClass(members.map(m => m.mainbz_share)),
@@ -133,6 +150,7 @@ function ChainEvidence({ node, chainName, scope, marketPlan, askMember, onMarket
     columnClass(members.map(m => m.evidence)), undefined,
   ]
   return <>
+    {coverageNote}
     {locked && <TrendScreenNote className="chain-lock-note" hint={marketPlan.hint} />}
     <TableCopy tableRef={table}
       getText={() => evidenceText(chainName, node, scope, visibleTableTsv(table.current))} />
@@ -140,7 +158,7 @@ function ChainEvidence({ node, chainName, scope, marketPlan, askMember, onMarket
       <table ref={table} className="grid data-table chain-member-table" aria-label={`${node.name}成员证据`}>
         <caption>左右滑动查看完整证据与操作</caption>
         <thead>
-          <tr>{['标的', '档位', '主营占比', '主营业务', '近一年研报', '证据', '操作'].map((label, i) =>
+          <tr>{['标的', '档位', '主营占比', '主营业务', MEMBER_REPORT_LABEL, '证据', '操作'].map((label, i) =>
             <th key={label} scope="col" className={columns[i]}>{label}</th>)}</tr>
         </thead>
         <tbody>
@@ -155,7 +173,7 @@ function ChainEvidence({ node, chainName, scope, marketPlan, askMember, onMarket
                 <small>{info.amounts}</small>
               </td>
               <td className={columns[3]}>{mem.mainbz_items || '—'}</td>
-              <td className={columns[4]}>{mem.report_hits ?? '—'}</td>
+              <td className={columns[4]}>{Number.isFinite(mem.report_hits) ? mem.report_hits : '—（未核实）'}</td>
               <td className={`evi ${columns[5] || ''}`}>{mem.evidence || '—'}</td>
               <td>
                 <div className="chain-row-actions">
@@ -379,6 +397,8 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
 
   const activeMeta = chains.find((c) => c.chain_id === active)
   const scope = chainDataScope(data)
+  const metricsFailed = data?.metrics_status === 'load_failed'
+  const mentionsFailed = data?.nodes.some(node => node.chain_mentions_state === 'load_failed')
 
   function askMember(mem, nodeName, trigger) {
     const chainName = data?.chain?.name || activeMeta?.name || ''
@@ -427,7 +447,7 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
         </div>
       </header>
       {data && !loading && !err && <>
-        <ChainMethod nodes={data.nodes} />
+        <ChainMethod nodes={data.nodes} scope={scope} metricsFailed={metricsFailed} />
         <ChainScope scope={scope} />
       </>}
       <div className="chain-head">
@@ -455,6 +475,10 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
       </div>
 
       {err && <div role="alert" className="chain-error" style={{ color: 'var(--danger)' }}>{err}　请点击刷新重试。</div>}
+      {metricsFailed && !loading && <div role="alert" className="chain-error">
+        <strong>指标加载失败，可重试</strong>{data.metrics_error && <div>{data.metrics_error}</div>}
+      </div>}
+      {mentionsFailed && !loading && <div role="alert" className="chain-error">环节提及加载失败，请点击刷新重试。</div>}
       {loading && (
         <div className="chain-loading" role="status">
           <span className="spinner-dot" /> 三源映射与环节指数计算中 (约数秒)…
@@ -484,15 +508,15 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
                         </span>
                       </span>
                       <span className={`chain-excess ${cls(ex)}`}>
-                        <b>{fmtPct(ex)}</b>
+                        <b className={Number.isFinite(ex) ? undefined : 'chain-metric-missing'}>{metricLabel(n, 'excess_120d')}</b>
                         <span>120 交易日超额</span>
                       </span>
                     </button>
                     <div className="chain-metrics">
-                      <span>20 交易日超额 <b className={cls(m.excess_20d)}>{fmtPct(m.excess_20d)}</b></span>
-                      <span>营收同比中位数 <b>{fmtPct(m.or_yoy_median)}</b></span>
-                      <span>近 180 天研报 <b>{fmtCount(n.report_heat_6m, '篇')}</b></span>
-                      {n.chain_mentions > 0 && <span>环节提及 <b>{n.chain_mentions}</b></span>}
+                      <span>20 交易日超额 <b className={cls(m.excess_20d)}>{metricLabel(n, 'excess_20d')}</b></span>
+                      <span>营收同比中位数 <b>{metricLabel(n, 'or_yoy_median')}</b></span>
+                      <span>{HEAT_LABEL} <b>{reportCountLabel(n.report_heat_6m)}</b></span>
+                      <span>{MENTIONS_LABEL} <b>{chainMentionLabel(n)}</b></span>
                     </div>
                     {diff && <div className="chain-diff-note">{diff}</div>}
                     {!open && <div className="chain-members">

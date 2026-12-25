@@ -1,5 +1,7 @@
 """Read-only inputs for industry mapping and segment metrics."""
 
+from psycopg2.errors import InsufficientPrivilege, InvalidSchemaName, UndefinedTable
+
 from storage.pg import PgClient
 from storage.repositories.stock_dictionary import stock_names
 
@@ -68,16 +70,22 @@ def latest_main_business():
         return pg.fetch_all(sql)
 
 
-def chain_mentions(keywords):
+def chain_mentions(keywords) -> int | None:
+    """Count distinct reports, or return None when the extract table is unavailable."""
     if not keywords:
         return 0
     clause = " OR ".join("segment ILIKE %s" for _ in keywords)
-    with PgClient(read_only=True) as pg:
-        row = pg.fetch_one(
-            f"SELECT count(DISTINCT report_id) AS c FROM fin.chain_extract WHERE ({clause})",
-            [f"%{keyword}%" for keyword in keywords],
-        )
-    return (row or {}).get("c", 0)
+    try:
+        with PgClient(read_only=True) as pg:
+            row = pg.fetch_one(
+                f"SELECT count(DISTINCT report_id) AS c FROM fin.chain_extract WHERE ({clause})",
+                [f"%{keyword}%" for keyword in keywords],
+            )
+    except (UndefinedTable, InvalidSchemaName, InsufficientPrivilege):
+        return None
+    if row is None:
+        raise RuntimeError("环节提及查询未返回计数")
+    return row["c"]
 
 
 def market_inputs(all_codes, benchmark):

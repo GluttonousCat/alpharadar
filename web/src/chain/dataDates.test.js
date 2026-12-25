@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  chainDataScope, dataDate, evidenceText, formatAmountCN, memberReportDate, memberShareInfo, nodeDateDiff,
+  chainDataScope, dataDate, evidenceText, formatAmountCN, memberReportDate, memberShareInfo, nodeCoverageText, nodeDateDiff,
 } from './dataDates.js'
 
 test('data dates normalize compact dates and timestamps without timezone shifts', () => {
@@ -28,6 +28,27 @@ const data_scope = {
   },
 }
 const scope = chainDataScope({ data_scope })
+
+test('mention scope preserves the all-time window and reads the source and deduplication', () => {
+  const full = chainDataScope({ data_scope: { chain_mentions: {
+    window: null, source_table: 'fin.chain_extract', match_field: 'segment',
+    deduplicate_by: 'report_id', account_filtered: false,
+  } } })
+  assert.equal(full.chainMentions, 'fin.chain_extract（全表，无时间窗口），按环节字段 segment 匹配关键词，按 report_id 去重。')
+  assert.match(full.reportsVisibility, /未按账号可见范围过滤/)
+  assert.equal(scope.chainMentions, full.chainMentions)
+  const dated = chainDataScope({ data_scope: { chain_mentions: {
+    window: { start: '20261201', end: 'bad' }, source_table: 'fin.example', deduplicate_by: 'doc_id',
+  } } })
+  assert.match(dated.chainMentions, /fin\.example（2026-12-01 至 日期待核实）.*按 doc_id 去重/)
+})
+
+test('coverage preserves actual zeroes and does not invent missing counts', () => {
+  assert.equal(nodeCoverageText({}), '')
+  assert.equal(nodeCoverageText({ coverage: {
+    members: 3, constituents: 2, trading_days: null, fin_periods: 1, fin_missing: 0,
+  } }), '成员 3 家 · 行情成分 2 只 · 有效收益日 未核实 · 成分财报期 1 期 · 缺营收同比 0 家')
+})
 
 test('shared dates appear once and inventory is flagged only when heat history is short', () => {
   assert.equal(scope.market, '2026-12-18（区间 2026-06-24 起，120 个交易日）· 基准 2026-12-18')
