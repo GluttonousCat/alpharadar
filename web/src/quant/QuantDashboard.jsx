@@ -40,8 +40,9 @@ function ReportNotices({ items }) {
 }
 
 // Before the first report arrives the page must still look like a report, not an empty area.
-function ReportSkeleton() {
-  return <div className="quant-skeleton" role="status" aria-label="正在读取回测报告">
+function ReportSkeleton({ switching }) {
+  return <div className="quant-skeleton">
+    <p className="quant-caption" role="status">{switching ? '正在读取新版本…' : '正在读取回测报告…'}</p>
     <div className="quant-cards">{[0, 1, 2, 3].map((i) => <div key={i}><span className="skeleton-block" /><strong className="skeleton-block" /><small className="skeleton-block" /></div>)}</div>
     <section className="quant-panel"><div className="quant-section-title"><h2>资金净值</h2></div><div className="quant-skeleton-chart skeleton-block" /></section>
   </div>
@@ -230,11 +231,14 @@ export default function QuantDashboard() {
   const [selectedRunId, setSelectedRunId] = useState('')
   const runId = linkedRunId || selectedRunId
   const workspaceSelected = runId.startsWith('workspace:')
-  const [detail, setDetail] = useState(null)
+  const [loaded, setLoaded] = useState(null)
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const reportKey = `${runId}|${page}|${revision}`
+  const detail = !invalidLink && loaded?.key === reportKey ? loaded.report : null
+  const headingReport = !invalidLink && (runId || linkRun || busy) && loaded?.report
 
   function prepareLink(requested) {
     setLinkRun(requested)
@@ -242,7 +246,6 @@ export default function QuantDashboard() {
     setInvalidLink(false)
     if (!requested) return
     setSelectedRunId('')
-    setDetail(null)
     setError('')
   }
   function refreshResults() {
@@ -317,12 +320,12 @@ export default function QuantDashboard() {
   }, [tab, busy, runsError, invalidLink, linkRun, tasks, tasksError, runs, strategies, linkedRunId, selectedRunId])
 
   useEffect(() => {
-    if (!runId) { setDetail(null); return }
+    if (!runId || tab !== 'results') return
     const controller = new AbortController()
     const { signal } = controller
-    setError(''); setDetail(null)
+    setError('')
     const load = workspaceSelected ? platformApi.quantWorkspaceResult(runId.slice(10), page * PAGE_SIZE, PAGE_SIZE, { signal }) : platformApi.quantBacktest(runId, page * PAGE_SIZE, PAGE_SIZE, { signal })
-    load.then((r) => { if (!signal.aborted) setDetail(r) }).catch((e) => {
+    load.then((report) => { if (!signal.aborted) setLoaded({ key: reportKey, runId, report }) }).catch((e) => {
       if (signal.aborted) return
       if (e.status === 403 || e.status === 404) {
         setSelectedRunId('')
@@ -331,7 +334,7 @@ export default function QuantDashboard() {
       } else setError(e.message)
     })
     return () => controller.abort()
-  }, [runId, page, revision, workspaceSelected])
+  }, [tab, runId, page, reportKey, workspaceSelected])
 
   const names = Object.fromEntries(strategies.map((s) => [s.id, s.name]))
   function selectTab(next) {
@@ -345,7 +348,7 @@ export default function QuantDashboard() {
     setSelectedRunId(id)
     writeLink('quant', { tab: 'results', run: id }, { replace: true })
     if (id === runId && page === 0) return
-    setDetail(null); setError(''); setPage(0)
+    setError(''); setPage(0)
   }
   function viewTask(task) {
     if (task?.status !== 'completed') return
@@ -353,7 +356,11 @@ export default function QuantDashboard() {
   }
   const selectedTask = tasks?.find((task) => `workspace:${task.id}` === runId)
   const personal = isPersonalReport(runId, detail)
-  const origin = detail && reportOrigin(detail, { personal, task: selectedTask })
+  const headingPersonal = headingReport && isPersonalReport(loaded.runId, headingReport)
+  const origin = headingReport && reportOrigin(headingReport, {
+    personal: headingPersonal,
+    task: tasks?.find((task) => `workspace:${task.id}` === loaded.runId),
+  })
   const isElastic = detail?.strategy_id === 'dual_volume_elastic'
   const isPool = isPoolRun(detail)
   const metrics = detail?.metrics
@@ -395,7 +402,6 @@ export default function QuantDashboard() {
       </div>
       {tab === 'results' && <div className="page-actions">
         <button className="btn ghost" disabled={busy} onClick={refreshResults}>{busy ? '读取中…' : '刷新结果'}</button>
-        {workspaceSelected && <button className="btn ghost" onClick={() => { selectReport(''); setPlatformRevision((v) => v + 1) }}>查看平台策略研究</button>}
       </div>}
     </header>
     <nav className="page-tabs" aria-label="量化工作区">
@@ -405,37 +411,41 @@ export default function QuantDashboard() {
 
     <div hidden={tab !== 'workspace'}><StrategyWorkspace active={tab === 'workspace'} onView={viewTask} /></div>
     {tab === 'results' && <>
-    {error && <div className="quant-notice error" role="alert">{error}</div>}
-    {invalidLink && <div className="quant-notice error" role="alert">
-      链接指向的回测报告已失效或无权查看。
-      <button className="btn ghost" onClick={() => selectReport('')}>回到列表</button>
-    </div>}
-    {detail && (personal
-      ? <div className="quant-notice">本次结果来自你在创作策略页提交的任务，按提交时的冻结配置计算，不代表平台策略。</div>
-      : <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>)}
     <div className="quant-report-sources">
-      <section className="quant-source-group" aria-labelledby="quant-mine-heading">
-        <div className="quant-section-title"><h2 id="quant-mine-heading">我的回测</h2><span>你在创作策略页提交的任务 · 结果按提交时的冻结配置</span></div>
-        <TaskPicker tasks={tasks} error={tasksError} selectedTask={selectedTask} onView={viewTask}
-          onRetry={() => setTasksRetry((v) => v + 1)}
-          onCreate={() => { selectTab('workspace'); workspaceTab.current?.focus() }} />
-      </section>
       <section className="quant-source-group" aria-labelledby="quant-platform-heading">
         <div className="quant-section-title"><h2 id="quant-platform-heading">平台策略研究</h2><span>平台发布的冻结研究报告，与你的策略无关</span></div>
-        {runsError && <div className="quant-notice error" role="alert">{runsError}</div>}
         <label className="quant-source-label">回测版本与股票池 <select className="quant-source-select" value={workspaceSelected ? '' : runId} onChange={(e) => selectReport(e.target.value)}>
         {workspaceSelected && <option value="" disabled>未选择平台报告</option>}
         {!runId && <option value="" disabled>请选择历史报告</option>}
          {linkedRunId && !workspaceSelected && !runs.some((r) => r.run_id === linkedRunId) && <option value={linkedRunId} disabled>链接指向的报告（不在当前列表中）</option>}
         {runs.map((r) => <option key={r.run_id} value={r.run_id}>{r.strategy_version} · {reportLabel(r)}{r.strategy_version === 'v1.2' && (r.diagnostics?.allocation_revision ? ' · 行业领先与缺口守稳' : ' · 原筛选基线')}{r.end_date && ` · ${r.end_date}`}{r.diagnostics?.superseded && ' · 已替代'}</option>)}
         </select></label>
+        {runsError && <div className="quant-notice error" role="alert">{runsError}</div>}
          {!runs.length && !busy && !runsError && (!linkedRunId || workspaceSelected) && <div className="quant-empty">后台回测尚无已完成结果，请稍后刷新。</div>}
       </section>
+      <section className="quant-source-group" aria-labelledby="quant-mine-heading">
+        <div className="quant-section-title"><h2 id="quant-mine-heading">我的回测</h2><span>你在创作策略页提交的任务 · 结果按提交时的冻结配置</span></div>
+        <TaskPicker tasks={tasks} error={tasksError} selectedTask={selectedTask} onView={viewTask}
+          onRetry={() => setTasksRetry((v) => v + 1)}
+          onCreate={() => { selectTab('workspace'); workspaceTab.current?.focus() }} />
+      </section>
     </div>
-     {!detail && !invalidLink && !error && (busy || linkRun || runId) && <ReportSkeleton />}
+    <header className="quant-report-heading quant-section-title">
+      <h2>{headingReport ? `${(headingPersonal && headingReport.workspace_spec.name) || names[headingReport.strategy_id] || reportLabel(headingReport)} · ${period(headingReport.timeframe)}` : '回测结果'}</h2>
+      {origin && <span>{origin.range} · {mode(headingReport.universe_mode)}</span>}
+    </header>
+    {origin && <ReportOrigin origin={origin} />}
+    {workspaceSelected && <button className="btn ghost" onClick={() => { selectReport(''); setPlatformRevision((v) => v + 1) }}>查看平台策略研究</button>}
+    {error && <div className="quant-notice error" role="alert">{error}</div>}
+    {invalidLink && <div className="quant-notice error" role="alert">
+      链接指向的回测报告已失效或无权查看。
+      <button className="btn ghost" onClick={() => selectReport('')}>回到列表</button>
+    </div>}
+    {!detail && !invalidLink && !error && (busy || linkRun || runId) && <ReportSkeleton switching={!!headingReport && loaded.runId !== (linkRun || runId)} />}
       {detail && <>
-        <div className="quant-section-title"><h2>{(personal && detail.workspace_spec.name) || names[detail.strategy_id] || reportLabel(detail)} · {period(detail.timeframe)}</h2><span>{origin.range} · {mode(detail.universe_mode)}</span></div>
-        <ReportOrigin origin={origin} />
+        {personal
+          ? <div className="quant-notice">本次结果来自你在创作策略页提交的任务，按提交时的冻结配置计算，不代表平台策略。</div>
+          : <div className="quant-notice">2026年样本内研究：固定名单全年回放存在成分股前视与幸存者偏差，不能直接作为可实现收益。策略已参考过2026年样例，后续还需新的样本验证。</div>}
         {alerts.map((item) => <div className="quant-notice error" key={item.key} role="alert">{item.node}</div>)}
         <ReportNotices items={notices} />
         {personal && <section className="quant-panel quant-rule-preview"><h2>本次运行的策略规则</h2><ol>{summarizeDraft(detail.workspace_spec).map((line) => <li key={line}>{line}</li>)}</ol><details><summary>查看冻结配置</summary><pre>{JSON.stringify(detail.workspace_spec, null, 2)}</pre></details></section>}

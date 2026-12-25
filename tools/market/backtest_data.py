@@ -16,7 +16,7 @@ from storage.repositories.backtest import (
     observed_dates,
     mark_suite_superseded,
     input_dates,
-    workspace_availability,
+    workspace_availability as _workspace_source_dates,
 )
 
 __all__ = [
@@ -34,6 +34,22 @@ __all__ = [
     "input_dates",
     "workspace_availability",
 ]
+
+
+def workspace_availability():
+    """Summarize the same local inputs used by the workspace backtest."""
+    sources = _workspace_source_dates()
+    coverage = [
+        {"kind": kind, "available_end": sources.get(kind), "note": note}
+        for kind, note in (
+            ("minute", "本地未复权 60 分钟线，用于盘后条件计算。"),
+            ("daily", "日 K 用于日线条件、执行价格与流动性。"),
+            ("factors", "按交易日关联个股复权因子。"),
+            ("price_limits", "用真实涨跌停价约束模拟成交。"),
+        )
+    ]
+    dates = [item["available_end"] for item in coverage]
+    return {"sources": sources, "available_end": min(dates) if all(dates) else None, "coverage": coverage}
 
 
 def growth_disclosures(start, end):

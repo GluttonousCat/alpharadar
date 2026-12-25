@@ -1,15 +1,20 @@
-import { makeCondition, makeGroup, makeIndicator, metricNames, operatorNames, periodMetrics } from './ruleVocabulary'
+import { describeRule, makeCondition, makeGroup, makeIndicator, metricNames, operatorNames, periodMetrics } from './ruleVocabulary'
+
+const periodLabels = { ma: '均线周期', ema: '均线周期', rsi: 'RSI 周期', atr: 'ATR 周期', volume_ratio: '量比周期', prior_high: '回看根数', prior_low: '回看根数', return_pct: '涨幅根数' }
 
 function Operand({ value, onChange, allowConstant, label }) {
   const metric = value.type === 'constant' ? 'constant' : value.metric
-  return <div className="quant-operand">
-    {value.type === 'indicator' && <select aria-label={`${label}周期`} value={value.timeframe} onChange={(e) => onChange({ ...value, timeframe: e.target.value })}><option value="60F">60F</option><option value="1D">日K</option></select>}
-    <select aria-label={`${label}指标`} value={metric} onChange={(e) => onChange(e.target.value === 'constant' ? { type: 'constant', value: 0 } : { ...makeIndicator(e.target.value), timeframe: value.timeframe || '60F', lag: value.lag || 0, multiplier: value.multiplier || 1 })}>
-      {allowConstant && <option value="constant">数值</option>}{Object.entries(metricNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-    </select>
-    {value.type === 'constant' ? <input aria-label={`${label}数值`} type="number" step="any" required value={value.value} onChange={(e) => onChange({ ...value, value: e.target.value === '' ? '' : Number(e.target.value) })} /> : <>
-      {periodMetrics.has(metric) && <input aria-label={`${label}指标参数`} title="指标计算根数" type="number" min={2} max={250} step={1} required value={value.period} onChange={(e) => onChange({ ...value, period: e.target.value === '' ? '' : Number(e.target.value) })} />}
-      <details className="quant-reference"><summary title="过去引用与倍数" aria-label={`${label}引用，向前 ${value.lag} 根，乘以 ${value.multiplier}`}>{value.lag || value.multiplier !== 1 ? `前${value.lag}根 ×${value.multiplier}` : '引用'}</summary><label>向前引用<input aria-label={`${label}向前引用`} type="number" min={0} max={250} step={1} value={value.lag} onChange={(e) => onChange({ ...value, lag: Number(e.target.value) })} /></label><label>乘以倍数<input aria-label={`${label}倍数`} type="number" min={.001} max={100} step="any" value={value.multiplier} onChange={(e) => onChange({ ...value, multiplier: Number(e.target.value) })} /></label></details>
+  return <div className="quant-condition-group" role="group" aria-label={`${label}指标`}>
+    <strong>{label}指标</strong>
+    <div className="quant-operand">
+      {value.type === 'indicator' && <select className="quant-timeframe" aria-label={`${label}周期`} value={value.timeframe} onChange={(e) => onChange({ ...value, timeframe: e.target.value })}><option value="60F">60F</option><option value="1D">日K</option></select>}
+      <select className="quant-metric" aria-label={`${label}指标`} value={metric} onChange={(e) => onChange(e.target.value === 'constant' ? { type: 'constant', value: 0 } : { ...makeIndicator(e.target.value), timeframe: value.timeframe || '60F', lag: value.lag || 0, multiplier: value.multiplier || 1 })}>
+        {allowConstant && <option value="constant">数值</option>}{Object.entries(metricNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select>
+    </div>
+    {value.type === 'constant' ? <label className="quant-parameter">数值 <input aria-label={`${label}数值`} type="number" step="any" required value={value.value} onChange={(e) => onChange({ ...value, value: e.target.value === '' ? '' : Number(e.target.value) })} /></label> : <>
+      {periodMetrics.has(metric) && <label className="quant-parameter">{periodLabels[metric]} <input aria-label={`${label}${periodLabels[metric]}`} type="number" min={2} max={250} step={1} required value={value.period} onChange={(e) => onChange({ ...value, period: e.target.value === '' ? '' : Number(e.target.value) })} /></label>}
+      <details className="quant-reference"><summary aria-label={`${label}引用，向前 ${value.lag} 根，乘以 ${value.multiplier}`}>向前 {value.lag} 根 ×{value.multiplier}</summary><label>向前引用<input aria-label={`${label}向前引用`} type="number" min={0} max={250} step={1} value={value.lag} onChange={(e) => onChange({ ...value, lag: Number(e.target.value) })} /></label><label>乘以倍数<input aria-label={`${label}倍数`} type="number" min={.001} max={100} step="any" value={value.multiplier} onChange={(e) => onChange({ ...value, multiplier: Number(e.target.value) })} /></label></details>
     </>}
   </div>
 }
@@ -22,8 +27,9 @@ function GroupEditor({ value, onChange, label, depth = 0 }) {
       role="group" aria-label={`${label} · 第 ${index + 1} 项`}>
       {node.type === 'group' ? <GroupEditor label={`${label} · 条件组 ${index + 1}`} value={node} onChange={(child) => replace(index, child)} depth={depth + 1} /> : <>
         <Operand label="左侧" value={node.left} onChange={(left) => replace(index, { ...node, left })} />
-        <select aria-label="比较关系" value={node.operator} onChange={(e) => replace(index, { ...node, operator: e.target.value })}>{Object.entries(operatorNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}</select>
+        <label className="quant-condition-group"><strong>比较关系</strong><select value={node.operator} onChange={(e) => replace(index, { ...node, operator: e.target.value })}>{Object.entries(operatorNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}</select></label>
         <Operand label="右侧" value={node.right} allowConstant onChange={(right) => replace(index, { ...node, right })} />
+        <p className="quant-caption quant-condition-reading">{describeRule(node)}</p>
       </>}
       <button className="quant-remove-rule" type="button" aria-label={node.type === 'group' ? '移除条件组' : '移除条件'} disabled={value.children.length === 1} onClick={() => onChange({ ...value, children: value.children.filter((_, i) => i !== index) })}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">

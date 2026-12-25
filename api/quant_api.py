@@ -27,15 +27,11 @@ async def workspace_catalog(user: TokenPayload = Depends(get_current_user)):
 @quant_router.get("/workspace/availability")
 async def data_availability(user: TokenPayload = Depends(get_current_user)):
     try:
-        row = await asyncio.to_thread(workspace_availability)
+        return await asyncio.to_thread(workspace_availability)
     except Exception as error:
         raise HTTPException(
             503, "数仓连接暂不可用，仍可编辑和保存策略；恢复连接后再运行回测"
         ) from error
-    return {
-        "sources": row,
-        "available_end": min(row.values()) if row and all(row.values()) else None,
-    }
 
 
 @quant_router.post("/workspace/drafts", status_code=201)
