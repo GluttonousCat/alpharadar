@@ -21,6 +21,7 @@ import { frameBatcher } from '../lib/frameBatch'
 import useChatWorkspace from './useChatWorkspace'
 import NavIcon from '../components/NavIcon'
 import { CHAT_LIMIT, MESSAGE_LIMIT } from './history'
+import { buildTurnIndex, filterTurns } from './turnIndex'
 import brandMark from '../assets/favicon.svg?no-inline'
 import './chat.css'
 
@@ -185,7 +186,8 @@ function AnswerText({ text, streaming }) {
 const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copied, retryText, onCopy, onRetry, onEdit, marketPlan }) {
   const settled = presentationState(m) === 'settled'
   return (
-    <div className={`chat-msg ${m.role}`} data-presentation-state={m.role === 'assistant' ? presentationState(m) : undefined}>
+    <div className={`chat-msg ${m.role}`} data-presentation-state={m.role === 'assistant' ? presentationState(m) : undefined}
+      data-turn-start={m.role === 'user' ? index : undefined} tabIndex={m.role === 'user' ? -1 : undefined}>
       {m.role === 'assistant' ? (
         <>
           <img className="chat-avatar" src={brandMark} alt="Alpha Radar" width="28" height="28" />
@@ -236,6 +238,13 @@ export default function AgentChat({ user }) {
   const [handoffError, setHandoffError] = useState('')
   const [queueStatus, setQueueStatus] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [directoryOpen, setDirectoryOpen] = useState(false)
+  const [turnQuery, setTurnQuery] = useState('')
+  const [visibleTurn, setVisibleTurn] = useState(null)
+  const [returnOffset, setReturnOffset] = useState(null)
+  const directoryId = useId()
+  const directoryToggleRef = useRef(null)
+  const turnQueryRef = useRef(null)
   // The answers being written, one per conversation: {runId, seq, close(), ...}. A run lives on
   // the server and goes on when the page closes; close() only stops following it. Keeping them
   // per conversation lets the user read or start another one while an answer is still streaming.
@@ -268,6 +277,8 @@ export default function AgentChat({ user }) {
   const following = (chatId = workspace.chat.id) => runsRef.current.has(chatId)
   const busy = running.has(workspace.chat.id)
   const empty = !messages.length && !busy
+  const turns = useMemo(() => buildTurnIndex(messages), [messages])
+  const filteredTurns = directoryOpen ? filterTurns(turns, turnQuery) : []
 
   useEffect(() => () => { for (const run of runsRef.current.values()) run.close() }, [])
 
@@ -306,6 +317,9 @@ export default function AgentChat({ user }) {
     setAtBottom(stickRef.current)
     setCopied(null)
     setCopyError('')
+    setDirectoryOpen(false)
+    setTurnQuery('')
+    setReturnOffset(null)
   }, [workspace.chat.id])
 
   useLayoutEffect(() => {
@@ -340,17 +354,45 @@ export default function AgentChat({ user }) {
     if (historyOpen) historyRef.current?.querySelector('.selected button:enabled')?.focus()
   }, [historyOpen])
 
+  useLayoutEffect(() => {
+    if (!directoryOpen) return
+    turnQueryRef.current?.focus({ preventScroll: true })
+    const el = scrollRef.current
+    const transcript = transcriptRef.current
+    function updateVisibleTurn() {
+      const top = el.getBoundingClientRect().top + el.clientTop + 1
+      let current = null
+      for (const question of transcript.querySelectorAll('[data-turn-start]')) {
+        if (current && question.getBoundingClientRect().top > top) break
+        current = question
+      }
+      setVisibleTurn(current ? Number(current.dataset.turnStart) : null)
+    }
+    updateVisibleTurn()
+    el.addEventListener('scroll', updateVisibleTurn, { passive: true })
+    const observer = new ResizeObserver(updateVisibleTurn)
+    observer.observe(el)
+    observer.observe(transcript)
+    return () => {
+      el.removeEventListener('scroll', updateVisibleTurn)
+      observer.disconnect()
+    }
+  }, [directoryOpen])
+
   useEffect(() => {
-    if (!historyOpen && !busy) return
+    if (!directoryOpen && !historyOpen && !busy) return
     function onEscape(e) {
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
       if (scrollRef.current?.closest('[hidden]:not(.chat-window)')) return
-      if (historyOpen) closeHistory()
+      if (directoryOpen) {
+        e.preventDefault()
+        closeDirectory()
+      } else if (historyOpen) closeHistory()
       else latest.current.stop()
     }
     document.addEventListener('keydown', onEscape)
     return () => document.removeEventListener('keydown', onEscape)
-  }, [busy, historyOpen])
+  }, [busy, directoryOpen, historyOpen])
 
   async function copyAnswer(text, index) {
     try { await navigator.clipboard.writeText(text); setCopied(index); setCopyError('') }
@@ -415,6 +457,39 @@ export default function AgentChat({ user }) {
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 16
     stickRef.current = nearBottom
     setAtBottom(nearBottom)
+  }
+
+  function closeDirectory(restoreFocus = true) {
+    setDirectoryOpen(false)
+    setTurnQuery('')
+    if (restoreFocus) directoryToggleRef.current?.focus({ preventScroll: true })
+  }
+
+  function jumpToTurn(messageIndex) {
+    const el = scrollRef.current
+    const question = transcriptRef.current.children[messageIndex]
+    if (!question?.hasAttribute('data-turn-start')) return
+    setReturnOffset(el.scrollTop)
+    programScrollRef.current = null
+    anchorRef.current = null
+    stickRef.current = false
+    setAtBottom(false)
+    const top = question.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop
+    el.scrollTop = Math.floor(el.scrollTop + top)
+    // A short final turn can clamp to the bottom. Its scroll event must keep follow paused.
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 16) programScrollRef.current = el.scrollTop
+    closeDirectory(false)
+    question.focus({ preventScroll: true })
+  }
+
+  function returnToReadingPosition() {
+    const el = scrollRef.current
+    programScrollRef.current = null
+    anchorRef.current = null
+    el.scrollTop = returnOffset
+    onScroll()
+    setReturnOffset(null)
+    el.focus({ preventScroll: true })
   }
 
   function closeHistory() {
@@ -669,8 +744,37 @@ export default function AgentChat({ user }) {
       </aside>
       <div className="chat-page">
       <header className="chat-toolbar">
-        <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><NavIcon name="history" /></button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
-        <button className="chat-new" onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
+        <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => {
+          if (directoryOpen) closeDirectory(false)
+          setHistoryOpen(!historyOpen)
+        }}><NavIcon name="history" /></button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
+        <div className="chat-toolbar-actions">
+          <button type="button" className="chat-new" onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
+          <button type="button" className="chat-directory-toggle" ref={directoryToggleRef} disabled={turns.length < 2}
+            aria-expanded={directoryOpen} aria-controls={directoryId} onClick={() => {
+              if (directoryOpen) closeDirectory()
+              else {
+                setHistoryOpen(false)
+                setDirectoryOpen(true)
+              }
+            }}>本轮目录</button>
+        </div>
+        <section className="chat-turn-panel" id={directoryId} aria-labelledby={`${directoryId}-title`} hidden={!directoryOpen}>
+          <div className="chat-turn-heading">
+            <h2 id={`${directoryId}-title`}>本轮目录</h2>
+            <button type="button" className="chat-turn-close" onClick={() => closeDirectory()} aria-label="关闭本轮目录">关闭</button>
+          </div>
+          <input type="search" ref={turnQueryRef} value={turnQuery} onChange={(event) => setTurnQuery(event.target.value)}
+            aria-label="按公司或关键词筛选本轮问题" placeholder="按公司或关键词筛选" />
+          {directoryOpen && (filteredTurns.length ? <ol className="chat-turn-list">
+            {filteredTurns.map(({ number, messageIndex, title, question }) => <li key={messageIndex}>
+              <button type="button" className="chat-turn-item" aria-current={visibleTurn === messageIndex ? 'location' : undefined}
+                title={question || title} onClick={() => jumpToTurn(messageIndex)}>
+                <span>{number}.</span><span className="chat-turn-title">{title}</span>
+              </button>
+            </li>)}
+          </ol> : <p className="chat-turn-empty" role="status">没有匹配的轮次</p>)}
+        </section>
       </header>
       <div className={`chat-session${empty ? ' is-empty' : ''}`}>
         {empty && <div className="chat-intro">
@@ -691,10 +795,13 @@ export default function AgentChat({ user }) {
       </div>
 
       <div className="chat-inputbar">
-        {!empty && !atBottom && <button className="chat-jump" onClick={() => {
-          scrollToBottom()
-          scrollRef.current.focus({ preventScroll: true })
-        }}>↓ 回到最新</button>}
+        {!empty && (!atBottom || returnOffset !== null) && <div className="chat-jumps">
+          {returnOffset !== null && <button type="button" className="chat-jump" onClick={returnToReadingPosition}>回到原位置</button>}
+          {!atBottom && <button type="button" className="chat-jump" onClick={() => {
+            scrollToBottom()
+            scrollRef.current.focus({ preventScroll: true })
+          }}>↓ 回到最新</button>}
+        </div>}
         {queues.length > 0 && <div role="status" aria-label="待发问题" style={{ maxHeight: '20dvh', overflow: 'auto' }}>
           {queues.map(chat => questions(chat).map((q, index) => (
             <div key={`${chat.id}-${index}`} className="composer-note queue-note" data-current={chat.id === workspace.chat.id}>
