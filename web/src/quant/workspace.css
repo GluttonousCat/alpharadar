@@ -35,6 +35,11 @@
 }
 .quant-page .quant-method, .quant-page .quant-rule-preview ol { font-size: 13px; line-height: 1.85; }
 .quant-page .quant-chart-legend, .quant-page .quant-pagination { flex-wrap: wrap; gap: 8px 16px; }
+.quant-chart-key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 16px; margin-top: 14px; }
+.quant-page .quant-chart-key :is(.quant-chart-legend, .quant-caption) { margin: 0; }
+.quant-page .quant-chart-legend > .quant-chart-legend-item { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.quant-chart-swatch { width: 18px; border-top: 2px solid var(--ma-fast); }
+.quant-chart-swatch.dashed { border-top: 1px dashed; }
 .quant-page .quant-cards > div { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .quant-page .quant-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .quant-page .quant-notice.error {

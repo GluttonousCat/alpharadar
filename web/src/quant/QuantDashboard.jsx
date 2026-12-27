@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import { readLink, writeLink } from '../lib/deepLink'
 import EquityChart from './EquityChart'
@@ -11,6 +11,22 @@ import { isPersonalReport, mode, reportOrigin } from './reportOrigin'
 import OpportunityBadge from '../market/OpportunityBadge'
 import { isPoolRun, reportLabel, preferredRun, marketPolicyText, tradeTrigger, entryLane, tradingPolicies } from './researchPolicy'
 import './quant.css'
+
+const equityBenchmarks = [
+  { code: '000852.SH', label: '中证1000', color: '--ma-slow' },
+  { code: '000300.SH', label: '沪深300', color: '--violet' },
+]
+
+function getEquityBenchmarks(data) {
+  const available = []
+  const missing = []
+  for (const benchmark of equityBenchmarks) {
+    const hasData = data?.some((point) => Number.isFinite(point.benchmarks?.[benchmark.code]))
+    const group = hasData ? available : missing
+    group.push(benchmark)
+  }
+  return { available, missing }
+}
 
 const number = (v, digits = 2) => v == null ? '—' : Number(v).toFixed(digits)
 const percent = (v) => v == null ? '—' : `${number(v)}%`
@@ -365,7 +381,7 @@ export default function QuantDashboard() {
   const isPool = isPoolRun(detail)
   const metrics = detail?.metrics
   const config = detail?.config?.base || detail?.config
-  const hasBenchmark = (code) => detail?.equity?.some((point) => point.benchmarks?.[code] != null)
+  const { available: activeBenchmarks, missing: missingBenchmarks } = useMemo(() => getEquityBenchmarks(detail?.equity), [detail?.equity])
 
   // Notices that only qualify a healthy report fold away; anything that invalidates it stays visible.
   const notices = []
@@ -450,7 +466,19 @@ export default function QuantDashboard() {
         <ReportNotices items={notices} />
         {personal && <section className="quant-panel quant-rule-preview"><h2>本次运行的策略规则</h2><ol>{summarizeDraft(detail.workspace_spec).map((line) => <li key={line}>{line}</li>)}</ol><details><summary>查看冻结配置</summary><pre>{JSON.stringify(detail.workspace_spec, null, 2)}</pre></details></section>}
         <section className="quant-cards"><div><span>组合总收益</span><strong className={metrics.total_return_pct >= 0 ? 'quant-gain' : 'quant-loss'}>{percent(metrics.total_return_pct)}</strong><small>包含未平仓估值</small></div><div><span>最大回撤</span><strong>{percent(metrics.max_drawdown_pct)}</strong><small>每日收盘净值口径</small></div><div><span>盈利因子 / 胜率</span><strong>{number(metrics.profit_factor)} <small>/ {percent(metrics.win_rate_pct)}</small></strong><small>仅统计完整已平仓周期{metrics.worst_trade_return_pct != null && <> · 最差 {percent(metrics.worst_trade_return_pct)}</>}</small></div><div><span>平均仓位 / 费用</span><strong>{percent(metrics.average_exposure_pct)}</strong><small>累计费用 {amount(metrics.total_fees)} 元</small></div></section>
-        <section className="quant-panel"><div className="quant-section-title"><h2>资金净值</h2><span>起点归一为1 · 价格指数基准不含分红</span></div><EquityChart data={detail.equity} initialCash={config.initial_cash} /><div className="quant-chart-legend"><span>● 策略</span><span>● 中证1000{!hasBenchmark('000852.SH') && '（未提供）'}</span><span>● 沪深300{!hasBenchmark('000300.SH') && '（未提供）'}</span></div></section>
+        <section className="quant-panel">
+          <div className="quant-section-title"><h2>资金净值</h2><span>起点归一为1 · 价格指数基准不含分红</span></div>
+          <EquityChart data={detail.equity} initialCash={config.initial_cash} activeBenchmarks={activeBenchmarks} />
+          {!!detail.equity?.length && <div className="quant-chart-key">
+            <div className="quant-chart-legend">
+              <span className="quant-chart-legend-item"><span className="quant-chart-swatch" aria-hidden="true" />策略</span>
+              {activeBenchmarks.map(({ code, label, color }) => <span className="quant-chart-legend-item" key={code}>
+                <span className="quant-chart-swatch dashed" aria-hidden="true" style={{ borderColor: `var(${color})` }} />{label}
+              </span>)}
+            </div>
+            {!!missingBenchmarks.length && <p className="quant-caption">本次未提供{missingBenchmarks.map(({ label }) => label).join('、')}基准</p>}
+          </div>}
+        </section>
         {isElastic ? <ElasticMethod detail={detail} />
           : detail.strategy_id === 'dual_volume_release' ? <section className="quant-panel"><h2>{detail.strategy_version} 执行口径</h2><div className="quant-method">
           {detail.strategy_version === 'v1.6' && <p>同日多个候选竞争资金时，先给收盘距支撑 4% 以内的标的预留仓位。两组内均沿用行业领先和缺口守稳的排序。单票计划仓位上限 20%，实际仓位随支撑距离和市场状态缩减。</p>}
