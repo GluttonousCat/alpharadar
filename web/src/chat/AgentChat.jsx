@@ -27,10 +27,10 @@ import brandMark from '../assets/favicon.svg?no-inline'
 import './chat.css'
 
 const EXAMPLES = [
-  { icon: 'market', label: '查财务', text: '中芯国际 2025 年净利润是多少？' },
-  { icon: 'chain', label: '看产业链', text: 'AI 算力产业链有哪些环节？' },
-  { icon: 'reports', label: '读研报', text: '近期研报如何看待中芯国际的业绩？' },
-  { icon: 'quant', label: '做对比', text: '中芯国际和新易盛的毛利率有何差异？' },
+  { label: '财务', text: '中芯国际 2025 年净利润是多少？' },
+  { label: '产业链', text: 'AI 算力产业链有哪些环节？' },
+  { label: '研报', text: '近期研报如何看待中芯国际的业绩？' },
+  { label: '对比', text: '中芯国际和新易盛的毛利率有何差异？' },
 ]
 
 const AnswerMarkdown = memo(Markdownish)
@@ -757,8 +757,7 @@ export default function AgentChat({ user }) {
     <div className="chat-workspace">
       {historyOpen && <button type="button" className="history-backdrop" aria-label="关闭对话历史" tabIndex={-1} onClick={closeHistory} />}
       <aside ref={historyRef} id="chat-history" className={`chat-history ${historyOpen ? 'visible' : ''}`} aria-label="对话历史">
-        <div className="history-heading"><span>研究对话</span><button onClick={() => openChat()} title="新建对话" aria-label="新建对话"><NavIcon name="plus" /></button></div>
-        <p className="history-caption">最近对话 · 本浏览器</p>
+        <div className="history-heading"><span>最近对话</span><button onClick={() => openChat()} title="新建对话" aria-label="新建对话"><NavIcon name="plus" /></button></div>
         <div className="history-list">
           {workspace.chats.map((chat) => <div key={chat.id} className={`history-item ${chat.id === workspace.chat.id ? 'selected' : ''}`}>
             <button title={chat.title} aria-current={chat.id === workspace.chat.id ? 'true' : undefined} onClick={() => openChat(chat.id)}>
@@ -772,14 +771,14 @@ export default function AgentChat({ user }) {
           <span>已移除{workspace.removed.item.draft ? '对话和草稿' : '对话'}</span>
           <button onClick={workspace.undo}>撤销</button>
         </div>}
-        <p className="history-note">本浏览器保留最近 {CHAT_LIMIT} 个对话，每个最多 {MESSAGE_LIMIT} 条消息。删除本地记录不会清除服务端上下文。</p>
+        <p className="history-note">本机浏览器保留最近 {CHAT_LIMIT} 个对话，每个最多 {MESSAGE_LIMIT} 条消息。删除本地记录不会清除服务端上下文。</p>
       </aside>
       <div className="chat-page">
       <header className="chat-toolbar">
         <div><button ref={historyToggleRef} className="history-toggle" aria-label="切换对话历史" aria-controls="chat-history" aria-expanded={historyOpen} onClick={() => {
           if (directoryOpen) closeDirectory(false)
           setHistoryOpen(!historyOpen)
-        }}><NavIcon name="history" /></button><span className="chat-product">Alpha Radar</span><span className="chat-toolbar-sub">智能对话</span></div>
+        }}><NavIcon name="history" /></button><h1 className="chat-title">{empty ? '智能对话' : workspace.chat.title}</h1></div>
         <div className="chat-toolbar-actions">
           <button type="button" className="chat-new" onClick={() => openChat()}><NavIcon name="plus" />新对话</button>
           <button type="button" className="chat-directory-toggle" ref={directoryToggleRef} disabled={turns.length < 2}
@@ -809,10 +808,6 @@ export default function AgentChat({ user }) {
         </section>
       </header>
       <div className={`chat-session${empty ? ' is-empty' : ''}`}>
-        {empty && <div className="chat-intro">
-          <img src={brandMark} alt="" width="44" height="44" />
-          <h1>今天想研究什么？</h1>
-        </div>}
       <div className="chat-window" ref={scrollRef} hidden={empty} onScroll={onScroll}
         onWheel={() => { programScrollRef.current = null }} onTouchStart={() => { programScrollRef.current = null }}
         onPointerDown={() => { programScrollRef.current = null }}
@@ -883,8 +878,9 @@ export default function AgentChat({ user }) {
         <div className="composer-note" role="status">{copyError || workspace.storageError || (busy ? '正在生成回答…' : '')}</div>
       </div>
       {empty && <div className="chat-examples" role="group" aria-label="示例问题">
-        {EXAMPLES.map((ex) => <button key={ex.label} onClick={() => send(ex.text)}>
-          <span className="example-label"><NavIcon name={ex.icon} />{ex.label}</span><span>{ex.text}</span>
+        <div className="examples-heading"><h2>示例问题</h2><span>点击直接发送</span></div>
+        {EXAMPLES.map((ex) => <button key={ex.label} type="button" aria-description="直接发送此问题" onClick={() => send(ex.text)}>
+          <span className="example-label">{ex.label}</span><span>{ex.text}</span><NavIcon name="send" />
         </button>)}
       </div>}
       </div>

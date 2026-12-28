@@ -257,7 +257,6 @@ export default function Platform({ user, onLogout }) {
           <img className="logo-mark" src={brandMark} alt="" width="24" height="24" />
           <div className="brand-copy">
             <div className="brand-name">Alpha Radar</div>
-            <div className="brand-sub">Insight Engine</div>
           </div>
           <button ref={sidebarToggle} type="button" className="sidebar-toggle" onClick={() => narrow ? setDrawerOpen(!drawerOpen) : setDesktopCollapsed(!desktopCollapsed)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!sidebarCollapsed} aria-controls="platform-navigation">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /><path d={sidebarCollapsed ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3'} /></svg>
