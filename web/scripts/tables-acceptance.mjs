@@ -63,7 +63,7 @@ try {
     const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default
     const { platformApi } = await import('/src/platformApi.js')
     const calls = window.__b8calls = []
-    const report = { report_id: 1, title: '隔离研报', analysis_status: 'done', analysis_json: null, forecasts: [2, 0].map((forecast_value) => ({ forecast_type: 'eps', forecast_period: '2027E', forecast_value, forecast_unit: '元', raw_text: '预测依据' })) }
+    const report = { report_id: 1, title: '隔离研报', analysis_status: 'done', analysis_json: null, forecasts: [2, 0].map((value) => ({ metric: 'eps', period: '2027E', value, unit: '元', raw_text: '预测依据' })) }
     const rows = [1, 2].map((n) => ({ ts_code: `60000${n}.SH`, name: `隔离股票${n}`, episode_id: `e${n}`, first_run_id: 'fixture', first_seen: `2026-12-${19 - n}`, observations: [], seen_count: 1, score: 80, follow_up: { path: [], horizons: {}, latest_return_pct: null } }))
     const defaults = { name: '隔离策略', universe: 'mainboard', mode: 'template', entry: { family: 'both', min_body_atr: .2, min_volume_ratio: .8, cooldown_bars: 12, min_risk_pct: .8, max_risk_pct: 4, min_daily_amount: 30000000 }, execution: { initial_cash: 100000, entry_plan: 'single', exit_plan: 'single', max_positions: 10, position_weight: .1, risk_budget_pct: .35, exit_policy: 'protected', take_profit_r: 3, max_holding_bars: 20, profit_first_pct: 5, profit_second_pct: 8 } }
     const fill = { time: '2026-12-18T10:00:00', decision_time: '2026-12-17T15:00:00', side: 'buy', quantity: 100, price: 10, notional: 1000, fee: 5, pnl: 0, reason: 'probe' }
@@ -92,6 +92,15 @@ try {
         })),
       }] },
       reports: { items: [report], total: 1 }, reportDetail: report,
+      analyzeReportStream: (id, receive) => {
+        if (id !== report.report_id) throw Error('Unexpected report')
+        const controller = new AbortController()
+        const promise = Promise.resolve().then(() => {
+          receive({ type: 'data', data: { forecasts: report.forecasts } })
+          receive({ type: 'done' })
+        })
+        return { signal: controller.signal, abort: () => controller.abort(), promise }
+      },
       marketTrackingEpisodes: { data: rows, summary: { count: 2, stocks: 2, measured: 0 }, as_of: '2026-12-18' },
       marketTrackingChart: { data: [] },
       marketClosingReview: { dates: ['2026-12-18'], day: '2026-12-18', universe: 10, unclassified: 0, sectors: [{ industry: '隔离行业', state: '多数共涨', count: 10, lows: 0, history: 10, advances: 8, weighted: 1, median: 1 }] },
@@ -110,7 +119,7 @@ try {
         throw new Error(`Unmocked component method: ${key}`)
       }
       const result = typeof mocks[key] === 'function' ? mocks[key](...args) : mocks[key]
-      return key === 'monitorStream' ? result : Promise.resolve(result)
+      return key === 'monitorStream' || key === 'analyzeReportStream' ? result : Promise.resolve(result)
     }
     const root = createRoot(document.getElementById('root'))
     window.__b8mount = async (path, props = {}) => {
@@ -317,6 +326,7 @@ try {
     await table.waitFor()
     const region = table.locator('..')
     const tools = name === 'chat' ? page.locator('.chat-table-block .data-table-tools')
+      : name === 'chain' ? page.locator('.chain-evidence:has(.chain-member-table) .data-table-tools')
       : page.locator('.data-table-tools')
     const button = name === 'users' ? tools.getByRole('button', { name: /^复制本页 \d+ 个账号$/ })
       : tools.getByRole('button')
@@ -531,6 +541,7 @@ try {
   assert.ok(!await page.evaluate(() => window.__b8calls.includes('setUserRole')))
   await mount('Reports')
   await page.locator('.report-open').click()
+  await page.locator('dialog[open]').getByRole('button', { name: 'AI 分析', exact: true }).click()
   await inspect('forecast', '.forecast-box table', [2])
   await page.keyboard.press('Escape')
   const items = ['eps', 'net_profit'].map((metric, i) => ({ metric, series: [
