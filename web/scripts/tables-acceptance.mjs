@@ -318,9 +318,18 @@ try {
     const region = table.locator('..')
     const tools = name === 'chat' ? page.locator('.chat-table-block .data-table-tools')
       : page.locator('.data-table-tools')
-    const button = tools.getByRole('button')
-    assert.equal(await tools.getByRole('button', { name: name === 'chat' ? '复制' : '复制表格', exact: true }).count(), 1)
-    assert.equal(await button.innerText(), name === 'chat' ? '复制' : '复制表格')
+    const button = name === 'users' ? tools.getByRole('button', { name: /^复制本页 \d+ 个账号$/ })
+      : tools.getByRole('button')
+    if (name === 'users') {
+      const triggerName = `复制本页 ${await table.locator('tbody tr').count()} 个账号`
+      assert.equal(await button.count(), 1)
+      assert.equal(await tools.getByRole('button', { name: triggerName, exact: true }).count(), 1)
+      assert.equal(await button.innerText(), triggerName)
+      assert.equal(await button.getAttribute('aria-expanded'), 'false')
+    } else {
+      assert.equal(await tools.getByRole('button', { name: name === 'chat' ? '复制' : '复制表格', exact: true }).count(), 1)
+      assert.equal(await button.innerText(), name === 'chat' ? '复制' : '复制表格')
+    }
     for (const width of widths) {
       await resize(width)
       const card = name === 'users' && width <= 1050
@@ -431,6 +440,52 @@ try {
       assert.deepEqual(focus, [true, true, 'solid', '2px', width <= 700 ? '44px' : '36px', '0s', true], label)
       await region.evaluate(r => r.scrollTo(0, 0))
       await page.screenshot({ path: output + '/' + label + '.png' })
+      if (name === 'users') {
+        const panel = tools.locator('.table-copy-panel')
+        const copy = panel.getByRole('button', { name: '复制', exact: true })
+        const status = tools.getByRole('status')
+        const options = ['仅用户名与角色', '全部字段（不含操作列）']
+        const columns = [1, 2]
+        const rows = await table.evaluate((t, indexes) => Array.from(t.rows, row =>
+          indexes.map(i => row.cells[i].innerText.replace(/[\t\r\n]+/g, ' ').trim())), columns)
+        const expected = rows.map(row => row.join('\t')).join('\n')
+        const success = `已复制 ${rows.length - 1} 行 · ${columns.length} 列`
+        // Copy closes the panel, so reopen it for each keyboard action.
+        async function pressInPanel(key) {
+          await button.click()
+          assert.equal(await button.getAttribute('aria-expanded'), 'true', label)
+          assert.equal(await button.getAttribute('aria-controls'), await panel.getAttribute('id'), label)
+          assert.equal(await panel.locator('legend').innerText(), '复制字段', label)
+          assert.equal(await panel.getByRole('radio').count(), options.length, label)
+          assert.deepEqual(await panel.locator('fieldset label').allInnerTexts(), options, label)
+          assert.ok(await panel.getByRole('radio').first().isChecked(), label)
+          assert.equal(await panel.locator('p').innerText(), '列名：用户名、角色', label)
+          await copy.focus()
+          await page.keyboard.press(key)
+          assert.equal(await panel.count(), 0, label)
+          assert.equal(await button.getAttribute('aria-expanded'), 'false', label)
+          assert.ok(await button.evaluate(el => el === document.activeElement), label)
+        }
+        await page.evaluate(() => { window.__reject = false; window.__copy = [] })
+        await pressInPanel('Enter')
+        assert.equal(await status.textContent(), success, label)
+        assert.deepEqual(await page.evaluate(() => window.__copy), [expected], label)
+        await page.evaluate(() => { window.__reject = true })
+        await pressInPanel('Space')
+        assert.equal(await status.textContent(), '复制失败，请选中表格内容后手动复制', label)
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth))
+        await pressInPanel('Escape')
+        assert.deepEqual(await page.evaluate(() => window.__copy), [expected], label)
+        await page.evaluate(() => { window.__reject = false })
+        await table.evaluate(t => { for (const row of t.rows) row.cells[1].style.display = 'none' })
+        await pressInPanel('Enter')
+        assert.equal(await status.textContent(), success, label)
+        const roles = rows.map(row => row[1]).join('\n')
+        assert.deepEqual(await page.evaluate(() => window.__copy), [expected, roles], label)
+        await table.evaluate(t => { for (const row of t.rows) row.cells[1].style.removeProperty('display') })
+        data.copy = { Enter: 'success', Space: 'denied', Escape: 'closed', hiddenColumnOmitted: true }
+        continue
+      }
       // Hide a fixture column after the visual check. The clipboard must follow
       // the rendered columns even when the raw chat model still has that field.
       const expected = await table.evaluate(t => {
