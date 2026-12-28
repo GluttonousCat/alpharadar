@@ -516,7 +516,13 @@ try {
     }
   }
 
-  await mount('UserAdmin', { currentUserId: 'b8-fixture' })
+  await mount('UserAdmin', {
+    currentUserId: 'b8-fixture',
+    navigation: [
+      { key: 'monitor', label: '实时监控', adminOnly: true },
+      { key: 'users', label: '用户管理', superOnly: true },
+    ],
+  })
   await inspect('users', '.user-grid', [])
   await page.locator('.user-grid button').click()
   await page.locator('.confirm-dialog[open]').waitFor()
