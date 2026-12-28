@@ -344,8 +344,9 @@ try {
       await resize(width)
       const card = name === 'users' && width <= 1050
       const label = name + '-' + width
-      const data = await table.evaluate(t => {
+      const data = await table.evaluate((t, isChain) => {
         const r = t.parentElement
+        const ariaRegion = isChain ? t.closest('.chain-evidence') : r
         r.scrollTo(0, 0)
         const head = t.tHead.rows[0]
         const [odd, even] = t.tBodies[0].rows
@@ -362,7 +363,7 @@ try {
         const named = el => el.getAttribute('aria-label') || document.getElementById(el.getAttribute('aria-labelledby'))?.textContent
         const doc = document.documentElement
         return {
-          viewport: [doc.scrollWidth, doc.clientWidth], region: [r.tabIndex, r.role, named(r)], name: named(t),
+          viewport: [doc.scrollWidth, doc.clientWidth], region: [r.tabIndex, ariaRegion.role, named(ariaRegion)], name: named(t),
           header: Array.from(head.cells, cell => [cell.scope, style(cell).position, style(cell).backgroundColor,
             style(cell).borderBottom, style(cell).top, style(cell).zIndex]),
           align: [head, ...t.tBodies[0].rows].map(alignment),
@@ -373,7 +374,7 @@ try {
           pinned: style(odd.cells[0]).position, clip: style(t).overflow, caption: t.caption && style(t.caption).display,
           colors: Object.fromEntries(['bg-2', 'bg-3', 'accent-wash', 'border', 'line'].map(key => [key, color(key)])),
         }
-      })
+      }, name === 'chain')
       results.checks.push({ label, data })
       assert.equal(data.viewport[0], data.viewport[1], label)
       assert.deepEqual(data.region.slice(0, 2), [0, 'region'])
