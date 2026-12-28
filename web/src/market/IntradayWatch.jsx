@@ -18,6 +18,75 @@ import './intraday.css'
 const EMPTY = []
 const OBSERVATION = { selection_mode: 'tracking' }
 const SLOTS = ['10:30', '11:30', '14:00', '15:00']
+const shanghaiClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+})
+
+function sessionTimeline({ as_of, slots, schedule }, now) {
+  const day = as_of.slice(0, 10)
+  const cutoff = as_of.slice(11, 16)
+  const clock = shanghaiClock.format(now)
+  const task = schedule?.run_id?.match(/_(\d{2})(\d{2})$/)
+  const taskTime = task && `${task[1]}:${task[2]}`
+  const taskLabel = { collecting: '采集中', scanning: '计算中', error: '本轮失败 · 保留上次结果' }[schedule?.status]
+  return SLOTS.map(time => {
+    if (slots ? slots.includes(time) : time <= cutoff) {
+      return { time, label: '已发布', published: true, current: time === cutoff }
+    }
+    if (time === taskTime && taskLabel) return { time, label: taskLabel, active: true }
+    const closed = clock.slice(0, 10) !== day || clock.slice(11) >= time
+    return { time, label: closed ? '已收盘 · 待采集' : '未收盘' }
+  })
+}
+
+function ObservationNotes({ report, cutoff }) {
+  const sessions = sessionTimeline(report, new Date())
+  const published = sessions.filter(s => s.published).map(s => s.time)
+  const next = sessions.find(s => s.active) || sessions.find(s => !s.published)
+  return <>
+    <details className="intraday-note">
+      <summary>{published.length ? `已发布 ${published.join('、')}` : '更新进度'}{next && ` · ${next.time} ${next.label}`}</summary>
+      <ol className="intraday-sessions" aria-label="60F 自动更新时间线">
+        {sessions.map(({ time, label, current, active, published }) =>
+          <li key={time} aria-current={current ? 'step' : undefined} className={active ? 'in-progress' : published ? 'published' : ''}>
+            <b>{time}</b><span>{label}{current && ' · 本轮截止'}</span>
+          </li>)}
+      </ol>
+      <p>收盘2分钟后开始更新 · 页面每分钟检查新结果</p>
+    </details>
+    <details className="intraday-note">
+      <summary>口径与评分方法</summary>
+      <div className="intraday-scope">
+        <b>观察截止 {cutoff}</b><span>本轮包含 {published.length} 根已收盘 60F · 日K背景截至 {report.daily_as_of?.slice(0, 10) || '—'}</span>
+        <p>60F 即 60 分钟 K 线，30F 即 30 分钟 K 线。交易日四次更新，跟踪 60F 结构与两根原生 30F 的量价表现。</p>
+        <p>本轮只看截至该时点已收盘的 60F 与对应 30F。{report.half_hour_version ? '30F 复核对应各自的信号时刻。' : '本轮未记录盘中 30F 复核。'}{report.score_scope}</p>
+        <p>30F 上试（盘中提前观察）→ 收盘确认 → 盘后候选（盘后核定次日候选与仓位）</p>
+      </div>
+    </details>
+    <BreadthNote value={report.market_breadth} />
+  </>
+}
+
+function BreadthNote({ value }) {
+  const periods = [['当日', value?.day], ['最近 60F', value?.hour]].map(([label, stats]) => ({
+    label,
+    advance: Number.isFinite(stats?.advance) ? `${(100 * stats.advance).toFixed(1)}%` : '',
+    median: Number.isFinite(stats?.median_pct) ? `${stats.median_pct.toFixed(2)}%` : '',
+  })).filter(row => row.advance || row.median)
+  if (!periods.length) return null
+  const complete = periods.length === 2 && periods.every(row => row.advance && row.median) && Number.isFinite(value.observed_returns)
+  const summary = periods.map(({ label, advance, median }) =>
+    [label, advance && `上涨占比 ${advance}`, median && `涨跌幅中位数 ${median}`].filter(Boolean).join(' · ')).join('　')
+  return <details className="intraday-note">
+    <summary aria-label={`市场广度 ${summary}`}>市场广度
+      <span className="breadth-full">{summary}</span>
+      {periods.map(({ label, advance, median }) => <span className="breadth-short" key={label}>
+        {label === '当日' ? label : '60F'}{advance && ` ↑${advance}`}{median && ` 中位${median}`}
+      </span>)}
+    </summary>
+    {complete ? <MarketBreadth value={value} /> : <p>非 ST 市场广度仅显示已提供的上涨占比与涨跌幅中位数。</p>}
+  </details>
+}
 
 function observationLabel(row) {
   if (row.watch_status === 'unknown') return '首次达标时间待核验'
@@ -80,7 +149,8 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
     return () => controller.abort()
   }, [identity, code, report?.run_id, timeframe])
   const detail = chart?.identity === identity ? chart.value : null
-  const slots = report?.slots || SLOTS.filter((slot) => slot <= String(report?.as_of).slice(11, 16))
+  const cutoff = report?.as_of?.replace('T', ' ').slice(0, 16)
+  const coverage = `${report?.collected?.toLocaleString('zh-CN') ?? '—'} / ${report?.universe?.toLocaleString('zh-CN') ?? '—'}`
   const job = report?.schedule
   const working = ['collecting', 'scanning'].includes(job?.status)
   const progress = job?.progress
@@ -94,21 +164,21 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
       <button className="btn" disabled={busy} onClick={() => setRevision(v => v + 1)}>{busy ? '读取盘中观察…' : '刷新盘中观察'}</button>
     </>, actions)}
     <header className="intraday-header">
-      <div><h2>盘中60F观察</h2><p>交易日四次更新，跟踪 60F 结构与两根原生 30F 的量价表现。</p></div>
+      <div className="intraday-cutoff">
+        <h2>盘中 60 分钟（60F）观察</h2>
+        {cutoff && <p>观察截止 {cutoff} · 数据齐全 {coverage} 只</p>}
+      </div>
       <div className="intraday-snapshot">
         <p>仅更新盘后名单，盘中观察保持不变。</p>
         <button className="btn ghost" disabled={snapshotBusy} onClick={refreshSnapshot}>{snapshotBusy ? '读取盘后快照…' : '刷新盘后快照'}</button>
         {snapshotError && <p role="alert">盘后快照读取失败，{snapshotError}</p>}
       </div>
     </header>
-    <div className="intraday-sessions" aria-label="60F自动更新时间">{SLOTS.map((slot) => <span key={slot} className={slots.includes(slot) ? 'complete' : ''}><b>{slot}</b><small>收盘</small></span>)}<p>收盘2分钟后开始更新 · 页面每分钟检查新结果</p></div>
     {working && <div className="intraday-job" role="status">正在{job.status === 'collecting' ? '采集' : '计算'} {job.run_id.replace('_', ' · ')}{progress?.total ? `：${progress.completed} / ${progress.total}只` : '…'}。完成后自动显示新名单。</div>}
     {job?.status === 'error' && <div className="trend-notice" role="status">本轮更新尚未完成，{job.attempts >= 3 ? '已达本轮重试上限，将等待下一时点' : '后台保留断点重试'}。下方仍为最近一次成功结果。</div>}
     {error && <div className="trend-notice error" role="alert">{error}</div>}
     {busy && !report ? <div className="trend-placeholder">正在读取已发布盘中观察…</div> : !report?.as_of ? <div className="trend-placeholder">{report?.note || '等待离线采集与扫描完成。'}</div> : <>
-      <div className="intraday-scope"><b>观察截止 {String(report.as_of).replace('T', ' ').slice(0, 16)}</b><span>今日已收盘{slots.length}根 60F · 日K背景截至 {String(report.daily_as_of).slice(0, 10)}</span><p>{report.score_scope}。{report.half_hour_version ? '30F 复核对应各自的信号时刻。' : '本轮未记录盘中 30F 复核。'}盘后核定次日候选与仓位。</p></div>
       {report.historical_replay && <p className="trend-notice" role="status">历史重算 <ScreenVersionBadge version={report.strategy_version || report.config?.release_label} />　本轮按当时已收盘的行情重新评分。{report.half_hour_version ? '30F 量价按各信号发生时刻回溯。' : ''}当时尚未发布本版盘后名单，历史跟踪缺少来源。</p>}
-      <MarketBreadth value={report.market_breadth} />
       <div className="intraday-filters intraday-search">
         <label htmlFor="intraday-stock-search">查找标的</label>
         <input id="intraday-stock-search" type="search" placeholder="名称 / 代码 / 二级行业" value={query} onChange={(e) => onQueryChange(e.target.value)} />
@@ -118,6 +188,7 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
         {Object.entries(views).map(([key, { label, count }]) =>
           <button key={key} className={view === key ? 'on' : ''} aria-pressed={view === key} onClick={() => setView(key)}>{label} <small>{count}</small></button>)}
       </div>
+      <ObservationNotes report={report} cutoff={cutoff} />
       {(view === 'probes' || query.trim()) && report.half_probes && <p className="intraday-counts" aria-live="polite">
         30F 状态过滤 · {probeFilters[filter]} · {eventSummary(views.probes.rows)}（全部状态 {report.half_probes.data?.length || 0} 条）
       </p>}
@@ -137,13 +208,13 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
       <h3 className="intraday-section-title">盘中观察信号 <ScreenVersionBadge version={report.strategy_version} /></h3>
       <div className="tracking-stats intraday-stats">
         <div><span>采集范围</span><strong>{report.universe}<small>只</small></strong><p>{report.config?.universe_scope === 'sh_sz_non_st' ? '沪深 A 股 · 排除 ST 与退市' : '当前已保存的非ST股票池'}</p></div>
-        <div><span>已完成前缀可得</span><strong>{report.collected}<small>只</small></strong><p>{report.collection_failed}只获取不完整，未据此推荐</p></div>
+        <div><span>截至本轮数据齐全</span><strong>{coverage}<small>只</small></strong><p>{report.collection_failed} 只获取不完整，未据此推荐</p></div>
         <div><span>盘中观察候选 · ＞{report.minimum_score}分</span><strong>{candidates.length}<small>只</small></strong><p>{report.pullback_risk_limit_pct != null && report.pullback_risk_limit_pct !== report.max_entry_risk_pct
           ? `结构风险上限 · 趋势回调 ${report.pullback_risk_limit_pct}% / 底部反转 ${report.max_entry_risk_pct}%`
           : report.max_entry_risk_pct != null ? `结构风险上限 ${report.max_entry_risk_pct}%` : '按本轮 60F 结构风险筛选'}</p></div>
-        <div><span>今日新达标</span><strong>{candidates.filter((r) => r.new_today).length}<small>只</small></strong><p>包括新结构和本日转入的既有结构</p></div>
+        <div><span>今日新增观察</span><strong>{candidates.filter((r) => r.new_today).length}<small>只</small></strong><p>今日新出现或本日转入观察的结构</p></div>
       </div>
-      <div className="intraday-filters"><select aria-label="盘中机会类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">全部机会</option><option value="trend_pullback">趋势回调</option><option value="base_rebound">底部反转</option></select><select aria-label="盘中观察阶段" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">全部观察</option><option value="new">今日新达标</option><option value="continued">其他观察</option></select><span>{rows.length}只 · 免费网页行情快照，非实时推送</span></div>
+      <div className="intraday-filters"><select aria-label="盘中机会类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">全部机会</option><option value="trend_pullback">趋势回调</option><option value="base_rebound">底部反转</option></select><select aria-label="盘中观察阶段" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">全部观察</option><option value="new">今日新增观察</option><option value="continued">其他观察</option></select><span>{rows.length}只 · 免费网页行情快照，非实时推送</span></div>
       <div className="trend-workspace">
         <div className="trend-stock-panel"><div className="trend-list-heading">评分 ＞{report.minimum_score} · 从高到低</div><div className="trend-stock-list">
           {rows.map((r) => <div key={r.ts_code} className={`trend-stock-row ${r.ts_code === code ? 'selected' : ''}`}><button className="trend-stock-select" onClick={() => setCode(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board}</small><OpportunityBadge value={r} /><small>{observationLabel(r)}{r.trend60.age_bars != null && ` · 第${r.trend60.age_bars}根`}</small></span><span><b>{r.score.toFixed(2)}<small>/ {report.score_scale || 80}分</small></b><small>风险 {r.risk_pct.toFixed(2)}%</small><IntradayHalfHour value={r.confirmation_30f} /></span></button></div>)}
