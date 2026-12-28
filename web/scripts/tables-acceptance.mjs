@@ -307,11 +307,14 @@ try {
   // 2026-12-28, Edge 159.0.4402.78 (output/b8-verification/2026-12-28T05-06-13-335Z/browser-results.json).
   // 因 57172d9 与 9832129 的研报列表有意改动（表头左对齐、机构/行业/地区去弱化色、窄屏操作列居中）而更新。
   // 其余 11 组在四个宽度上均与 2026-12-21 快照逐项一致。
+  // 2026-12-28, Edge 159.0.4402.78 (output/b8-verification/2026-12-28T07-46-18-780Z/browser-results.json).
+  // 因 F61/F63 改动 `.limit-table` 样式而更新。仅 closing 窄屏单元格和容器高度变化，
+  // closing、limit、broken、down 容器继承等宽数字，另 8 组与 07-43-57-715Z 逐项一致。
   const baseline = [
-    '69f59f30c4c5934283d39ce3ab1dafdf289dcdf6fc416cd96401d84c967d237f',
-    'ff516548e4eb8bea4a345bec642a4acea0bf751e843e4abb9ceab3027362cae2',
-    '0c9b7a397f6005eb82c6ba4fb727f7e4c14fb52093fa06ab14899a1fa2cef0c6',
-    'e9730cd134a357d67721370a18b0d00bacf11180d1f8d9a0bdf9df0ba5f015cc',
+    '9de2e3a757ca9b84171f10c56c3173eab674a8e43bb21f86e29b811159d33904',
+    '4cfb0ced547095420aa9df56cf82e7cae53ca3377d87c3dd602cfd0c69c90a19',
+    '0ad3ea44da69dd1620ca3111ca762f84ea8efb333a4e7e4eb92c40d7944164c2',
+    '9a9864d11acfd79b863c27e2d03cbfcd795fcd0f32f902ce4cc6c1994f0bfcad',
   ]
   assert.deepEqual(results.digests, baseline, 'Excluded tables changed')
   results.excludedDifferences = 0

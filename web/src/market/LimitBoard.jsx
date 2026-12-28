@@ -18,7 +18,7 @@ function groupBy(rows, key) {
 }
 
 const difference = (current, previous, format = String) => {
-  if (previous == null) return '—'
+  if (current == null || previous == null) return '—'
   const delta = current - previous
   return `${delta < 0 ? '−' : '+'}${format(Math.abs(delta))}`
 }
@@ -26,12 +26,17 @@ const difference = (current, previous, format = String) => {
 function MarketTotals({ snapshot, previous, pool, onPool }) {
   const { market, pools } = snapshot
   const total = pools.up.length + pools.broken.length
-  return <div className="limit-totals">
-    <div className="limit-total"><span>A股成交额</span><strong>{money(market.turnover)}</strong><small>较前一交易日 {difference(market.turnover, previous?.turnover, money)}</small></div>
-    <div className="limit-total"><span>上涨 / 下跌</span><strong><em className="limit-rise">{market.advancing}</em><i>/</i><em className="limit-fall">{market.declining}</em></strong><small>平盘 {market.flat} 家</small></div>
-    {Object.entries(POOLS).map(([key, label]) => <button type="button" key={key} className={`limit-total limit-total-${key}`} aria-pressed={pool === key} onClick={() => onPool(key)}>
-      <span>{label}家数</span><strong>{pools[key].length}</strong><small>{key === 'broken' && total ? `炸板率 ${(pools.broken.length / total * 100).toFixed(1)}%` : `较前一交易日 ${difference(pools[key].length, previous?.counts[key])}`}</small>
-    </button>)}
+  return <div className="limit-summary">
+    <div className="limit-totals">
+      <div className="limit-total"><span>A股成交额<small>总量</small></span><strong>{money(market.turnover)}</strong><small>较前一交易日 {difference(market.turnover, previous?.turnover, money)}</small></div>
+      <div className="limit-total"><span>上涨 / 下跌<small>总量</small></span><strong><em className="limit-rise">{market.advancing ?? '—'}</em><i>/</i><em className="limit-fall">{market.declining ?? '—'}</em></strong><small>平盘 {market.flat ?? '—'} 家</small></div>
+    </div>
+    <div className="limit-pools" role="group" aria-label="涨跌停名单">
+      {Object.entries(POOLS).map(([key, label]) => <button type="button" key={key} className={`limit-total limit-total-${key}`} aria-pressed={pool === key} onClick={() => onPool(key)}>
+        <span>{label}家数</span><strong>{pools[key].length}</strong>
+        <small>{key === 'broken' && total ? `炸板率 ${(pools.broken.length / total * 100).toFixed(1)}%` : `较前一交易日 ${difference(pools[key].length, previous?.counts?.[key])}`}</small>
+      </button>)}
+    </div>
   </div>
 }
 
@@ -48,13 +53,14 @@ function SessionHistory({ history, selected, onDate }) {
     if (cell.left < viewport.left) scroll.scrollLeft += cell.left - viewport.left
   }, [selected])
   return <section className="limit-history" aria-label="最近连板高度">
-    <div className="limit-history-title"><h2>连板高度</h2><span>最近 {history.length} 个已发布交易日</span></div>
+    <div className="limit-history-title"><h2>连板高度</h2><span>最近 {history.length} 个已发布交易日 · 点日期查看当日明细</span></div>
     <div className="limit-history-scroll" ref={scrollRef}><div className="limit-history-grid">
       {[...history].reverse().map((day) => <button type="button" key={day.trade_date} aria-current={day.trade_date === selected ? 'date' : undefined} onClick={() => onDate(day.trade_date)} title={`${day.trade_date} · ${day.leaders.join('、') || '无涨停'}`}>
         <span className="limit-history-bar"><span style={{ height: `${day.highest / max * 100}%` }} /><b>{day.highest || '—'}</b></span>
         <time dateTime={day.trade_date}>{day.trade_date.slice(5)}</time><small>{day.leaders[0] || '无涨停'}{day.leaders.length > 1 && ` +${day.leaders.length - 1}`}</small>
       </button>)}
     </div></div>
+    <div className="limit-source">+N 表示当日最高连板另有 N 家并列</div>
   </section>
 }
 
@@ -64,7 +70,7 @@ function ConceptTags({ tags, counts, primary }) {
   const ranked = orderConceptTags(tags, counts, primary)
   return <div className="limit-concept-tags">
     {(expanded ? ranked : ranked.slice(0, 3)).map((name) => <span key={name} className={name === primary ? 'selected' : ''}>{name}</span>)}
-    {ranked.length > 3 && <button type="button" aria-expanded={expanded} aria-label={expanded ? '收起概念' : `展开其余 ${ranked.length - 3} 个概念`} onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : `+${ranked.length - 3}`}</button>}
+    {ranked.length > 3 && <button type="button" aria-expanded={expanded} title={`另有 ${ranked.length - 3} 个概念`} aria-label={expanded ? '收起概念' : `展开其余 ${ranked.length - 3} 个概念`} onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : `+${ranked.length - 3}`}</button>}
   </div>
 }
 
@@ -165,7 +171,11 @@ export default function LimitBoard() {
       <SessionHistory history={response.history} selected={snapshot.trade_date} onDate={selectDate} />
       <section className="limit-detail" aria-label="涨跌停明细">
         <div className="limit-detail-head">
-          <div><h2>{POOLS[pool]}明细 <span>{visibleCount} / {rows.length} 只</span></h2><p>按概念分组，每只股票展示一次</p></div>
+          <div>
+            <h2>{POOLS[pool]}明细 <span>{visibleCount} / {rows.length} 只</span></h2>
+            <p>按概念分组，每只股票只在首个概念组出现一次。</p>
+            <p>同概念家数按当前股池统计，一只股票有多个概念时会重复计数，所以各概念家数相加大于股池总数。</p>
+          </div>
           <div className="limit-controls">
             <input type="search" aria-label="搜索股票、行业或概念" placeholder="股票、行业或概念" value={search} onChange={(event) => setSearch(event.target.value)} />
             {counts.size > 0 && <select aria-label="概念板块" className="limit-concept-select" value={activeConcept} onChange={(event) => setConcept(event.target.value)}><option value="">全部概念</option>{[...counts].map(([name, count]) => <option key={name} value={name}>{name} · {count} 只</option>)}</select>}
@@ -173,7 +183,7 @@ export default function LimitBoard() {
           </div>
         </div>
         {leading.length > 0 && <div className="limit-concept-leaders" aria-label={`同概念${POOLS[pool]}家数`}>
-          <span>同概念{POOLS[pool]}</span>{leading.map(([name, count]) => <button type="button" key={name} aria-pressed={name === activeConcept} onClick={() => setConcept(activeConcept === name ? '' : name)}>{name} <b>{count}</b></button>)}
+          <span>同概念家数 · 可重叠</span>{leading.map(([name, count]) => <button type="button" key={name} aria-pressed={name === activeConcept} onClick={() => setConcept(activeConcept === name ? '' : name)}>{name} <b>{count}</b></button>)}
         </div>}
         {tiers.length > 0 && <div className="limit-tiers" aria-label="连板梯队筛选">
           {tiers.map(([level, stocks]) => <button type="button" key={level} aria-pressed={pool === 'up' && streak === level} title={stocks.map((row) => row.name).join('、')} onClick={() => {
