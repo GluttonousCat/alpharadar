@@ -505,8 +505,9 @@ try {
     results.emptyStates[kind] = { left, right }
     const expected = { recomputing: '后台正在重算（重算看板）', previous: '最近已发布快照截至 2026-12-17 15:00', empty: '最新快照（截至 2026-12-18 15:00）', filtered: '当前筛选条件下未找到匹配标的' }[kind]
     assert.ok(left.includes(expected), left)
-    assert.ok(right.includes(kind === 'filtered' ? '当前筛选条件下没有可展示的股票' : expected), right)
-    assert.equal(await page.locator('.trend-guide button').count() > 0, kind === 'filtered')
+    assert.ok(kind === 'filtered' ? right.includes('当前筛选条件下没有可展示的股票') : !right.includes(expected), right)
+    assert.equal(await page.locator('[role="status"]', { hasText: expected }).count(), 1)
+    assert.ok(await page.locator('.trend-guide button').count() > 0)
     if (kind === 'recomputing') {
       assert.ok(!left.includes('2026-12-18'))
       for (const width of [390, 700, 1055]) await layout(page, 'market-empty', width)
