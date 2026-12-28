@@ -295,11 +295,14 @@ try {
   // 2026-12-21 F18, Edge run 2026-12-21T01-13-53-057Z (b8-verification/browser-results.json).
   // Only 390 changed: legacy/pool stock cells and tranches headers. The F01 mock
   // matched all pre-F18 groups, and 700/1055/1440 still match the original B8 run.
+  // 2026-12-28, Edge 159.0.4402.78 (output/b8-verification/2026-12-28T05-06-13-335Z/browser-results.json).
+  // 因 57172d9 与 9832129 的研报列表有意改动（表头左对齐、机构/行业/地区去弱化色、窄屏操作列居中）而更新。
+  // 其余 11 组在四个宽度上均与 2026-12-21 快照逐项一致。
   const baseline = [
-    '9cb3c968935c26699e43eaf88291b46ad0aecd8593fbbb57ea0acb6f835e511c',
-    'f43e2f6c9f4b2150d03903ed002f1b6b1e59e0e764b0c28db80cd007e6b97eb4',
-    '53e84c3aaaa91b906d8882473bae7e77d59f34b7c46c49e6df00d784eb51c337',
-    '52e72a64d3a4ba3b2a29631058a6bc559c78534cc5402ac05e50d0bad2f3a8e0',
+    '69f59f30c4c5934283d39ce3ab1dafdf289dcdf6fc416cd96401d84c967d237f',
+    'ff516548e4eb8bea4a345bec642a4acea0bf751e843e4abb9ceab3027362cae2',
+    '0c9b7a397f6005eb82c6ba4fb727f7e4c14fb52093fa06ab14899a1fa2cef0c6',
+    'e9730cd134a357d67721370a18b0d00bacf11180d1f8d9a0bdf9df0ba5f015cc',
   ]
   assert.deepEqual(results.digests, baseline, 'Excluded tables changed')
   results.excludedDifferences = 0
