@@ -62,11 +62,11 @@ export default function StockLookup({ runId, inputRef, value, onChange, onSelect
   return <div className="stock-lookup" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) close()
   }}>
-    <label htmlFor={`${listId}-input`}>全池查个股 · 不改变当天名单与筛选</label>
+    <label htmlFor={`${listId}-input`}>全池查个股（保留当前筛选）</label>
     <div className="trend-search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="m15 15 6 6" /></svg>
       <input ref={inputRef} id={`${listId}-input`} type="search" role="combobox" aria-label="全池查个股"
-        placeholder="名称 / 六位代码 / 600519.SH" autoComplete="off" maxLength={32} value={value}
+        placeholder="名称或代码，如 600519.SH" autoComplete="off" maxLength={32} value={value}
         aria-autocomplete="list" aria-expanded={!!term} aria-controls={term ? listId : undefined}
         aria-activedescendant={activeId} onKeyDown={handleKey} onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)} onChange={(event) => {

@@ -63,7 +63,7 @@ function ChainCompare({ nodes, openNode, onToggle }) {
     </div>
     <div className="data-table-scroll data-table-long">
       <table ref={table} className="grid data-table chain-compare-table">
-        <caption>环节对照：默认按产业顺序，点击列头排序</caption>
+        <caption>{sort ? '已按' + sort.column.label + (sort.direction === 'ascending' ? '升序排列' : '降序排列') : '按产业顺序排列，点击列头排序'}</caption>
         <thead>
           <tr>
             <th scope="col">环节</th>
@@ -101,7 +101,7 @@ function ChainMethod({ nodes, scope, metricsFailed }) {
     ? indexed.reduce((total, node) => total + node.metrics.members_used.length, 0)
     : '未核实'
   return <details className="chain-method">
-    <summary>口径说明：关联档位、权重与覆盖样本</summary>
+    <summary>关联档位、权重与样本口径</summary>
     <dl>
       <div><dt>关联档位判定</dt><dd>强档主营占比至少 30%；中档占比 10% 至不足 30%，或同时满足申万二级行业与研报条件。</dd></div>
       <div><dt>指数权重</dt><dd>环节指数取强、中档标的，按流通市值加权。</dd></div>
@@ -464,7 +464,7 @@ export default function ChainView({ canEdit = false, visible = true, user }) {
           ))}
           {!chains.length && !err && <span className="text-dim" role="status">{catalogLoading ? '加载产业链…' : '暂无可用的产业链模板'}</span>}
         </div>
-        {activeMeta && (
+        {(activeMeta?.desc || activeMeta?.drivers?.length > 0) && (
           <div className="chain-sub">
             <span className="chain-desc">{activeMeta.desc}</span>
             {activeMeta.drivers?.length > 0 && (

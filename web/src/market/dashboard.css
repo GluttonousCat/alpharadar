@@ -14,15 +14,19 @@
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   background: var(--bg-2);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border);
   border-radius: var(--r-lg);
 }
 .trend-cards { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 8px 16px; padding: 12px 16px; }
 .trend-cards:not(:has(+ .trend-breadth)) { grid-column: 1/-1; }
-.trend-cards strong { display: block; font-size: 28px; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; color: var(--text); }
+.trend-cards strong { display: block; font-size: 22px; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; color: var(--text); }
 .trend-cards small { font-size: 12px; font-weight: 400; margin-left: 6px; color: var(--text-dim); }
 .trend-cards p { margin: 4px 0 0; }
 .trend-cards > div > span { display: block; margin-bottom: 3px; font-weight: 600; color: var(--text-2); }
+@container market (min-width: 900px) {
+  .trend-cards { align-items: center; }
+  .trend-cards > div > span, .trend-cards strong { display: inline-block; margin-right: 8px; }
+}
 .trend-cards .trend-card-accent :is(strong, span), .trend-accent { color: var(--accent-strong); }
 .trend-breadth { min-width: 0; padding: 10px 16px; font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .trend-overview .trend-breadth {
@@ -78,7 +82,7 @@
 .trend-notice .btn { margin-left: 20px; }
 .trend-board .error { color: var(--danger); }
 .trend-workspace { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--gap); align-items: start; }
-.trend-stock-panel, .trend-detail-panel { background: var(--bg-2); box-shadow: var(--shadow-sm); border-radius: var(--r-lg); min-width: 0; overflow: hidden; }
+.trend-stock-panel, .trend-detail-panel { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-lg); min-width: 0; overflow: hidden; }
 .trend-stock-panel { padding: 12px 10px 0; position: sticky; top: var(--page-y); }
 .trend-board input, .trend-board select { background: var(--bg-3); color: var(--text-2); border: 1px solid transparent; border-radius: var(--r-sm); padding: 7px 9px; min-width: 0; max-width: 100%; font: inherit; font-size: 12px; }
 .trend-board input:focus, .trend-board select:focus { border-color: var(--accent-soft); }
@@ -88,6 +92,7 @@
 .trend-search:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 .trend-search input:focus-visible { outline: none; }
 .trend-search svg { flex: none; }
+.trend-filter-bar .trend-search { padding-left: 0; }
 .trend-stock-panel > .trend-tabs { margin-top: 7px; }
 .trend-stock-panel > .trend-list-note { padding: 10px 4px 0; font-size: 12px; line-height: 1.7; }
 .trend-search { display: flex; flex: 1; min-width: 0; align-items: center; background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-sm); padding-left: 12px; color: var(--text-dim); }
@@ -267,7 +272,6 @@
     border-inline-start: 0;
     border-top: 1px solid var(--border);
   }
-  .market-section-tabs small { display: none; }
   .trend-board .market-section-tabs { flex-wrap: wrap; gap: 2px; }
   .trend-board .market-section-tabs button { flex: 1 0 64px; min-height: 40px; padding: 8px 4px; }
   .trend-skeleton-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -286,9 +290,7 @@
   .trend-board > .page-head > div:first-child { flex: 1; flex-direction: column; min-width: 116px; }
   .trend-board > .page-head .page-actions { flex-direction: column-reverse; gap: 2px; }
   .trend-board > .page-head .btn { padding: 8px 10px; }
-  .trend-board .market-section-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .trend-board .market-section-tabs button { grid-column: span 2; }
-  .trend-board .market-section-tabs button:nth-child(n+4) { grid-column: span 3; }
+  .trend-board .market-section-tabs button { padding-inline: 0; }
   .trend-cards { grid-template-columns: 1fr 1fr; }
   .trend-cards > div > span { margin-bottom: 1px; }
   .trend-cards p { margin-top: 2px; }
@@ -315,6 +317,9 @@
 }
 
 @container market (max-width: 335px) {
+  .trend-board .market-section-tabs:has(button:nth-child(5)) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .trend-board .market-section-tabs button { grid-column: span 2; }
+  .trend-board .market-section-tabs button:nth-child(n+4) { grid-column: span 3; }
   .trend-breadth thead th span { display: block; }
   .trend-overview .trend-breadth td { font-size: 13px; }
 }

@@ -66,18 +66,17 @@ export default function UserAdmin({ currentUserId, navigation }) {
   }
 
   return (
-    <div className="page page-frame">
+    <div className="page page-frame users-page">
       <div className="page-head">
         <div className="page-head-copy">
           <h1 id="users-heading" className="page-title">用户管理</h1>
-          <p>账号列表与角色管理 · 仅超级管理员可见</p>
+          <p>仅超级管理员可见</p>
         </div>
         <div className="page-actions">
           <button className="btn ghost" onClick={load} disabled={loading || busyId !== null}>刷新</button>
         </div>
+        {!loading && !error && items.length > 0 && <TableCopy tableRef={tableRef} scope={{ rowCount: items.length, headers: HEADERS, options: COPY_OPTIONS }} />}
       </div>
-
-      {!loading && !error && items.length > 0 && <TableCopy tableRef={tableRef} scope={{ rowCount: items.length, headers: HEADERS, options: COPY_OPTIONS }} />}
       <div className="table-wrap data-table-scroll" tabIndex={0} role="region" aria-labelledby="users-heading">
         {loading ? (
           <div className="loading"><div className="spinner" />加载中…</div>
@@ -96,7 +95,7 @@ export default function UserAdmin({ currentUserId, navigation }) {
                   <td className="dim">#{u.user_id}</td>
                   <td className="sym">{u.username}</td>
                   <td>
-                    <span className={`badge${u.role === 'admin' ? ' accent' : ''}`}>
+                    <span className={u.role === 'admin' ? 'admin-role' : undefined}>
                       {currentUserId === u.user_id ? '超级管理员' : u.role === 'admin' ? '管理员' : '用户'}
                     </span>
                   </td>

@@ -11,10 +11,11 @@ const duration = (row) => {
 }
 
 function Task({ row, active = false }) {
+  const statusClass = row.status === 'error' ? 'failed' : row.status
   const progress = Number.isFinite(row.completed) && row.total > 0
-  return <details className={`obs-task ${row.status}`} open={active || undefined}>
+  return <details className={`obs-task ${statusClass}`} open={active || undefined}>
     <summary>
-      <span className={`obs-status ${row.status}`}>{STATUS[row.status] || row.status}</span>
+      <span className={`obs-status ${statusClass}`}>{STATUS[row.status] || row.status}</span>
       <strong>{row.label}</strong><span className="obs-stage">{row.stage}</span>
       <span className="obs-time" title={`开始：${time(row.started_at)}\n更新：${time(row.updated_at)}`}>{time(row.updated_at)} · {duration(row)}</span>
     </summary>
@@ -93,26 +94,25 @@ export default function BackgroundMonitor({ state, mode, live, connected }) {
 
   return <div className="obs-background">
     <div className="obs-summary">
-      <span><b>{active.length}</b> 正在运行 / 排队</span>
+      <span><b>{active.length}</b> 运行中或排队</span>
       <span><b>{history.filter((row) => row.status === 'completed').length}</b> 最近完成</span>
       <button type="button" className={`obs-attention${failures.length ? ' mon-err' : ''}`} aria-pressed={onlyErrors} onClick={showFailures}><b>{failures.length}</b> 需关注</button>
       <small>{!live ? '自动刷新已暂停' : connected ? '每 2 秒更新' : '等待新数据'}</small>
     </div>
-    <div className="obs-receipts">{state?.receipts?.map((receipt) => <div key={receipt.label}><strong>{receipt.label}</strong><span>{STATUS[receipt.status] || receipt.status || '暂无回执'}</span><p>{receipt.detail}</p><small>回执更新 {time(receipt.updated_at)}</small></div>)}</div>
-    <div className="obs-toolbar"><select aria-label="任务类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ALL">全部任务类型</option>{[...kinds].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><label><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />只看异常</label><span className="mon-dim">展开任务查看阶段记录。下载间隔内的等待属于正常运行。</span></div>
+    {!!state?.receipts?.length && <div className="obs-receipts">{state.receipts.map((receipt) => <div key={receipt.label}><strong>{receipt.label}</strong><span>{STATUS[receipt.status] || receipt.status || '暂无回执'}</span><p>{receipt.detail}</p><small>回执更新 {time(receipt.updated_at)}</small></div>)}</div>}
+    <div className="obs-toolbar"><select aria-label="任务类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="ALL">全部任务类型</option>{[...kinds].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><label><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />只看异常</label><span className="mon-dim">下载间隔内的等待属正常运行。</span></div>
     {(kind !== 'ALL' || onlyErrors) && <p className="mon-dim" role="status">
       {onlyErrors ? '异常记录' : '任务记录'} · 全局 {onlyErrors ? failures.length : all.length} 条 · 当前筛选 {matchingActive.length + matchingHistory.length} 条
     </p>}
     <section className="obs-task-list" ref={taskList} tabIndex={-1} aria-label="任务列表" aria-describedby="obs-attention-window">
-      <p className="mon-dim" id="obs-attention-window">「需关注」统计最近运行记录（当前 {history.length} 条），不含正在运行或排队的任务。</p>
+      <p className="mon-dim" id="obs-attention-window">「需关注」仅统计最近 {history.length} 条运行记录，不含运行中和排队任务。</p>
       {!onlyErrors && <>
-        <h3>当前任务</h3>
+        <h3>当前任务{!matchingActive.length && <span className="obs-idle">{active.length ? '没有符合筛选条件的任务' : '暂无任务，后台按计划运行'}</span>}</h3>
         {matchingActive.map((row) => <Task key={row.id} row={row} active />)}
-        {!matchingActive.length && <div className="obs-idle">当前没有匹配的运行任务，后台将按原定计划执行。</div>}
       </>}
       <h3>最近运行</h3>
       {matchingHistory.map((row) => <Task key={row.id} row={row} />)}
-      {!matchingHistory.length && <div className="obs-idle">暂无匹配记录。新任务执行后会自动出现在这里，历史任务不会补记为新运行。</div>}
+      {!matchingHistory.length && <div className="obs-idle">{history.length ? '没有符合筛选条件的记录' : '暂无记录。新任务运行后会在这里显示。'}</div>}
     </section>
   </div>
 }

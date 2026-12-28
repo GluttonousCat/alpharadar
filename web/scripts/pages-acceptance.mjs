@@ -176,6 +176,15 @@ async function accessibility() {
     const monitor = { metrics: { sessions: ['running', 'done', 'error'].map((status) => ({ status, path: 'fast', text: `隔离会话 ${status} ${'复核研报预测出处与模型执行轨迹'.repeat(3)}`, start: Date.now() / 1000 })), tools: { fixture: { calls: 1, fails: 0, ms: 10 } }, llm: { agent: { calls: 1, fails: 0, pt: 1, ct: 1 } } }, pg: { ok: true, pipeline: {}, freshness: [{ table_name: '隔离数据', updated_at: '2026-12-18' }] } }
     const mocks = {
       reports: { items: [report], total: 1 }, reportDetail: report,
+      analyzeReportStream: (id, receive) => {
+        if (id !== report.report_id) throw Error('Unexpected report')
+        const controller = new AbortController()
+        const promise = Promise.resolve().then(() => {
+          receive({ type: 'data', data: { forecasts: report.forecasts } })
+          receive({ type: 'done' })
+        })
+        return { signal: controller.signal, abort: () => controller.abort(), promise }
+      },
       marketTrackingEpisodes: { data: rows, summary: { count: 2, stocks: 2, measured: 0 }, as_of: '2026-12-18' },
       marketTrackingChart: { data: [] },
       marketClosingReview: { dates: ['2026-12-18'], day: '2026-12-18', universe: 10, unclassified: 0, sectors: [{ industry: '隔离行业', state: '多数共涨', count: 10, lows: 0, history: 10, advances: 8, weighted: 1, median: 1 }] },
@@ -194,7 +203,7 @@ async function accessibility() {
         throw new Error(`Unmocked component method: ${key}`)
       }
       const result = typeof mocks[key] === 'function' ? mocks[key](...args) : mocks[key]
-      return key === 'monitorStream' ? result : Promise.resolve(result)
+      return key === 'monitorStream' || key === 'analyzeReportStream' ? result : Promise.resolve(result)
     }
     const root = createRoot(document.getElementById('root'))
     window.__b9mount = async (path, props = {}) => {
@@ -355,23 +364,27 @@ async function accessibility() {
       const focus = await reportButton.evaluate((el) => ({ visible: el.matches(':focus-visible'), outline: getComputedStyle(el).outlineWidth, outlineStyle: getComputedStyle(el).outlineStyle }))
       const before = await page.evaluate(() => window.__b9calls.filter((c) => c === 'reportDetail').length)
       await page.keyboard.press(key)
-      await page.locator('dialog[open] .forecast-box').waitFor()
+      await page.locator('dialog[open] .report-text').waitFor()
       const count = await page.evaluate(() => window.__b9calls.filter((c) => c === 'reportDetail').length)
       reportChecks.push({ key, actions: count - before, ...focus })
       assert.equal(count - before, 1)
       assert.equal(focus.visible, true)
       assert.equal(focus.outline, '2px')
       assert.equal(focus.outlineStyle, 'solid')
-      if (key === 'Enter') await inspect('report-forecast', 2, '.forecast-box')
       await page.keyboard.press('Escape')
+      await page.locator('dialog[open]').waitFor({ state: 'hidden' })
       assert.equal(await reportButton.evaluate((el) => el === document.activeElement), true, 'Esc restores report button focus')
     }
     await inspect('reports', 1)
     const reportBefore = await page.evaluate(() => window.__b9calls.filter((c) => c === 'reportDetail').length)
     await page.locator('.report-table tbody td').nth(1).click()
-    await page.locator('dialog[open] .forecast-box').waitFor()
+    await page.locator('dialog[open] .report-text').waitFor()
     checks.keyboard.reportPointerActions = await page.evaluate((before) => window.__b9calls.filter((c) => c === 'reportDetail').length - before, reportBefore)
     assert.equal(checks.keyboard.reportPointerActions, 1)
+    // The reader now shows the source. Forecasts are displayed in the analysis dialog.
+    await page.locator('dialog[open]').getByRole('button', { name: 'AI 分析', exact: true }).click()
+    await page.locator('dialog[open] .forecast-box').waitFor()
+    await inspect('report-forecast', 2, '.forecast-box')
     await page.keyboard.press('Escape')
     await page.evaluate(() => window.__b9mount('/src/market/SignalTracking.jsx', { industries: {} }))
     await page.locator('.tracking-stock').nth(1).waitFor()
@@ -442,9 +455,10 @@ async function accessibility() {
     await page.evaluate(() => window.__b9mount('/src/monitor/Monitor.jsx'))
     await page.getByRole('button', { name: 'Agent监控', exact: true }).click()
     await page.locator('.mon-table').first().waitFor()
-    checks.statusDots = await page.locator('.st-dot').evaluateAll((elements) => elements.map((el) => ({ status: el.className, role: el.getAttribute('role'), name: el.getAttribute('aria-label'), width: getComputedStyle(el).width, height: getComputedStyle(el).height })))
+    checks.statusDots = await page.locator('.st-dot').evaluateAll((elements) => elements.map((el) => ({ status: el.dataset.status, role: el.getAttribute('role'), name: el.getAttribute('aria-label'), width: getComputedStyle(el).width, height: getComputedStyle(el).height })))
     assert.deepEqual(checks.statusDots.map((dot) => dot.name), ['运行中', '已完成', '失败'])
     assert.ok(checks.statusDots.every((dot) => dot.role === 'img'))
+    assert.ok(checks.statusDots.every((dot) => dot.width === '7px' && dot.height === '7px'))
     await inspect('monitor', 4, '.mon-panel[role="region"]')
     await page.evaluate(() => window.__b9mount('/src/quant/StrategyWorkspace.jsx', { active: true }))
     await page.locator('.quant-history table').waitFor()
@@ -556,7 +570,8 @@ try {
     await page.locator('.chain-member-table').waitFor()
     const scope = await page.locator('.chain-scope > div').allTextContents()
     const differences = await card.locator('.chain-diff-note').allTextContents()
-    const shares = await card.locator('.chain-member-table tbody td:nth-child(3)').evaluateAll(cells =>
+    const evidence = page.locator('.chain-evidence:not([hidden])')
+    const shares = await evidence.locator('.chain-member-table tbody td:nth-child(3)').evaluateAll(cells =>
       cells.map(cell => [cell.firstChild.textContent, ...Array.from(cell.querySelectorAll('small'), el => el.textContent)]))
     results.dates[withDates ? 'provided' : 'missing'] = { scope, differences, shares }
     assert.deepEqual(scope, withDates ? [
@@ -575,12 +590,12 @@ try {
       assert.equal(await page.locator('.chain-card').nth(1).locator('.chain-diff-note').count(), 0)
       for (const width of [390, 700, 1055]) {
         await layout(page, 'chain', width)
-        const scroll = await page.locator('.chain-evidence').evaluate((el) => { el.scrollLeft = 100; return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft, sticky: getComputedStyle(el.querySelector('tbody td')).position } })
+        const scroll = await evidence.locator('.chain-evidence-scroll').evaluate((el) => { el.scrollLeft = 100; return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft, sticky: getComputedStyle(el.querySelector('tbody td')).position } })
         results.layouts.at(-1).memberTable = scroll
         if (width === 390) assert.ok(scroll.scrollWidth > scroll.clientWidth, 'Narrow member table keeps internal scrolling')
         if (scroll.scrollWidth > scroll.clientWidth) assert.ok(scroll.scrollLeft > 0)
         if (width < 1055) assert.equal(scroll.sticky, 'sticky')
-        await page.locator('.chain-evidence').evaluate((el) => { el.scrollLeft = 0 })
+        await evidence.locator('.chain-evidence-scroll').evaluate((el) => { el.scrollLeft = 0 })
       }
     }
     await close(session)

@@ -1,3 +1,7 @@
+.users-page .page-head-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-right: auto; }
+.users-page .page-head .scoped-table-copy { padding: 0; }
+.users-page .scoped-table-copy:has(.table-copy-panel) { flex-basis: 100%; }
+.user-grid .admin-role { font-weight: 600; color: var(--accent-strong); }
 table.grid.user-grid :is(th, td) { text-align: left; padding: 12px 14px; font-size: 13px; }
 .user-grid .current-user { color: var(--accent-strong); }
 .user-grid .role-error { margin-top: 6px; color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
@@ -27,4 +31,6 @@ table.grid.user-grid :is(th, td) { text-align: left; padding: 12px 14px; font-si
 
 @media (max-width: 700px) {
   .user-grid .btn, .table-copy-panel :is(label, .btn) { min-height: 44px; }
+  .users-page .page-head .page-head-copy p { font-size: 13px; color: var(--text-dim); }
+  .users-page .page-head .scoped-table-copy { margin-left: auto; }
 }

@@ -374,7 +374,7 @@ export default function StockDashboard({ user }) {
       <button className="btn ghost" style={{ minHeight: 44 }} onClick={() => setChatNotice('')}>关闭提示</button>
     </div>, document.body)}
     <header className="page-head">
-      <div className="page-head-copy"><h1 className="page-title">股票行情</h1><p>{section === 'review' ? '比较行业权重表现与个股参与度' : section === 'limits' ? '查看涨停梯队与行业分布' : section === 'tracking' ? '跟踪每次入选后的走势' : section === 'intraday' ? '按已收盘的60F轮次查看信号' : releaseMode ? '60F 底部反转与趋势回调' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会 · 低位反转 / 趋势回调 / 缺口守稳' : freshMode ? '60F低位早期反转 · 日K确认入场 · M8 / M13 / M21' : '60F确定趋势 · 日K确认入场 · M8 / M13 / M21' : dualMode ? '60F趋势筛选 · 趋势回调 · 阴跌与砸坑反弹' : '以主趋势筛选机会，让每一次关注都有依据。'}</p></div>
+      <div className="page-head-copy"><h1 className="page-title">股票行情</h1><p>{section === 'review' ? '比较行业权重表现与个股参与度' : section === 'limits' ? '查看涨停梯队与行业分布' : section === 'tracking' ? '跟踪每次入选后的走势' : section === 'intraday' ? '按已收盘的60F轮次查看信号' : releaseMode ? '60F 底部反转与趋势回调' : meta?.parent_context_version ? '日K母趋势背景 · 60F反转 / 回调再起 · 盘后观察' : mtfMode ? riskMode ? '60F结构机会 · 低位反转 / 趋势回调 / 缺口守稳' : freshMode ? '60F低位早期反转 · 日K确认入场 · M8 / M13 / M21' : '60F确定趋势 · 日K确认入场 · M8 / M13 / M21' : dualMode ? '60F 趋势回调与阴跌、砸坑反弹' : '主趋势筛选'}</p></div>
       {section === 'intraday' ? <div className="page-actions intraday-actions" ref={setIntradayActions} />
         : section !== 'limits' && section !== 'review' && <div className="page-actions">
         {section === 'screen' && <span className="trend-offline">盘后研究</span>}
@@ -386,7 +386,7 @@ export default function StockDashboard({ user }) {
         </button>
       </div>}
     </header>
-    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能">{strategyOwner && <><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => selectSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => selectSection('tracking')}>信号跟踪 <small>入选之后</small></button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => selectSection('intraday')}>盘中观察</button></>}<button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => selectSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => selectSection('review')}>盘后解读</button></nav>
+    <nav className="page-tabs market-section-tabs" aria-label="股票行情功能">{strategyOwner && <><button className={section === 'screen' ? 'active' : ''} aria-pressed={section === 'screen'} onClick={() => selectSection('screen')}>趋势筛选</button><button className={section === 'tracking' ? 'active' : ''} aria-pressed={section === 'tracking'} onClick={() => selectSection('tracking')}>信号跟踪</button><button className={section === 'intraday' ? 'active' : ''} aria-pressed={section === 'intraday'} onClick={() => selectSection('intraday')}>盘中观察</button></>}<button className={section === 'limits' ? 'active' : ''} aria-pressed={section === 'limits'} onClick={() => selectSection('limits')}>涨停看板</button><button className={section === 'review' ? 'active' : ''} aria-pressed={section === 'review'} onClick={() => selectSection('review')}>盘后解读</button></nav>
     {jumpNotice && <div className="trend-notice error" role="alert" style={{ fontSize: 13 }}>{jumpNotice}</div>}
     {section === 'screen' && screenLink?.previousMode && <div className="trend-notice" role="status">
       <span>链接指向的个股不在默认候选名单中，已切换到「全部」名单。</span>
@@ -447,8 +447,7 @@ export default function StockDashboard({ user }) {
           <label className="stock-filter-label" htmlFor="trend-list-filter">本名单内筛选</label>
           <div className="trend-filter-bar">
             <div className="trend-search">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="m15 15 6 6" /></svg>
-              <input id="trend-list-filter" type="search" aria-label="本名单内搜索股票" placeholder="名称 / 代码 / 行业（本名单内）" title="只筛选当前名单；查全池个股请用上方「全池查个股」" value={query} onChange={(e) => { clearListSwitchNotice(); setQuery(e.target.value) }} />
+              <input id="trend-list-filter" type="search" aria-label="本名单内搜索股票" placeholder="名称/代码/行业" title="只筛选当前名单；查全池个股请用上方「全池查个股」" value={query} onChange={(e) => { clearListSwitchNotice(); setQuery(e.target.value) }} />
             </div>
             <button className="trend-filter-toggle" aria-expanded={filtersOpen} aria-controls="stock-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
               筛选{filterCount > 0 && ` · ${filterCount}`}

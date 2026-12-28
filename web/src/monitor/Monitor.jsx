@@ -185,7 +185,7 @@ export default function Monitor() {
                   <td className="num">R{s.rounds || 0}</td>
                   <td className="num">{s.tools || 0} 工具</td>
                   <td className="num">{ago(s.start)}</td>
-                  <td><span className={`st-dot ${s.status}`} role="img" aria-label={({ running: '运行中', done: '已完成', completed: '已完成', error: '失败', failed: '失败' })[s.status] || '未知状态'} /></td>
+                  <td><span className="st-dot" data-status={s.status} role="img" aria-label={({ running: '运行中', done: '已完成', completed: '已完成', error: '失败', failed: '失败' })[s.status] || '未知状态'} /></td>
                 </tr>
               ))}
             </tbody>
@@ -234,7 +234,7 @@ export default function Monitor() {
           {events.map((e, i) => (
             <div className="ev-row" key={i}>
               <span className="ev-ts">{ago(e.ts)}</span>
-              <span className={`ev-ic ${e.event}`}>{EVENT_LABEL[e.event] || '事件'}</span>
+              <span className="ev-ic" data-event={e.event}>{EVENT_LABEL[e.event] || '事件'}</span>
               <span className={`ev-text ${e.ok === false ? 'bad' : ''}`}>{evText(e)}</span>
             </div>
           ))}

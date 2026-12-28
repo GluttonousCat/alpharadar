@@ -17,10 +17,10 @@ function DataAvailability({ availability, error, onRetry }) {
   const missing = coverage.filter((row) => !row.available_end)
   const limiting = availableEnd ? coverage.filter((row) => row.available_end === availableEnd) : missing
   const names = limiting.map((row) => coverageNames[row.kind] || row.kind).join('、')
-  return <section className="quant-panel quant-availability" aria-label="本地回测数据可用性">
-    <strong>{availableEnd ? `本地回测数据可用至 ${availableEnd}` : `本地回测数据${error ? '覆盖读取失败' : availability ? '尚未就绪' : '覆盖读取中…'}`}</strong>
+  return <section className="quant-availability" aria-label="本地回测数据可用性">
+    <strong>{availableEnd ? `回测数据截至 ${availableEnd}` : `本地回测数据${error ? '覆盖读取失败' : availability ? '尚未就绪' : '覆盖读取中…'}`}</strong>
     <details>
-      <summary>覆盖明细与受限原因</summary>
+      <summary>数据覆盖范围</summary>
       {coverage.length > 0 && <table className="quant-table">
         <thead><tr><th scope="col">数据类别</th><th scope="col">覆盖到</th><th scope="col">说明</th></tr></thead>
         <tbody>{coverage.map(({ kind, available_end, note }) => <tr key={kind}>
@@ -330,17 +330,17 @@ export default function StrategyWorkspace({ active, onView }) {
     <section className="quant-panel quant-description">
       <div className="quant-section-title">
         <h2><label htmlFor="quant-prompt">描述交易逻辑</label></h2>
-        <span>可选，也可直接编辑下方规则</span>
+        <span>可跳过，直接编辑规则</span>
       </div>
       <div className="quant-composer">
         <textarea id="quant-prompt" className="quant-prompt" value={text}
           onChange={(event) => { setText(event.target.value); dirtyVersion.current += 1; setDirty(true); changeRange(); setDraftState('未保存') }}
           readOnly={busy === 'save' || busy === 'run'}
-          placeholder="例如：60F 收盘价上穿 MA13，且 RSI14 大于 40 时买入。跌破 MA21 离场，按买入价止损 3%、止盈 8%，最多持有 20 个交易日。"
+          placeholder="例如：60F 收盘价上穿 MA13 时买入，跌破 MA21 时卖出。"
           maxLength={4000} rows={2} />
-        <small>至少输入 5 个字符，可组合均线、RSI、MACD、量能和突破条件。</small>
+        <small>至少 5 个字符，支持均线、RSI、MACD、量能和突破条件。</small>
         <button className="btn ghost" type="button" disabled={!!busy || text.trim().length < 5} onClick={generate}>
-          {busy === 'generate' ? '正在理解策略…' : '生成规则草稿'}
+          {busy === 'generate' ? '正在生成草稿…' : '生成规则草稿'}
         </button>
       </div>
       {generationError && <div className="quant-notice error" role="alert">未更新规则草稿。{generationError}</div>}

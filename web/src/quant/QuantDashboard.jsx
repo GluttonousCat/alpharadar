@@ -413,8 +413,7 @@ export default function QuantDashboard() {
     <header className="page-head">
       <div className="page-head-copy">
         <h1 className="page-title">量化策略</h1>
-        <p className={tab === 'results' ? 'page-head-desktop-copy' : undefined}>策略创作工作台 · 用自然语言描述规则，回测后复核成交与净值</p>
-        {tab === 'results' && <p className="page-head-mobile-copy">选择平台报告或个人任务，查看成交与净值</p>}
+        {tab === 'results' && <p>选择平台报告或个人任务，查看成交与净值</p>}
       </div>
       {tab === 'results' && <div className="page-actions">
         <button className="btn ghost" disabled={busy} onClick={refreshResults}>{busy ? '读取中…' : '刷新结果'}</button>
@@ -429,7 +428,7 @@ export default function QuantDashboard() {
     {tab === 'results' && <>
     <div className="quant-report-sources">
       <section className="quant-source-group" aria-labelledby="quant-platform-heading">
-        <div className="quant-section-title"><h2 id="quant-platform-heading">平台策略研究</h2><span>平台发布的冻结研究报告，与你的策略无关</span></div>
+        <div className="quant-section-title"><h2 id="quant-platform-heading">平台策略研究</h2><span>平台发布的冻结报告，不含个人回测</span></div>
         <label className="quant-source-label">回测版本与股票池 <select className="quant-source-select" value={workspaceSelected ? '' : runId} onChange={(e) => selectReport(e.target.value)}>
         {workspaceSelected && <option value="" disabled>未选择平台报告</option>}
         {!runId && <option value="" disabled>请选择历史报告</option>}

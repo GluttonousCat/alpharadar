@@ -240,13 +240,13 @@ async function inspect(browser, name, width) {
     }
     if (name === 'chain') {
       await page.locator('.chain-card-head').click()
-      const region = page.locator('.chain-evidence')
+      const region = page.locator('.chain-evidence-scroll')
       await region.waitFor()
       await extra('members', '.chain-evidence')
       if (await region.evaluate(el => el.scrollWidth > el.clientWidth)) {
         await region.focus()
         await page.keyboard.press('ArrowRight')
-        await page.waitForFunction(() => document.querySelector('.chain-evidence').scrollLeft > 0)
+        await page.waitForFunction(() => document.querySelector('.chain-evidence-scroll').scrollLeft > 0)
         row.arrow = await region.evaluate(el => el.scrollLeft)
       }
     }
