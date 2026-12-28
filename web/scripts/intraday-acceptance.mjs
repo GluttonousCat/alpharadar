@@ -87,7 +87,8 @@ try {
   reads.length = 0
   await page.clock.setFixedTime(new Date('2026-12-18T05:35:20Z'))
   await refresh.click()
-  await refresh.waitFor()
+  // The refresh button can still be visible before the polling effect starts.
+  await times.filter({ hasText: '13:35:20' }).waitFor()
   assert.match(await times.innerText(), /13:35:20/)
   assert.deepEqual(reads, ['intraday'])
   await button('刷新盘后快照').click()

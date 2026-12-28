@@ -533,6 +533,13 @@ try {
     assert.equal(await ask.isVisible(), true)
     if (!blocked) for (const width of [390, 700, 1055]) {
       await layout(page, 'market-detail', width)
+      // The chart rounds both dimensions down to even pixels. Allow the sidebar to finish moving.
+      await page.waitForFunction(() => {
+        const host = document.querySelector('.trend-chart')
+        const chart = host?.firstElementChild
+        return chart && chart.clientWidth > 0 && chart.clientHeight > 0 &&
+          Math.abs(host.clientWidth - chart.clientWidth) <= 2 && Math.abs(host.clientHeight - chart.clientHeight) <= 2
+      })
       await page.locator('.trend-term-legend').scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${output}/market-terms-${width}.png` })
     }
@@ -600,6 +607,7 @@ try {
     }
     await close(session)
   }
+  assert.deepEqual(results.resizeNotifications, [], 'No ResizeObserver loops during page load, resize or navigation')
   assert.deepEqual(results.errors, [], 'No console.error or uncaught browser errors')
   assert.deepEqual(results.unmocked, [], 'Every API must have an explicit mock')
   for (const row of results.layouts) {

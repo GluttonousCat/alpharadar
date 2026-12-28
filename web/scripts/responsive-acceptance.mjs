@@ -292,7 +292,7 @@ try {
   }
 } finally {
   await browser.close()
-  const failed = results.errors.length || results.failures.length || results.layouts.length !== (only ? 4 : 28)
+  const failed = results.errors.length || results.resizeNotifications.length || results.failures.length || results.layouts.length !== (only ? 4 : 28)
   const file = baseline && !failed ? 'baseline.json' : 'browser-results.json'
   await writeFile(output + '/' + file, JSON.stringify(results, null, 2))
   console.log(output, results.failures, 'errors', results.errors.length, 'resize', results.resizeNotifications.length)

@@ -60,8 +60,8 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
   // The canvas and series live for this component's lifetime, not per response.
   useEffect(() => {
     const chrome = chartChrome()
-    const chart = createChart(host.current, {
-      autoSize: true,
+    const container = host.current
+    const chart = createChart(container, {
       layout: { ...chrome.layout, fontFamily: 'Segoe UI, Microsoft YaHei, sans-serif', panes: { separatorColor: token('--chart-border') } },
       grid: chrome.grid,
       crosshair: { ...chrome.crosshair, mode: CrosshairMode.Normal },
@@ -95,7 +95,18 @@ const TrendChart = memo(function TrendChart({ data, instrumentKey, stop, stopLab
       })
     }
     chart.subscribeCrosshairMove(move)
+    // Defer canvas writes until the chart's own resize observers finish this frame.
+    let resizeFrame
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      cancelAnimationFrame(resizeFrame)
+      if (width > 0 && height > 0) {
+        resizeFrame = requestAnimationFrame(() => chart.resize(width, height, true))
+      }
+    })
+    observer.observe(container)
     return () => {
+      observer.disconnect()
+      cancelAnimationFrame(resizeFrame)
       if (frames.current != null) cancelAnimationFrame(frames.current)
       frames.current = null
       chart.unsubscribeCrosshairMove(move)
