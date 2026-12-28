@@ -1,7 +1,7 @@
 
 import pandas as pd
 
-from skills.trend import intraday_followup as followup
+from skills.trend import intraday, intraday_followup as followup
 from skills.trend.episode_support import bars_by_close, support_exit
 from skills.trend.intraday_followup import apply_followup, visible_followup
 from skills.trend.intraday_digest import render
@@ -16,6 +16,19 @@ FIRST, SECOND, THIRD = (DAYS[1] + " " + t for t in ("10:30:00", "11:30:00", "14:
 def candle(stamp, close, factor, volume=100):
     return {"ts_code": CODE, "bar_end": stamp, "close": close, "high": close, "low": close,
             "adj_factor": factor, "volume": volume}
+
+
+def test_retired_followups_are_skipped_for_new_rounds_and_filtered_from_saved_ones(monkeypatch):
+    source = snapshot(DAYS[0], version="60f-resonance-v1.6")
+    monkeypatch.setattr(followup, "tracking_history", lambda end: [source])
+    report = {"strategy_version": "60f-resonance-v2.0", "as_of": FIRST, "daily_as_of": source["as_of"],
+              "data": [], "follow_up": [{"source_version": "v1.6"}, {"source_version": "v2.0"}]}
+    assert followup.build_followup(report) == []
+    monkeypatch.setattr(intraday, "intraday_report", lambda: report)
+    monkeypatch.setattr(intraday, "intraday_schedule", lambda: {})
+    monkeypatch.setattr("tools.market.trend_data.latest_half_probes", lambda: None)
+    assert intraday.dashboard()["follow_up"] == [{"source_version": "v2.0"}]
+    assert len(report["follow_up"]) == 2
 
 
 def test_two_completed_adjacent_closes_confirm_once_and_only_after_publication():

@@ -86,7 +86,9 @@ export default function StockDashboard({ user }) {
   })
   const [screenLink, setScreenLink] = useState(null)
   const [jumpNotice, setJumpNotice] = useState('')
-  const [snapshot, setSnapshot] = useState(null)
+  const [published, setSnapshot] = useState(null)
+  const releaseNotice = pendingReleaseNotice(published)
+  const snapshot = releaseNotice ? null : published
   const [freshness, setFreshness] = useState(null)
   const [industries, setIndustries] = useState({})
   useEffect(() => {
@@ -382,7 +384,6 @@ export default function StockDashboard({ user }) {
     requestAnimationFrame(() => rulesRef.current?.scrollIntoView({ block: 'start' }))
   }
 
-  const releaseNotice = snapshot && pendingReleaseNotice(snapshot, dateLabel(viewAsOf))
   const chartAsOf=meta?.timeframes?.[chartTimeframe]?.as_of || snapshot?.as_of
   const metrics = selected?.metrics
   const stale = snapshot && (new Date().getTime() - Date.parse(String(viewAsOf || '').replace(' ', 'T') + '+08:00')) > 4 * 86400e3
@@ -429,8 +430,8 @@ export default function StockDashboard({ user }) {
       <div className="trend-skeleton-body"><span /><span /></div>
     </div>}
     {lookup && !runId && <div className="trend-notice" role="status">当前没有已发布快照，暂时无法查看 {lookup.ts_code} 的历史走势。</div>}
+    {releaseNotice && <div className="trend-notice" role="status">{releaseNotice}</div>}
     {snapshot && <>
-      {releaseNotice && <div className="trend-notice" role="status">{releaseNotice}</div>}
       <section className="trend-overview" aria-label="盘后筛选与市场广度">
         <div className="trend-cards">
           <div className="trend-card-accent"><span>{releaseMode ? '次日开盘候选' : mtfMode ? '日K入场候选' : dualMode ? '两类机会确认' : earlyMode ? '启动第2—4阳候选' : '规则通过'}</span><strong>{viewMeta.eligible}<small>只</small></strong><p>{meta.opportunity_patterns ? `趋势回调 ${meta.opportunity_patterns.trend_pullback || 0} · 反转候选 ${meta.opportunity_patterns.base_rebound || 0}` : riskMode ? `首次回调 ${viewMeta.patterns?.["趋势首次回调"] || 0} · 缺口 ${viewMeta.patterns?.["低位缺口守稳"] || 0}` : freshMode ? `阴跌 ${viewMeta.patterns?.["阴跌反转"] || 0} · 深坑 ${viewMeta.patterns?.["深坑反转"] || 0}` : dualMode ? `趋势回调 ${viewMeta.patterns?.['趋势回调'] || 0} · 修复 ${viewMeta.patterns?.[mtfMode ? '止跌修复' : '阴跌/砸坑反弹'] || 0}` : earlyMode ? `2阳 ${viewMeta.states['启动第2阳'] || 0} · 3阳 ${viewMeta.states['启动第3阳'] || 0} · 4阳 ${viewMeta.states['启动第4阳'] || 0}` : `突破 ${viewMeta.states['突破候选'] || 0} · 回踩 ${viewMeta.states['回踩候选'] || 0}`}</p></div>

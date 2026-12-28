@@ -7,7 +7,7 @@ from functools import lru_cache
 import pandas as pd
 
 from core.logger import get_logger
-from skills.trend.screen_version import is_release_config
+from skills.trend.screen_version import is_release_config, is_retired_screen
 from skills.trend.resonance import entry_risk_limit
 from skills.trend import RESONANCE_MIN_SCORE, family_risk_limit
 from skills.trend.base_confirmation import confirmation_today
@@ -90,6 +90,9 @@ def dashboard():
             public["follow_up"] = _legacy_followup(report["run_id"], report["created_at"])
         except Exception as error:
             logger.warning("历史轮次跟踪暂缺: %s", type(error).__name__)
+    # Previously published rounds can still contain follow-ups from discontinued screens.
+    if public.get("follow_up"):
+        public["follow_up"] = [row for row in public["follow_up"] if not is_retired_screen(row.get("source_version"))]
     candidates = rank_candidates([r for r in report["data"] if r["score"] > RESONANCE_MIN_SCORE])
     statuses = dict(report.get("statuses", {}))
     removed = len(report["data"]) - len(candidates)

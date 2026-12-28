@@ -3,6 +3,31 @@ import assert from 'node:assert/strict'
 import { createEpisodeDetails, decodeTracking, thresholdText, trackingDates, trackingKey, trackingDisplay, trackingState, trackingSummary, trackingWindow } from './trackingState.js'
 import { opportunityFor } from './opportunities.js'
 
+test('mixed active responses exclude retired rounds from rows, dates and returns only in the active view', () => {
+  const wire = {
+    view: 'active', snapshot_id: 'original', thresholds: [{ label: 'old' }, { label: 'new' }],
+    columns: ['source_version', 'ts_code', 'first_seen', 'quote_as_of', 'threshold', 'follow_up'],
+    dictionaries: { source_version: ['60f-resonance-v1.6', 'v2.0'] },
+    follow_columns: ['latest_return_pct', 'horizons', 'path'],
+    data: [[0, 'A', '12-01', '12-12', 0, [50, {}, []]], [1, 'A', '12-10', '12-11', 1, [0, {}, []]],
+      [1, 'B', '12-10', null, 1, [null, {}, []]], [1, 'A', '12-11', '12-11', 1, [4, {}, []]]],
+  }
+  const active = decodeTracking(wire)
+  assert.deepEqual(active.summary, { count: 3, stocks: 2, measured: 2, positive: 1, mean_return_pct: 2 })
+  assert.equal(active.snapshot_id, 'original')
+  assert.deepEqual(active.signal_dates, ['12-10', '12-11'])
+  assert.equal(active.quote_as_of, '12-11')
+  assert.equal(active.threshold.label, 'new')
+  const archive = decodeTracking({ ...wire, view: 'archive' })
+  assert.equal(archive.data.length, 4)
+  const old = { ...archive.data[0], source_version: 'v1.6' }
+  assert.equal(decodeTracking({ view: 'daily', data: [old] }).data[0], old)
+  const empty = decodeTracking({ view: 'active', data: [old] })
+  assert.deepEqual(empty.data, [])
+  assert.equal(empty.summary.mean_return_pct, null)
+  assert.equal(empty.quote_as_of, null)
+})
+
 test('decode all rows before filtering and sorting, keeping badges, zero, gaps and horizon states', () => {
   const wire = {
     columns: ['episode_id', 'board', 'startup_phase', 'threshold', 'score', 'follow_up'],

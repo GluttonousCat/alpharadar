@@ -9,5 +9,9 @@ def screen_version_label(version):
     return _LABELS.get(version, "其他版本") if version else "版本未记录"
 
 
+def is_retired_screen(version):
+    return _LABELS.get(version, version) == "v1.6"
+
+
 def is_release_config(config):
     return config.get("selection_mode") in ("resonance", "dual_volume", "v4")

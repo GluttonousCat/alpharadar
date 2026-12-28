@@ -1,8 +1,31 @@
+import { isRetiredScreen } from './screenVersion.js'
+
 export const trackingViews = { active: '跟踪中', archive: '已归档', daily: '按日复盘' }
+
+// Older servers return mixed editions. Rebuild the visible totals before caching the result.
+function currentEpisodes(report) {
+  if (report.view !== 'active' || !report.data?.some(row => isRetiredScreen(row.source_version))) return report
+  const data = report.data.filter(row => !isRetiredScreen(row.source_version))
+  const returns = data.map(row => row.follow_up.latest_return_pct).filter(Number.isFinite)
+  const thresholds = [...new Set(data.map(row => row.threshold).filter(Boolean))]
+  const dates = [...new Set(data.map(row => row.first_seen).filter(Boolean))].sort()
+  const quotes = data.map(row => row.quote_as_of).filter(Boolean).sort()
+  return {
+    ...report, data, signal_dates: dates, quote_as_of: quotes.at(-1) || null,
+    counts: { ...report.counts, active: data.length },
+    thresholds, threshold: thresholds.length === 1 ? thresholds[0] : null,
+    merged_occurrences: null, latest_scan_date: null,
+    summary: {
+      count: data.length, stocks: new Set(data.map(row => row.ts_code)).size,
+      measured: returns.length, positive: returns.filter(value => value > 0).length,
+      mean_return_pct: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
+    },
+  }
+}
 
 // Daily snapshots and older servers already return ordinary row objects.
 export function decodeTracking(report) {
-  if (!report.columns) return report
+  if (!report.columns) return currentEpisodes(report)
   const { columns, dictionaries, follow_columns, data, ...header } = report
   const fields = columns.map(key => [key, key === 'threshold' ? header.thresholds : dictionaries[key]])
   const rows = data.map(values => {
@@ -23,7 +46,7 @@ export function decodeTracking(report) {
     row.follow_up = follow
     return row
   })
-  return { ...header, data: rows }
+  return currentEpisodes({ ...header, data: rows })
 }
 
 // The history disclosure and chart share pending, successful and failed reads.

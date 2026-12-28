@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from skills.trend.digest import select_stocks, tracking_threshold
 from skills.trend.episode_support import bars_by_close, positive, support_exit
+from skills.trend.screen_version import is_retired_screen
 from skills.trend.tracking import completed_end, performance, quote_end, shanghai_now
 from skills.trend.tracking_timing import TrackingTiming
 from tools.market.trend_data import (
@@ -259,7 +260,7 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False, comp
     for episode in episodes:
         age = sum(day > episode["first_seen"] for day in calendar)
         episode["age_sessions"] = age
-        episode["archived"] = age >= ARCHIVE_SESSIONS
+        episode["archived"] = age >= ARCHIVE_SESSIONS or is_retired_screen(episode["source_version"])
     inspect = episodes if view == "archive" and not cohort else [r for r in episodes if not r["archived"]]
     exit_times = _legacy_exit_times if legacy else _exit_times
     exits = exit_times(inspect, calendar, end, timing)
@@ -274,10 +275,11 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False, comp
         cohort = cohorts[0] if cohort == "latest" else cohort
         timing.cohort = cohort
         selected = [r for r in selected if r["first_seen"] == cohort]
-        older = [r for r in selected if r["age_sessions"] >= ARCHIVE_SESSIONS]
-        retired = exit_times(older, calendar, end, timing)
+        # Include discontinued rules when reviewing a cohort, without inventing a price exit.
+        unchecked = [r for r in selected if not r.get("retired_at")]
+        retired = exit_times(unchecked, calendar, end, timing)
         timing.start("classify")
-        for row in older:
+        for row in unchecked:
             row["retired_at"] = retired.get(row["episode_id"])
     codes = sorted({r["ts_code"] for r in selected})
     timing.counts.update(stocks=len(codes), rows=len(selected))
@@ -291,21 +293,23 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False, comp
              "follow_up": performance(groups.get(r["ts_code"], []), r["first_seen"], calendar)} for r in selected]
     timing.start("summary")
     values = [r["follow_up"]["latest_return_pct"] for r in rows if r["follow_up"]["latest_return_pct"] is not None]
-    occurrences = sum(len(select_stocks(snapshot)) for snapshot in snapshots)
+    scans = [s for s in snapshots if view == "archive" or not is_retired_screen(s.get("version"))]
+    merged = sum(r["seen_count"] - 1 for r in episodes
+                 if view == "archive" or not is_retired_screen(r["source_version"]))
     rules = []
     for row in rows:
         if row["threshold"] not in rules:
             rules.append(row["threshold"])
-    if not rows and snapshots:
-        latest = max(snapshots, key=lambda s: str(s["as_of"]))
+    if not rows and scans:
+        latest = max(scans, key=lambda s: str(s["as_of"]))
         rules.append(thresholds[latest["run_id"]])
     signal_dates = sorted({r["first_seen"] for r in rows})
     report = {"view": view, "dates": [], "data": rows, "as_of": end, "cohorts": cohorts, "cohort": cohort,
             "query_date": str(now.date()), "signal_dates": signal_dates,
             "thresholds": rules, "threshold": rules[0] if len(rules) == 1 else None,
             "quote_as_of": max((r["quote_as_of"] for r in rows if r["quote_as_of"]), default=None),
-            "latest_scan_date": max((str(s["as_of"])[:10] for s in snapshots), default=None),
-            "scan_days": len(snapshots), "merged_occurrences": occurrences - len(episodes),
+            "latest_scan_date": max((str(s["as_of"])[:10] for s in scans), default=None),
+            "scan_days": len(scans), "merged_occurrences": merged,
             "archive_sessions": ARCHIVE_SESSIONS,
             "counts": {"active": sum(not r["archived"] for r in episodes),
                        "archive": sum(r["archived"] for r in episodes)},

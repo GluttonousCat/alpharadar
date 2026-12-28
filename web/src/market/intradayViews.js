@@ -1,5 +1,6 @@
 import { opportunityFor } from './opportunities.js'
 import { compareStockScores, searchStockRows } from './stockList.js'
+import { isRetiredScreen } from './screenVersion.js'
 
 export const probeStates = {
   trial: '首笔试仓候选', watch: '放量上试', risk: '突破确认 · 超出风险上限',
@@ -31,7 +32,7 @@ export function intradayViews(report, { query = '', industries, kind = '', stage
   }
   return {
     signals: view('盘中观察信号', signals, compareStockScores),
-    followup: view('历史跟踪', report?.follow_up),
+    followup: view('历史跟踪', report?.follow_up?.filter(row => !isRetiredScreen(row.source_version))),
     watches: view('量价观察', report?.hourly_watches),
     confirmations: view('底部确认', report?.base_confirmations),
     probes: view('30F 提前观察', probes, (a, b) => b.at.localeCompare(a.at) || b.volume_ratio - a.volume_ratio),

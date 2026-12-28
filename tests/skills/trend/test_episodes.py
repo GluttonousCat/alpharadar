@@ -51,6 +51,27 @@ def test_equivalent_origin_formats_do_not_create_daily_duplicate_rounds():
     assert len(episodes.group_episodes(source)) == 1
 
 
+def test_retired_screen_goes_directly_to_archive_without_losing_same_stock_or_snapshot_id(monkeypatch):
+    snapshots = [snapshot("2026-12-09", version="60f-resonance-v1.6"),
+                 snapshot("2026-12-10", version="60f-resonance-v2.0")]
+    monkeypatch.setattr(episodes, "tracking_history", lambda end: snapshots)
+    monkeypatch.setattr(episodes, "tracking_stock_history", lambda end, code: snapshots)
+    monkeypatch.setattr(tracking, "tracking_calendar", lambda *a: ["2026-12-09", "2026-12-10"])
+    monkeypatch.setattr(episodes, "tracking_calendar", tracking.tracking_calendar)
+    monkeypatch.setattr(episodes, "scan_daily_inputs", lambda *a: pd.DataFrame())
+    now = datetime(2026, 12, 10, 18)
+    active = episodes.episode_tracking(now=now, compact=True)
+    assert active["counts"] == {"active": 1, "archive": 1}
+    assert active["signal_dates"] == ["2026-12-10"] and active["scan_days"] == 1
+    assert active["dictionaries"]["source_version"] == ["60f-resonance-v2.0"]
+    detail = episodes.episode_detail(active["data"][0][0], "600000.SH", "2026-12-10", active["snapshot_id"])
+    assert detail["observations"][0]["date"] == "2026-12-10"
+    archived = episodes.episode_tracking("archive", now=now, cohort="latest")
+    old, = archived["data"]
+    assert old["source_version"] == "60f-resonance-v1.6"
+    assert old["age_sessions"] == 1 and old.get("retired_at") is None
+
+
 def test_leaving_candidates_does_not_hide_losers_and_twenty_sessions_archive(monkeypatch):
     old = snapshot("2026-10-01")
     recent = snapshot("2026-11-13", origin="recent")

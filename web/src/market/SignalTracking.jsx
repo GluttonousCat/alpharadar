@@ -1,4 +1,5 @@
 import ScreenVersionBadge from './ScreenVersionBadge'
+import { isRetiredScreen } from './screenVersion'
 import IndustryLabel from './IndustryLabel'
 import { stockSearchText } from './stockList'
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
@@ -42,7 +43,7 @@ async function readTracking(view, archiveDate, requestedDate, signal, requestId)
     || (view === 'archive' && archiveDate !== 'latest' && report.cohort !== archiveDate)) {
     throw new Error('返回的跟踪口径与所选条件不一致')
   }
-  return decodeTracking(report)
+  return decodeTracking({ ...report, view })
 }
 
 function Sparkline({ path = [] }) {
@@ -86,7 +87,7 @@ function TrackingRow({ row, selected, onSelect, onChart, daily, signalDate, vers
   return <tr className={selected ? 'selected' : ''} onClick={onSelect}>
     <td><button className="tracking-stock" onClick={(event) => { event.stopPropagation(); onSelect() }} aria-pressed={selected}><span className="stock-name-line"><b>{row.name}</b><IndustryLabel code={row.ts_code} industries={industries} /></span><small>{row.ts_code} · {row.board}</small></button>
       <span className={`tracking-state ${row.eligible || row.ever_eligible ? 'entry' : ''}`}>{row.eligible ? '初次入场候选' : row.ever_eligible ? '观察 → 已确认' : '观察候选'}</span>
-      {!daily && <small>{row.retired_at ? `${row.retired_at.slice(0, 16)} 连续两根60F收破参考位` : row.in_latest_scan ? '最新扫描仍入选' : '已离开候选 · 继续复盘'}</small>}
+      {!daily && <small>{row.retired_at ? `${row.retired_at.slice(0, 16)} 连续两根60F收破参考位` : isRetiredScreen(version) ? '策略已下线' : row.in_latest_scan ? '最新扫描仍入选' : '已离开候选 · 继续复盘'}</small>}
       <div className="tracking-chart-controls" style={{ marginTop: 6 }}>
         <button type="button" aria-label={`查看图表 · ${row.name} ${row.first_seen || signalDate}`} onClick={event => { event.stopPropagation(); onChart() }}>查看图表</button>
       </div>

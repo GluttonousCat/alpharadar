@@ -5,6 +5,7 @@ import { platformApi } from '../platformApi'
 import { startPolling } from '../lib/polling'
 import OpportunityBadge from './OpportunityBadge'
 import ScreenVersionBadge from './ScreenVersionBadge'
+import { isRetiredScreen } from './screenVersion'
 import IndustryLabel from './IndustryLabel'
 import IntradayFollowUp from './IntradayFollowUp'
 import IntradayConfirmations from './IntradayConfirmations'
@@ -99,7 +100,9 @@ function observationLabel(row) {
 export default function IntradayWatch({ industries, query, onQueryChange, actions, snapshotBusy, snapshotError, refreshSnapshot }) {
   const [readAt, setReadAt] = useState('')
   const [filter, setFilter] = useState('signals')
-  const [report, setReport] = useState(null)
+  const [published, setReport] = useState(null)
+  const retired = isRetiredScreen(published?.strategy_version) || isRetiredScreen(published?.config?.release_label)
+  const report = retired ? null : published
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -151,7 +154,7 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
   const detail = chart?.identity === identity ? chart.value : null
   const cutoff = report?.as_of?.replace('T', ' ').slice(0, 16)
   const coverage = `${report?.collected?.toLocaleString('zh-CN') ?? '—'} / ${report?.universe?.toLocaleString('zh-CN') ?? '—'}`
-  const job = report?.schedule
+  const job = published?.schedule
   const working = ['collecting', 'scanning'].includes(job?.status)
   const progress = job?.progress
 
@@ -177,7 +180,7 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
     {working && <div className="intraday-job" role="status">正在{job.status === 'collecting' ? '采集' : '计算'} {job.run_id.replace('_', ' · ')}{progress?.total ? `：${progress.completed} / ${progress.total}只` : '…'}。完成后自动显示新名单。</div>}
     {job?.status === 'error' && <div className="trend-notice" role="status">本轮更新尚未完成，{job.attempts >= 3 ? '已达本轮重试上限，将等待下一时点' : '后台保留断点重试'}。下方仍为最近一次成功结果。</div>}
     {error && <div className="trend-notice error" role="alert">{error}</div>}
-    {busy && !report ? <div className="trend-placeholder">正在读取已发布盘中观察…</div> : !report?.as_of ? <div className="trend-placeholder">{report?.note || '等待离线采集与扫描完成。'}</div> : <>
+    {busy && !report ? <div className="trend-placeholder">正在读取已发布盘中观察…</div> : !report?.as_of ? <div className="trend-placeholder">{retired ? '等待新版盘中观察结果，发布后将自动更新。' : report?.note || '等待离线采集与扫描完成。'}</div> : <>
       {report.historical_replay && <p className="trend-notice" role="status">历史重算 <ScreenVersionBadge version={report.strategy_version || report.config?.release_label} />　本轮按当时已收盘的行情重新评分。{report.half_hour_version ? '30F 量价按各信号发生时刻回溯。' : ''}当时尚未发布本版盘后名单，历史跟踪缺少来源。</p>}
       <div className="intraday-filters intraday-search">
         <label htmlFor="intraday-stock-search">查找标的</label>

@@ -15,6 +15,16 @@ const report = {
   ] },
 }
 
+test('盘中跟踪剔除旧版来源后再搜索和计数，同股新版信号仍可查看', () => {
+  const mixed = { ...report, follow_up: [
+    { ...a, source_version: '60f-resonance-v1.6' }, { ...b, source_version: 'v1.6' },
+    { ...a, source_version: '60f-resonance-v2.0' },
+  ] }
+  assert.deepEqual(intradayViews(mixed).followup.rows, [mixed.follow_up[2]])
+  assert.equal(intradayViews(mixed, { query: b.name }).followup.count, '匹配 0 / 本轮 1')
+  assert.equal(mixed.follow_up.length, 3)
+})
+
 test('空搜索只报当前筛选下的本轮总数，保留原分数、时刻与量比排序', () => {
   const views = intradayViews(report, { query: '  ' })
   for (const { count, rows } of Object.values(views)) assert.equal(count, '本轮 ' + rows.length)

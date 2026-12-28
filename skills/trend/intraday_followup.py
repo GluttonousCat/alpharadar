@@ -1,6 +1,7 @@
 """Track earlier candidates against a published, closed 60F round."""
 from skills.trend.episode_support import bars_by_close, market_timestamp, positive as _positive, support_exit
 from skills.trend.episodes import ARCHIVE_SESSIONS, group_episodes, signal_origin
+from skills.trend.screen_version import is_retired_screen
 from tools.market.trend_data import (
     intraday_report, load_dashboard, scan_daily_inputs, scan_inputs, tracking_calendar,
     published_tracking_history as tracking_history,
@@ -86,6 +87,8 @@ def build_followup(report):
         snapshots = [snapshot for snapshot in snapshots if _stamp(snapshot["as_of"])[:10] < daily_cutoff[:10]]
         snapshots.append(pinned)
     episodes = group_episodes(snapshots)
+    if not is_retired_screen(report.get("strategy_version")):
+        episodes = [row for row in episodes if not is_retired_screen(row["source_version"])]
     if not episodes:
         return []
     calendar = tracking_calendar(min(row["first_seen"] for row in episodes), cutoff[:10])
