@@ -368,6 +368,11 @@ def history_days(end: str, limit: int = 260):
     return [_public_run(row) for row in rows]
 
 
+def tracking_fingerprint(end: str, limit: int = 120):
+    """Same daily winners as tracking_history(published_only=False), including replays."""
+    return history_days(end, limit)
+
+
 def trading_days(start: str, end: str):
     with PgClient(read_only=True) as pg:
         return [str(r["cal_date"]) for r in pg.fetch_all(

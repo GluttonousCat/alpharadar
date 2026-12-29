@@ -71,6 +71,14 @@ def tracking_history(end):
     return repository.tracking_history(end)
 
 
+def tracking_fingerprint(end):
+    return repository.tracking_fingerprint(end)
+
+
+# Keep validation paired with its history source. Offline readers can omit it.
+tracking_history.fingerprint = tracking_fingerprint
+
+
 def tracking_stock_history(end, code):
     return repository.tracking_history(end, code=code)
 

@@ -3,6 +3,7 @@ import math
 import json
 from datetime import timedelta
 from functools import lru_cache
+from operator import gt
 
 import pandas as pd
 
@@ -11,6 +12,7 @@ from skills.trend.screen_version import is_release_config, is_retired_screen
 from skills.trend.resonance import entry_risk_limit
 from skills.trend import RESONANCE_MIN_SCORE, family_risk_limit
 from skills.trend.base_confirmation import confirmation_today
+from skills.trend.digest import describe_threshold
 from skills.trend.intraday_followup import build_followup, visible_followup
 from skills.trend.mtf import MtfConfig, minute_context
 from skills.trend.parent_context import annotate_summary
@@ -18,6 +20,7 @@ from skills.trend.chart_history import five_year_start
 from tools.market.trend_data import adjust_prices, intraday_report, intraday_schedule, scan_inputs, scan_daily_inputs, scan_half_inputs
 
 logger = get_logger(__name__)
+_watch_score_passes = gt
 
 
 def rank_candidates(rows):
@@ -32,7 +35,7 @@ def mark_watch_entries(rows, previous_rounds, cutoff):
 
     def record(row, stamp):
         code = row["ts_code"]
-        if row["score"] <= RESONANCE_MIN_SCORE:
+        if not _watch_score_passes(row["score"], RESONANCE_MIN_SCORE):
             state[code] = ("below_threshold", None, None)
             return
         origin = str((row.get("trend60") or {}).get("origin") or "").replace("T", " ")
@@ -75,10 +78,15 @@ def _legacy_followup(run_id, created_at):
 
 def dashboard():
     from tools.market.trend_data import latest_half_probes
+    threshold = describe_threshold(
+        _watch_score_passes, RESONANCE_MIN_SCORE, mode="盘中观察", scope="60F 观察候选",
+        relation="盘中达标仅列入 60F 观察，盘后跟踪池按收盘快照的评分门槛和候选范围重新筛选。",
+    )
     report = intraday_report()
     if not report:
         probes = latest_half_probes()
-        return {"data": [], "as_of": None, "half_probes": probes} if probes else None
+        extra = {"half_probes": probes} if probes else {"note": "尚未发布盘中观察结果，等待离线采集与扫描完成"}
+        return {"data": [], "as_of": None, "threshold": threshold, **extra}
     public = {key: value for key, value in report.items() if key != "scan_status"}
     public["half_probes"] = latest_half_probes()
     config = report.get("config") or {}
@@ -93,14 +101,14 @@ def dashboard():
     # Previously published rounds can still contain follow-ups from discontinued screens.
     if public.get("follow_up"):
         public["follow_up"] = [row for row in public["follow_up"] if not is_retired_screen(row.get("source_version"))]
-    candidates = rank_candidates([r for r in report["data"] if r["score"] > RESONANCE_MIN_SCORE])
+    candidates = rank_candidates([r for r in report["data"] if _watch_score_passes(r["score"], RESONANCE_MIN_SCORE)])
     statuses = dict(report.get("statuses", {}))
     removed = len(report["data"]) - len(candidates)
     if removed and "candidate" in statuses:
         statuses["candidate"] -= removed
         statuses["filtered"] = statuses.get("filtered", 0) + removed
     return {**public, "data": candidates, "statuses": statuses,
-            "minimum_score": RESONANCE_MIN_SCORE, "schedule": intraday_schedule()}
+            "minimum_score": RESONANCE_MIN_SCORE, "threshold": threshold, "schedule": intraday_schedule()}
 
 
 def half_probe_chart(code, run_id, at):

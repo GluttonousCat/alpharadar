@@ -10,6 +10,29 @@ from skills.trend.resonance import score_setup
 from tests.skills.trend.test_digest import row
 
 
+@pytest.mark.parametrize("mode,operator,meaning,scores", [
+    ("resonance", "＞", "严格大于", [77.51]),
+    ("mtf", "≥", "含临界分", [77.51, 77.50]),
+    ("mature", "≥", "含临界分", [77.51, 77.50]),
+])
+def test_dashboard_threshold_matches_selection(monkeypatch, mode, operator, meaning, scores):
+    from skills.trend import service
+    from skills.trend.digest import score_threshold
+
+    config = {"selection_mode": mode}
+    source = {"metadata": {"config": config, "tracking_min_score": 77.5},
+              "data": [row(str(i), score, eligible=True) for i, score in enumerate([77.49, 77.50, 77.51])]}
+    monkeypatch.setattr(service, "load_dashboard", lambda *args, **kwargs: source)
+    monkeypatch.setattr(service, "refresh_freshness", lambda snapshot: {})
+    rule = service.dashboard()["metadata"]["threshold"]
+    assert service.dashboard("old", False)["metadata"]["threshold"] == rule == tracking_threshold(source)
+    assert "threshold" not in source["metadata"]
+    assert [item["score"] for item in select_stocks(source)] == scores
+    assert rule["operator"] == operator and rule["strict"] == (operator == "＞")
+    assert score_threshold(config, 77.5) == f"{operator} 77.5"
+    assert f"评分 {operator} 77.5 分" in rule["label"] and meaning in rule["label"]
+
+
 def bar(day, close=10., factor=1., **fields):
     return {"ts_code": "600000.SH", "bar_end": day + " 15:00:00", "close": close,
             "high": close * 1.02, "low": close * .98, "adj_factor": factor, **fields}

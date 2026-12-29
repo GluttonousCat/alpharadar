@@ -1,10 +1,12 @@
 """Group repeated daily selections into stable, first-observed opportunities."""
+from copy import deepcopy
 from hashlib import sha256
 from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
 from skills.trend.digest import select_stocks, tracking_threshold
+from skills.trend.episode_cache import EpisodeCache, history_key
 from skills.trend.episode_support import bars_by_close, positive, support_exit
 from skills.trend.screen_version import is_retired_screen
 from skills.trend.tracking import completed_end, performance, quote_end, shanghai_now
@@ -16,6 +18,7 @@ from tools.market.trend_data import (
 
 ARCHIVE_SESSIONS = 20
 EXIT_BATCH_SIZE = 1000
+_cache = EpisodeCache()
 
 
 def signal_origin(row):
@@ -247,12 +250,49 @@ def episode_tracking(view="active", now=None, *, cohort=None, legacy=False, comp
     now = shanghai_now(now)
     end = completed_end(now)
     timing.as_of, timing.cohort = end, cohort
-    timing.start("tracking_history")
-    snapshots = tracking_history(end)
-    timing.counts["snapshots"] = len(snapshots)
-    timing.start("group_episodes")
-    episodes = group_episodes(snapshots)
-    timing.counts["episodes"] = len(episodes)
+    timing.counts["cache"] = "miss"
+    fingerprint = None if legacy else getattr(tracking_history, "fingerprint", None)
+    variant = view, cohort, compact
+    history = None
+    if fingerprint:
+        timing.start("tracking_fingerprint")
+        key = history_key(end, fingerprint(end))
+        timing.start("cache_lookup")
+        cached, history = _cache.lookup(key, variant)
+        if cached is not None:
+            report, snapshot_count, episode_count = cached
+            timing.cohort = report["cohort"]
+            timing.counts.update(cache="hit", snapshots=snapshot_count, episodes=episode_count,
+                                 stocks=report["summary"]["stocks"], rows=len(report["data"]))
+            # A weekend or pre-close request can share a cutoff across dates.
+            return {**deepcopy(report), "query_date": str(now.date())}
+
+    if history is None:
+        timing.start("tracking_history")
+        snapshots = tracking_history(end)
+        timing.counts["snapshots"] = len(snapshots)
+        timing.start("group_episodes")
+        grouped = group_episodes(snapshots)
+        # After grouping only the snapshot headers are needed, not all signals.
+        snapshots = [{k: v for k, v in scan.items() if k != "data"} for scan in snapshots]
+    else:
+        snapshots, grouped = history
+    timing.counts.update(snapshots=len(snapshots), episodes=len(grouped))
+    # Classification writes only top-level fields. Never retire the cached rows.
+    episodes = [row.copy() for row in grouped]
+    report = _episode_report(view, now, cohort, legacy, compact, end, snapshots, episodes, timing)
+    if fingerprint:
+        timing.start("cache_publish")
+        # A new scan may have won between the fingerprint and the history read.
+        key = history_key(end, snapshots)
+        cached = report, len(snapshots), len(grouped)
+        result = deepcopy(report)
+        _cache.publish(key, variant, (snapshots, grouped) if history is None else None, cached)
+        return result
+    return report
+
+
+def _episode_report(view, now, cohort, legacy, compact, end, snapshots, episodes, timing):
     timing.start("calendar")
     first = min((r["first_seen"] for r in episodes), default=end[:10])
     calendar = tracking_calendar(first, end[:10]) if episodes else []

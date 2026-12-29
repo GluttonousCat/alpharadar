@@ -21,6 +21,10 @@ from skills.trend.parent_context import (
 
 def dashboard(run_id=None, include_rows=True, *, min_numeric_score=None):
     snapshot = load_dashboard(run_id, include_rows, min_numeric_score=min_numeric_score)
+    if snapshot and isinstance((snapshot.get("metadata") or {}).get("config"), dict):
+        from skills.trend.digest import tracking_threshold
+
+        snapshot = {**snapshot, "metadata": {**snapshot["metadata"], "threshold": tracking_threshold(snapshot)}}
     if snapshot and run_id is None:
         from skills.trend.release_screen import VERSION
         snapshot = {**snapshot, "latest_rules_version": VERSION}

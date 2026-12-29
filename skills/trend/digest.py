@@ -27,10 +27,30 @@ class IncompleteChart(ValueError):
     """Published chart inputs do not cover the required cutoff or adjustment basis."""
 
 
-def score_threshold(config, minimum):
+def _score_rule(config, minimum, exclusive=False):
     if config.get("selection_mode") == MODE and minimum <= RESONANCE_MIN_SCORE:
-        return f"＞ {RESONANCE_MIN_SCORE:g}"
-    return f"≥ {minimum:g}"
+        return gt, RESONANCE_MIN_SCORE
+    return (gt if exclusive else ge), minimum
+
+
+_OPERATORS = {gt: "＞", ge: "≥"}
+
+
+def score_threshold(config, minimum):
+    compare, value = _score_rule(config, minimum)
+    return f"{_OPERATORS[compare]} {value:g}"
+
+
+def describe_threshold(compare, value, *, mode, scope, relation):
+    operator = _OPERATORS[compare]
+    strict = compare is gt
+    # Preserve the actual cutoff even for historical settings beyond :g precision.
+    number = str(value).removesuffix(".0")
+    comparison = "严格大于" if strict else "含临界分"
+    return {"operator": operator, "value": value, "precision": len(number.partition(".")[2]),
+            "strict": strict, "scope": scope,
+            "label": f"评分 {operator} {number} 分（{mode}，{comparison}）",
+            "relation": relation}
 
 
 def tracking_threshold(snapshot):
@@ -38,27 +58,17 @@ def tracking_threshold(snapshot):
     metadata = snapshot["metadata"]
     config = metadata["config"]
     minimum = metadata.get("tracking_min_score", 60.)
-    operator, _ = score_threshold(config, minimum).split()
-    strict = operator == "＞"
-    value = RESONANCE_MIN_SCORE if strict else minimum
-    # Preserve the actual cutoff even for historical settings beyond :g precision.
-    number = str(value).removesuffix(".0")
+    compare, value = _score_rule(config, minimum)
     mode = "正式共振模式" if config.get("selection_mode") == MODE else "快照规则"
-    comparison = "严格大于" if strict else "含临界分"
     scope = "观察候选和入场候选" if config.get("risk_setups") or config.get("fresh_reversal") else "入场候选"
-    return {"operator": operator, "value": value, "precision": len(number.partition(".")[2]),
-            "strict": strict, "scope": scope,
-            "label": f"评分 {operator} {number} 分（{mode}，{comparison}）",
-            "relation": f"跟踪池纳入达标的{scope}。"}
+    return describe_threshold(compare, value, mode=mode, scope=scope, relation=f"跟踪池纳入达标的{scope}。")
 
 
 def select_stocks(snapshot, minimum=None, observations=True, *, exclusive=False):
     cfg = snapshot["metadata"]["config"]
     if minimum is None:
         minimum = snapshot["metadata"].get("tracking_min_score", 60.)
-    if cfg.get("selection_mode") == MODE and minimum <= RESONANCE_MIN_SCORE:
-        minimum, exclusive = RESONANCE_MIN_SCORE, True
-    meets_threshold = gt if exclusive else ge
+    meets_threshold, minimum = _score_rule(cfg, minimum, exclusive)
     selected = []
     for row in snapshot["data"]:
         try:

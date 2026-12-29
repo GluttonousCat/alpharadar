@@ -5,6 +5,36 @@ from skills.trend import intraday
 from skills.trend.mtf import MtfConfig
 
 
+def test_intraday_threshold_matches_ranked_candidates(monkeypatch):
+    from tools.market import trend_data
+
+    rows = [{"ts_code": str(i), "score": score} for i, score in enumerate([77.49, 77.50, 77.51])]
+    monkeypatch.setattr(intraday, "intraday_report", lambda: {"data": rows, "statuses": {"candidate": 3}})
+    monkeypatch.setattr(intraday, "intraday_schedule", lambda: {})
+    monkeypatch.setattr(trend_data, "latest_half_probes", lambda: None)
+    result = intraday.dashboard()
+    assert result["data"] == [rows[2]] and result["statuses"] == {"candidate": 1, "filtered": 2}
+    rule = result["threshold"]
+    assert set(rule) == {"operator", "value", "precision", "strict", "scope", "label", "relation"}
+    assert rule["value"] == result["minimum_score"] == 77.5
+    assert rule["operator"] == "＞" and rule["strict"] and rule["precision"] == 1
+    assert rule["label"] == "评分 ＞ 77.5 分（盘中观察，严格大于）"
+    assert "盘中" in rule["relation"] and "盘后跟踪池" in rule["relation"]
+
+
+def test_intraday_empty_state_keeps_note_or_probes_and_describes_60f(monkeypatch):
+    from tools.market import trend_data
+
+    monkeypatch.setattr(intraday, "intraday_report", lambda: None)
+    monkeypatch.setattr(trend_data, "latest_half_probes", lambda: None)
+    empty = intraday.dashboard()
+    assert empty["as_of"] is None and not empty["data"] and "尚未发布" in empty["note"]
+    monkeypatch.setattr(trend_data, "latest_half_probes", lambda: {"run_id": "half"})
+    partial = intraday.dashboard()
+    assert partial["half_probes"] == {"run_id": "half"} and "note" not in partial
+    assert partial["threshold"] == empty["threshold"] and "60F" in empty["threshold"]["scope"]
+
+
 def inputs():
     daily = pd.DataFrame({"bar_end": pd.bdate_range(end="2026-11-16", periods=25) + pd.Timedelta(hours=15),
         "open": 20., "high": 21., "low": 19., "close": 20., "volume": 1_000_000.,
