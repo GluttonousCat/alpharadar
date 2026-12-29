@@ -53,7 +53,7 @@ def test_unread_scope_queues_ocr_only_for_pdfs_without_their_own_text(monkeypatc
         {"report_id": 2, "title": "乙", "file_path": str(text)},
         {"report_id": 3, "title": "丙", "file_path": str(tmp_path / "missing.pdf")},
     ])
-    pages = {str(stamped): ["知识星球：<账号>的研报圈"] * 3,
+    pages = {str(stamped): ["示例平台：示例研报圈"] * 3,
              str(text): ["正文" * 200 + f"第{i}页" for i in range(3)]}
     monkeypatch.setattr("tools.pdf.text.extract_text_pages", lambda path: pages[path])
     queued = []

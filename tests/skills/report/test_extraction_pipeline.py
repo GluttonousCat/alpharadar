@@ -322,7 +322,7 @@ def test_watermark_text_layer_routes_the_attachment_to_ocr(tmp_path, monkeypatch
 
     path = tmp_path / "scan.pdf"
     path.touch()
-    stamp = "知识星球：<账号>的研报圈"
+    stamp = "示例平台：示例研报圈"
     pages = [f"AHOEWGp5oUeWcW7NbPaQtRmMtRsMjMmNmNkPpNnN9PpOqPvPrRqMNZrRqM\n{stamp}", *([stamp] * 3)]
     monkeypatch.setattr(
         "skills.report.document.get_extractor",

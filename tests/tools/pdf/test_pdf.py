@@ -84,7 +84,7 @@ def test_is_image_pdf_false_for_text(tmp_path):
 
 
 def test_has_body_text_ignores_a_stamp_repeated_on_pages():
-    stamp = "知识星球：<账号>的研报圈"
+    stamp = "示例平台：示例研报圈"
     assert has_body_text([stamp] * 5) is False
     assert has_body_text(["AHOEWGp5oUeWcW7NbPaQtRmMtRsMjMmNmNkPpNnN9PpOqPvPrRqMNZrRqM", *([stamp] * 5)]) is False
     assert has_body_text([stamp, "正文" * 60]) is True   # one real page is enough
@@ -97,7 +97,7 @@ def test_is_image_pdf_true_for_stamp_only_text_layer(tmp_path):
     _make_image_pdf(p)
     with fitz.open(p) as doc:
         for page in doc:
-            page.insert_text((72, 96), "知识星球：<账号>的研报圈", fontname="china-s")
+            page.insert_text((72, 96), "示例平台：示例研报圈", fontname="china-s")
         doc.saveIncr()
     assert is_image_pdf(str(p)) is True
 

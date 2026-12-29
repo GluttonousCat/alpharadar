@@ -29,7 +29,7 @@ logger = get_logger(__name__)
 class ReportSkill(BaseSkill):
     name = "report"
     description = (
-        "研报分析: 解读知识星球研报 (A股/美股/港股/宏观/大宗商品), "
+        "研报分析: 解读已入库研报 (A股/美股/港股/宏观/大宗商品), "
         "提取标的/评级/盈利预测, 生成综合解读"
     )
 

@@ -9,7 +9,7 @@ fitz = pytest.importorskip("fitz")
 from tools.finance.report_extractor import ReportExtractor
 from tools.pdf import extract_text
 
-STAMP = "知识星球：<账号>的研报圈"
+STAMP = "示例平台：示例研报圈"
 
 
 def _make_stamped_pdf(path, pages=3):

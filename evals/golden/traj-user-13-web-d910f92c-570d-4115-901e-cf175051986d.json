@@ -1314,7 +1314,7 @@
         "matched_keyword": "铜价"
        },
        {
-        "org": "<账号>读研报",
+        "org": "",
         "title": "财经图集晚报",
         "market": "其他",
         "rating": null,
@@ -1426,7 +1426,7 @@
         "matched_keyword": "铜价"
        },
        {
-        "org": "<账号>读研报",
+        "org": "",
         "title": "财经图集晚报",
         "market": "其他",
         "rating": null,
@@ -2918,12 +2918,12 @@
       "passages": [
        {
         "page": 1,
-        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n[图表]\n公众号：<账号>读研报",
+        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n[图表]",
         "number": 1
        },
        {
         "page": 2,
-        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n来源：花旗2027年大宗商品市场年度展望 | 公众号：<账号>读研报\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n2026年，大宗商品市场经历了一轮剧烈的过山车行情。\n年初，黄金、铜等资产一度受到资金追捧，地缘冲突、通胀预期以及AI产业链投资热潮，共同推动大宗商品价格上涨。但进入下半年，随着全球风险偏好下降、美联储货币政策预期转向以及资金大规模撤离，整个大宗商品市场遭遇了猛烈抛售。\n黄金从高点大幅回落，铜价明显调整，原油、成品油、天然气也纷纷跌离年内高点。\n那么，经历这一轮调整之后，2027年大宗商品市场又将走向何方？\n近日，花旗发布了最新的《2027年大宗商品市场年度展望》。这份报告覆盖能源、贵金属、工业金属、农产品等多个领域，对未来一年的价格走势进行了系统分析。\n花旗最核心的判断是：短期内，地缘冲突和气候风险仍然可能引发市场剧烈波动，但随着霍尔木兹海峡逐步恢复正常、能源供应增加以及通胀压力缓解，2027年大宗商品市场最终可能迎来新的平静。\n具体来看，花旗认为：\n黄金：长期上涨逻辑依然存在，2027年有望重新获得资金青睐。\n白银：美联储转向宽松后，投资需求有望恢复，未来6—12个月目标价65美元/盎司。\n铜：AI数据中心、电网建设、机器人和新能源带来长期需求，2027年均价预计达到13000美元/吨。\n锡：库存处于低位，供应弹性不足，是花旗最看好的工业金属之一。\n原油：短期受地缘冲突支撑，但随着供应恢复，布伦特原油2027年均价预计回落至69美元/桶。\n农产品：厄尔尼诺、拉尼娜以及黑海出口受阻，可能带来多重供应冲击。\n值得注意的是，花旗认为，过去几个月全球大宗商品投机资金头寸市值减少超过1300亿美元，这是近十年来最剧烈的资金撤离之一。\n这意味着，市场经历了大规模去杠杆之后，一些商品的价格已经开始低估未来可能出现的供应风险。",
+        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n来源：花旗2027年大宗商品市场年度展望 |\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n2026年，大宗商品市场经历了一轮剧烈的过山车行情。\n年初，黄金、铜等资产一度受到资金追捧，地缘冲突、通胀预期以及AI产业链投资热潮，共同推动大宗商品价格上涨。但进入下半年，随着全球风险偏好下降、美联储货币政策预期转向以及资金大规模撤离，整个大宗商品市场遭遇了猛烈抛售。\n黄金从高点大幅回落，铜价明显调整，原油、成品油、天然气也纷纷跌离年内高点。\n那么，经历这一轮调整之后，2027年大宗商品市场又将走向何方？\n近日，花旗发布了最新的《2027年大宗商品市场年度展望》。这份报告覆盖能源、贵金属、工业金属、农产品等多个领域，对未来一年的价格走势进行了系统分析。\n花旗最核心的判断是：短期内，地缘冲突和气候风险仍然可能引发市场剧烈波动，但随着霍尔木兹海峡逐步恢复正常、能源供应增加以及通胀压力缓解，2027年大宗商品市场最终可能迎来新的平静。\n具体来看，花旗认为：\n黄金：长期上涨逻辑依然存在，2027年有望重新获得资金青睐。\n白银：美联储转向宽松后，投资需求有望恢复，未来6—12个月目标价65美元/盎司。\n铜：AI数据中心、电网建设、机器人和新能源带来长期需求，2027年均价预计达到13000美元/吨。\n锡：库存处于低位，供应弹性不足，是花旗最看好的工业金属之一。\n原油：短期受地缘冲突支撑，但随着供应恢复，布伦特原油2027年均价预计回落至69美元/桶。\n农产品：厄尔尼诺、拉尼娜以及黑海出口受阻，可能带来多重供应冲击。\n值得注意的是，花旗认为，过去几个月全球大宗商品投机资金头寸市值减少超过1300亿美元，这是近十年来最剧烈的资金撤离之一。\n这意味着，市场经历了大规模去杠杆之后，一些商品的价格已经开始低估未来可能出现的供应风险。",
         "number": 2
        },
        {
@@ -2948,7 +2948,7 @@
        },
        {
         "page": 9,
-        "text": "黄金受益于全球资产配置变化，铜受益于AI、电网和能源转型，锡则受益于低库存和供应弹性不足。\n## 第二，能源市场可能迎来新的供需再平衡。\n原油短期存在地缘风险溢价，但如果霍尔木兹海峡恢复正常，供应增加可能推动油价回落。天然气则面临全球LNG新增产能释放带来的压力。\n## 第三，农产品可能成为2027年容易被低估的方向。\n厄尔尼诺、拉尼娜、化肥成本上涨以及黑海出口风险，可能共同影响全球农产品供应。\n归根结底，花旗想表达的是：2027年的大宗商品市场，不再是所有品种一起涨跌的简单行情，而是供需分化越来越明显的一年。\n真正值得关注的，是那些长期需求仍在增长、库存偏低，同时供应又难以快速增加的品种。这或许才是下一轮大宗商品行情中，最值得挖掘的投资主线。\n[图表]\n微信扫码加入『<账号>的研报圈』\n公众号：<账号>读研报",
+        "text": "黄金受益于全球资产配置变化，铜受益于AI、电网和能源转型，锡则受益于低库存和供应弹性不足。\n## 第二，能源市场可能迎来新的供需再平衡。\n原油短期存在地缘风险溢价，但如果霍尔木兹海峡恢复正常，供应增加可能推动油价回落。天然气则面临全球LNG新增产能释放带来的压力。\n## 第三，农产品可能成为2027年容易被低估的方向。\n厄尔尼诺、拉尼娜、化肥成本上涨以及黑海出口风险，可能共同影响全球农产品供应。\n归根结底，花旗想表达的是：2027年的大宗商品市场，不再是所有品种一起涨跌的简单行情，而是供需分化越来越明显的一年。\n真正值得关注的，是那些长期需求仍在增长、库存偏低，同时供应又难以快速增加的品种。这或许才是下一轮大宗商品行情中，最值得挖掘的投资主线。\n[图表]",
         "number": 9
        }
       ],
@@ -2998,12 +2998,12 @@
       "passages": [
        {
         "page": 1,
-        "text": "## 摩根大通：2027年大宗商品衍生品展望，原油或跌向60美元，黄金波动率仍将维持高位\n[图表]\n公众号：<账号>读研报",
+        "text": "## 摩根大通：2027年大宗商品衍生品展望，原油或跌向60美元，黄金波动率仍将维持高位\n[图表]",
         "number": 1
        },
        {
         "page": 2,
-        "text": "## 摩根大通：2027年大宗商品衍生品展望，原油或跌向60美元，黄金波动率仍将维持高位\n来源：摩根大通2027年大宗商品衍生品展望报告 | 公众号：<账号>读研报\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n如果说2026年大宗商品市场最大的特点是什么，那就是一个字：波动。\n原油经历了地缘政治冲突带来的剧烈冲击，布伦特原油价格一度大幅上涨，期权市场的隐含波动率也随之飙升。黄金则经历了年初快速上涨、随后大幅回撤的过山车行情，投资者对黄金上涨和下跌的预期都发生了明显变化。\n那么，进入2027年，原油和黄金又将如何演绎？\n摩根大通在最新发布的《2027年大宗商品衍生品展望》中，重点分析了原油和黄金的波动率变化，并给出了2027年的交易思路。\n这份报告最值得关注的有三个核心结论：\n第一，原油市场正在从地缘政治冲击中逐步恢复。随着供应链恢复、霍尔木兹海峡运输逐渐正常化，原油市场的战争溢价有望消退。摩根大通预计，布伦特原油2027年上半年可能回落至75美元/桶，下半年进一步下探至60美元/桶。\n第二，黄金正在从单边上涨转向高波动震荡。近期黄金抛售推高了短期看跌期权的价格，但摩根大通认为，黄金的下行波动率已经明显偏贵，随着市场逐步企稳，这部分溢价可能回落。不过，黄金还没有真正回到低波动时代。\n第三，2027年原油和黄金的投资逻辑都在发生变化。原油的核心是地缘政治溢价消退和波动率正常化；黄金的核心则是高波动环境下的期权定价变化。市场不再只是判断涨跌，还需要关注价格波动本身带来的机会。\n下面我们具体拆解。\n## 一、原油：2027年战争溢价有望消退，布伦特或跌向60美元\n先看原油。\n2026年，全球原油市场经历了一轮非常剧烈的波动。\n年初，布伦特原油3个月平值隐含波动率还在30多的水平，但随着伊朗冲突爆发，市场对原油供应中断的担忧迅速升温。",
+        "text": "## 摩根大通：2027年大宗商品衍生品展望，原油或跌向60美元，黄金波动率仍将维持高位\n来源：摩根大通2027年大宗商品衍生品展望报告 |\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n如果说2026年大宗商品市场最大的特点是什么，那就是一个字：波动。\n原油经历了地缘政治冲突带来的剧烈冲击，布伦特原油价格一度大幅上涨，期权市场的隐含波动率也随之飙升。黄金则经历了年初快速上涨、随后大幅回撤的过山车行情，投资者对黄金上涨和下跌的预期都发生了明显变化。\n那么，进入2027年，原油和黄金又将如何演绎？\n摩根大通在最新发布的《2027年大宗商品衍生品展望》中，重点分析了原油和黄金的波动率变化，并给出了2027年的交易思路。\n这份报告最值得关注的有三个核心结论：\n第一，原油市场正在从地缘政治冲击中逐步恢复。随着供应链恢复、霍尔木兹海峡运输逐渐正常化，原油市场的战争溢价有望消退。摩根大通预计，布伦特原油2027年上半年可能回落至75美元/桶，下半年进一步下探至60美元/桶。\n第二，黄金正在从单边上涨转向高波动震荡。近期黄金抛售推高了短期看跌期权的价格，但摩根大通认为，黄金的下行波动率已经明显偏贵，随着市场逐步企稳，这部分溢价可能回落。不过，黄金还没有真正回到低波动时代。\n第三，2027年原油和黄金的投资逻辑都在发生变化。原油的核心是地缘政治溢价消退和波动率正常化；黄金的核心则是高波动环境下的期权定价变化。市场不再只是判断涨跌，还需要关注价格波动本身带来的机会。\n下面我们具体拆解。\n## 一、原油：2027年战争溢价有望消退，布伦特或跌向60美元\n先看原油。\n2026年，全球原油市场经历了一轮非常剧烈的波动。\n年初，布伦特原油3个月平值隐含波动率还在30多的水平，但随着伊朗冲突爆发，市场对原油供应中断的担忧迅速升温。",
         "number": 2
        },
        {
@@ -3023,7 +3023,7 @@
        },
        {
         "page": 8,
-        "text": "2026年地缘政治冲突大幅推高了原油价格和期权波动率，但如果全球供应恢复、霍尔木兹海峡运输逐渐正常化，原油市场就可能重新回到供需基本面定价。\n摩根大通预计，布伦特原油2027年上半年可能回落至75美元，下半年进一步向60美元靠近。\n对于黄金，核心逻辑是高波动环境延续。\n摩根大通并不认为黄金会立即恢复持续单边上涨，也不认为它会迅速回到低波动时代。\n近期黄金下跌已经推高了看跌期权价格，但如果金价逐渐企稳，这部分下行保护溢价就可能回落。\n因此，2027年黄金市场更值得关注的，是波动率和期权定价的变化。\n最后，用两句话概括摩根大通对2027年这两种核心大宗商品的判断：\n原油：地缘政治溢价逐渐消退，全球供需重新主导价格，布伦特下半年可能跌向60美元。\n黄金：单边上涨动能可能减弱，但高波动格局仍将延续，市场对下跌风险的过度定价反而可能创造新的交易机会。\n[图表]\n微信扫码加入『<账号>的研报圈』\n公众号：<账号>读研报",
+        "text": "2026年地缘政治冲突大幅推高了原油价格和期权波动率，但如果全球供应恢复、霍尔木兹海峡运输逐渐正常化，原油市场就可能重新回到供需基本面定价。\n摩根大通预计，布伦特原油2027年上半年可能回落至75美元，下半年进一步向60美元靠近。\n对于黄金，核心逻辑是高波动环境延续。\n摩根大通并不认为黄金会立即恢复持续单边上涨，也不认为它会迅速回到低波动时代。\n近期黄金下跌已经推高了看跌期权价格，但如果金价逐渐企稳，这部分下行保护溢价就可能回落。\n因此，2027年黄金市场更值得关注的，是波动率和期权定价的变化。\n最后，用两句话概括摩根大通对2027年这两种核心大宗商品的判断：\n原油：地缘政治溢价逐渐消退，全球供需重新主导价格，布伦特下半年可能跌向60美元。\n黄金：单边上涨动能可能减弱，但高波动格局仍将延续，市场对下跌风险的过度定价反而可能创造新的交易机会。\n[图表]",
         "number": 8
        }
       ],
@@ -3157,27 +3157,27 @@
        },
        {
         "page": 1,
-        "text": "See page 51 for analyst certification and important disclosures.\n\n知识星球：<账号>的研报圈",
+        "text": "See page 51 for analyst certification and important disclosures.\n",
         "number": 1
        },
        {
         "page": 4,
-        "text": "Dubravko Lakos-Bujas AC\n(1-212) 622-3601\ndubravko.lakos-bujas@jpmorgan.com\n\n每日获取更多外资投行研报\n加微信: <账号>\n\nGlobal Markets Strategy\n24 November 2026\n\nJ.P.Morgan\n\nA summary of our 2027 Outlook including business cycle, capex, earnings, volatility, sector and style positioning, and shareholder returns is outlined below:\n\n*   The recent Momentum unwind and broader positioning reset have improved the near-term risk-reward for equities. The AI cycle remains intact, with strong compute demand and rapid advances supporting another year of elevated investment.\n*   Our S&P 500 2027 PT of 8,200 (+13% upside) is based on above-trend EPS growth of ~17% y/y to $430 and a multiple re-rating from trough levels of ~17x to ~19x.\n*   Our US QMI (97%ile) points to continued expansion over the next 6-9 months, supported by resilient consumer spending and AI capex. The key 2027 risk is a more hawkish Fed, and while equities can absorb three hikes given the strong earnings anchor, further tightening would raise the odds of policy error.\n*   The capex up-cycle is well past its early stages. Hyperscaler capex is estimated to grow +97% y/y to ~$900B this year, and our analysts expect $1.7T in 2027 (+87% y/y) and ~$2T in 2028 (+19%), well above Street estimates of $1.4T for both years. The non-China supply chain is expected to deliver ~20GW of chip capacity in 2026, ~30GW in 2027 and >30GW in 2028. We estimate that every $100B of incremental capex adds ~$8-10 to S&P 500 EPS.\n*   Chip supply, power and regulation are the key risks to 2028. Hitting the 2028 figure depends on memory and leading-edge chip supply keeping pace and on behind-the-meter power scaling fast enough, including whether companies can supply their own power instead of relying on the grid. Greater regulatory friction at the federal and, potentially, state levels could also slow data center buildouts.\n*   ~67% of S&P 500 earnings growth in 2027 is expected to come from AI Upstream names. Hyperscalers are expected to contribute 14% but carry the heaviest cash flow burden. How investors weigh these two forces drove much of this year's dispersion and should shape the 2027 valuation debate.",
+        "text": "Dubravko Lakos-Bujas AC\n(1-212) 622-3601\ndubravko.lakos-bujas@jpmorgan.com\n\n\nGlobal Markets Strategy\n24 November 2026\n\nJ.P.Morgan\n\nA summary of our 2027 Outlook including business cycle, capex, earnings, volatility, sector and style positioning, and shareholder returns is outlined below:\n\n*   The recent Momentum unwind and broader positioning reset have improved the near-term risk-reward for equities. The AI cycle remains intact, with strong compute demand and rapid advances supporting another year of elevated investment.\n*   Our S&P 500 2027 PT of 8,200 (+13% upside) is based on above-trend EPS growth of ~17% y/y to $430 and a multiple re-rating from trough levels of ~17x to ~19x.\n*   Our US QMI (97%ile) points to continued expansion over the next 6-9 months, supported by resilient consumer spending and AI capex. The key 2027 risk is a more hawkish Fed, and while equities can absorb three hikes given the strong earnings anchor, further tightening would raise the odds of policy error.\n*   The capex up-cycle is well past its early stages. Hyperscaler capex is estimated to grow +97% y/y to ~$900B this year, and our analysts expect $1.7T in 2027 (+87% y/y) and ~$2T in 2028 (+19%), well above Street estimates of $1.4T for both years. The non-China supply chain is expected to deliver ~20GW of chip capacity in 2026, ~30GW in 2027 and >30GW in 2028. We estimate that every $100B of incremental capex adds ~$8-10 to S&P 500 EPS.\n*   Chip supply, power and regulation are the key risks to 2028. Hitting the 2028 figure depends on memory and leading-edge chip supply keeping pace and on behind-the-meter power scaling fast enough, including whether companies can supply their own power instead of relying on the grid. Greater regulatory friction at the federal and, potentially, state levels could also slow data center buildouts.\n*   ~67% of S&P 500 earnings growth in 2027 is expected to come from AI Upstream names. Hyperscalers are expected to contribute 14% but carry the heaviest cash flow burden. How investors weigh these two forces drove much of this year's dispersion and should shape the 2027 valuation debate.",
         "number": 4
        },
        {
         "page": 7,
-        "text": "Comparison of Momentum Unwind Episodes\nAs of Friday Close (11/20), y-axis: Crowding in Momentum, Arrows represent Start to End of Momentum Unwind\n[图表: 动量平仓周期对比]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\nS&P 500 Stock Concentration Has Moderated at a Fast Pace in Recent Weeks\n[图表: S&P 500股票集中度]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\nS&P 500 Earnings Concentration Is Still Near a Four-Decade High\n[图表: S&P 500盈利集中度]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\n知识星球：<账号>的研报圈\n7",
+        "text": "Comparison of Momentum Unwind Episodes\nAs of Friday Close (11/20), y-axis: Crowding in Momentum, Arrows represent Start to End of Momentum Unwind\n[图表: 动量平仓周期对比]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\nS&P 500 Stock Concentration Has Moderated at a Fast Pace in Recent Weeks\n[图表: S&P 500股票集中度]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\nS&P 500 Earnings Concentration Is Still Near a Four-Decade High\n[图表: S&P 500盈利集中度]\nSource: J.P. Morgan Equity Strategy & Quantitative Research.\n\n7",
         "number": 7
        },
        {
         "page": 15,
-        "text": "• **Balance sheet cash of ~$2.4T (ex-Financials).** S&P 500 companies maintained robust cash positions, with aggregate cash balances increasing 8% to ~$7.3T (~$2.4T ex-Financials). Technology and Communications hold the largest cash reserves outside of Financials, with $662B and $438B, respectively. Notably, the\n\n知识星球：<账号>的研报圈\n15",
+        "text": "• **Balance sheet cash of ~$2.4T (ex-Financials).** S&P 500 companies maintained robust cash positions, with aggregate cash balances increasing 8% to ~$7.3T (~$2.4T ex-Financials). Technology and Communications hold the largest cash reserves outside of Financials, with $662B and $438B, respectively. Notably, the\n\n15",
         "number": 15
        },
        {
         "page": 23,
-        "text": "Dubravko Lakos-Bujas AC\n(1-212) 622-3601\ndubravko.lakos-bujas@jpmorgan.com\n\n每日获取更多外资投行研报\n加微信：<账号>\nGlobal Markets Strategy\n24 November 2026\nJ.P.Morgan\n\nFigure 10: Change in Corporate Interest Expense in Rate Hike Cycles\nCumulative & change in nonfinancial corporate business net interest expense from Fed rate hikes\n\n[图表: Figure 10]\nY轴标签: Cumulative % Change in Non-Financial Corp. Net Int Exp from Fed Rate Hikes (Start of Cycle)\nX轴标签: Cumulative tightening (25 bps units from cycle start)\n图例: 1973-74, 1978-80, 1980, 1983-84, 1987-89, 1994-95, 1999-00, 2004-06, 2015-18, 2022-23\n\nSource: J.P. Morgan Global Equity Strategy and Quantitative Research, FRED, Bloomberg Finance L.P.\n\nFigure 11: S&P 500 Debt Schedule (ex. Financials)\n\n[图表: Figure 11]\n饼图数据: Fixed, 91.1%; Floating, 8.5%; Other, 0.4%\n柱状图 X轴年份: 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035, 2036, 2037, 2038, 2039, 2040, 2041, 2042, 2043+\n水印文字: 知识星球：<账号>的研报圈\n\nSource: J.P. Morgan Global Equity Strategy and Quantitative Research, Factset.\n\n23\n知识星球：<账号>的研报圈",
+        "text": "Dubravko Lakos-Bujas AC\n(1-212) 622-3601\ndubravko.lakos-bujas@jpmorgan.com\n\nGlobal Markets Strategy\n24 November 2026\nJ.P.Morgan\n\nFigure 10: Change in Corporate Interest Expense in Rate Hike Cycles\nCumulative & change in nonfinancial corporate business net interest expense from Fed rate hikes\n\n[图表: Figure 10]\nY轴标签: Cumulative % Change in Non-Financial Corp. Net Int Exp from Fed Rate Hikes (Start of Cycle)\nX轴标签: Cumulative tightening (25 bps units from cycle start)\n图例: 1973-74, 1978-80, 1980, 1983-84, 1987-89, 1994-95, 1999-00, 2004-06, 2015-18, 2022-23\n\nSource: J.P. Morgan Global Equity Strategy and Quantitative Research, FRED, Bloomberg Finance L.P.\n\nFigure 11: S&P 500 Debt Schedule (ex. Financials)\n\n[图表: Figure 11]\n饼图数据: Fixed, 91.1%; Floating, 8.5%; Other, 0.4%\n柱状图 X轴年份: 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035, 2036, 2037, 2038, 2039, 2040, 2041, 2042, 2043+\n\nSource: J.P. Morgan Global Equity Strategy and Quantitative Research, Factset.\n\n23",
         "number": 23
        }
       ],
@@ -3302,12 +3302,12 @@
        },
        {
         "page": 1,
-        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n[图表]\n公众号：<账号>读研报",
+        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n[图表]",
         "number": 1
        },
        {
         "page": 2,
-        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n来源：花旗2027年大宗商品市场年度展望 | 公众号：<账号>读研报\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n2026年，大宗商品市场经历了一轮剧烈的过山车行情。\n年初，黄金、铜等资产一度受到资金追捧，地缘冲突、通胀预期以及AI产业链投资热潮，共同推动大宗商品价格上涨。但进入下半年，随着全球风险偏好下降、美联储货币政策预期转向以及资金大规模撤离，整个大宗商品市场遭遇了猛烈抛售。\n黄金从高点大幅回落，铜价明显调整，原油、成品油、天然气也纷纷跌离年内高点。\n那么，经历这一轮调整之后，2027年大宗商品市场又将走向何方？\n近日，花旗发布了最新的《2027年大宗商品市场年度展望》。这份报告覆盖能源、贵金属、工业金属、农产品等多个领域，对未来一年的价格走势进行了系统分析。\n花旗最核心的判断是：短期内，地缘冲突和气候风险仍然可能引发市场剧烈波动，但随着霍尔木兹海峡逐步恢复正常、能源供应增加以及通胀压力缓解，2027年大宗商品市场最终可能迎来新的平静。\n具体来看，花旗认为：\n黄金：长期上涨逻辑依然存在，2027年有望重新获得资金青睐。\n白银：美联储转向宽松后，投资需求有望恢复，未来6—12个月目标价65美元/盎司。\n铜：AI数据中心、电网建设、机器人和新能源带来长期需求，2027年均价预计达到13000美元/吨。\n锡：库存处于低位，供应弹性不足，是花旗最看好的工业金属之一。\n原油：短期受地缘冲突支撑，但随着供应恢复，布伦特原油2027年均价预计回落至69美元/桶。\n农产品：厄尔尼诺、拉尼娜以及黑海出口受阻，可能带来多重供应冲击。\n值得注意的是，花旗认为，过去几个月全球大宗商品投机资金头寸市值减少超过1300亿美元，这是近十年来最剧烈的资金撤离之一。\n这意味着，市场经历了大规模去杠杆之后，一些商品的价格已经开始低估未来可能出现的供应风险。",
+        "text": "## 花旗：2027年大宗商品年度展望，黄金、铜、锡仍有上涨空间\n来源：花旗2027年大宗商品市场年度展望 |\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资决策请基于个人判断与风险承受能力。\n2026年，大宗商品市场经历了一轮剧烈的过山车行情。\n年初，黄金、铜等资产一度受到资金追捧，地缘冲突、通胀预期以及AI产业链投资热潮，共同推动大宗商品价格上涨。但进入下半年，随着全球风险偏好下降、美联储货币政策预期转向以及资金大规模撤离，整个大宗商品市场遭遇了猛烈抛售。\n黄金从高点大幅回落，铜价明显调整，原油、成品油、天然气也纷纷跌离年内高点。\n那么，经历这一轮调整之后，2027年大宗商品市场又将走向何方？\n近日，花旗发布了最新的《2027年大宗商品市场年度展望》。这份报告覆盖能源、贵金属、工业金属、农产品等多个领域，对未来一年的价格走势进行了系统分析。\n花旗最核心的判断是：短期内，地缘冲突和气候风险仍然可能引发市场剧烈波动，但随着霍尔木兹海峡逐步恢复正常、能源供应增加以及通胀压力缓解，2027年大宗商品市场最终可能迎来新的平静。\n具体来看，花旗认为：\n黄金：长期上涨逻辑依然存在，2027年有望重新获得资金青睐。\n白银：美联储转向宽松后，投资需求有望恢复，未来6—12个月目标价65美元/盎司。\n铜：AI数据中心、电网建设、机器人和新能源带来长期需求，2027年均价预计达到13000美元/吨。\n锡：库存处于低位，供应弹性不足，是花旗最看好的工业金属之一。\n原油：短期受地缘冲突支撑，但随着供应恢复，布伦特原油2027年均价预计回落至69美元/桶。\n农产品：厄尔尼诺、拉尼娜以及黑海出口受阻，可能带来多重供应冲击。\n值得注意的是，花旗认为，过去几个月全球大宗商品投机资金头寸市值减少超过1300亿美元，这是近十年来最剧烈的资金撤离之一。\n这意味着，市场经历了大规模去杠杆之后，一些商品的价格已经开始低估未来可能出现的供应风险。",
         "number": 2
        },
        {
@@ -3332,7 +3332,7 @@
        },
        {
         "page": 9,
-        "text": "黄金受益于全球资产配置变化，铜受益于AI、电网和能源转型，锡则受益于低库存和供应弹性不足。\n## 第二，能源市场可能迎来新的供需再平衡。\n原油短期存在地缘风险溢价，但如果霍尔木兹海峡恢复正常，供应增加可能推动油价回落。天然气则面临全球LNG新增产能释放带来的压力。\n## 第三，农产品可能成为2027年容易被低估的方向。\n厄尔尼诺、拉尼娜、化肥成本上涨以及黑海出口风险，可能共同影响全球农产品供应。\n归根结底，花旗想表达的是：2027年的大宗商品市场，不再是所有品种一起涨跌的简单行情，而是供需分化越来越明显的一年。\n真正值得关注的，是那些长期需求仍在增长、库存偏低，同时供应又难以快速增加的品种。这或许才是下一轮大宗商品行情中，最值得挖掘的投资主线。\n[图表]\n微信扫码加入『<账号>的研报圈』\n公众号：<账号>读研报",
+        "text": "黄金受益于全球资产配置变化，铜受益于AI、电网和能源转型，锡则受益于低库存和供应弹性不足。\n## 第二，能源市场可能迎来新的供需再平衡。\n原油短期存在地缘风险溢价，但如果霍尔木兹海峡恢复正常，供应增加可能推动油价回落。天然气则面临全球LNG新增产能释放带来的压力。\n## 第三，农产品可能成为2027年容易被低估的方向。\n厄尔尼诺、拉尼娜、化肥成本上涨以及黑海出口风险，可能共同影响全球农产品供应。\n归根结底，花旗想表达的是：2027年的大宗商品市场，不再是所有品种一起涨跌的简单行情，而是供需分化越来越明显的一年。\n真正值得关注的，是那些长期需求仍在增长、库存偏低，同时供应又难以快速增加的品种。这或许才是下一轮大宗商品行情中，最值得挖掘的投资主线。\n[图表]",
         "number": 9
        }
       ],
@@ -3382,12 +3382,12 @@
       "passages": [
        {
         "page": 1,
-        "text": "摩根大通：大宗商品市场正在\n发生巨变，创纪录资金撤离，\n黄金、铜、原油集体\n遭遇看跌平仓\n公众号：<账号>读研报",
+        "text": "摩根大通：大宗商品市场正在\n发生巨变，创纪录资金撤离，\n黄金、铜、原油集体\n遭遇看跌平仓",
         "number": 1
        },
        {
         "page": 2,
-        "text": "摩根大通：大宗商品市场正在发生巨变，创纪录资金撤离，\n黄金、铜、原油集体遭遇看跌平仓\n来源：摩根大通全球大宗商品持仓与资金流报告  | 公众号：<账号>读研报\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资\n决策请基于个人判断与风险承受能力。\n最近一段时间，大宗商品市场出现了一个值得关注的变化：不仅黄金、白银、铜等热门品种价格承\n压，连机构投资者的持仓也在快速下降。\n这究竟意味着什么？是大宗商品牛市已经结束，还是前期积累的大量获利盘正在集中撤退？\n摩根大通最新发布的全球大宗商品持仓与资金流报告，给出了一个值得重视的信号：全球大宗\n商品市场正在经历一轮明显的资金撤离，看跌性平仓已经开始，年内累计资金流出更是创下历\n史纪录。\n截至11月27日，摩根大通跟踪的全球大宗商品市场持仓总估值降至1.7万亿美元，单周减少约300亿\n美元，降幅达到2%。\n更值得注意的是，按照期货合约变化计算，当周大宗商品市场净流出资金达到256亿美元，而2026\n年以来累计资金流出已经达到2470亿美元，创下历史最高纪录。\n从具体品种来看，黄金、白银和铜是本轮资金撤离的主要对象，原油和天然气持仓也在下降。\n不过，市场并不是所有品种都在走弱。农产品市场持仓出现回升，低库存、天气风险和潜在贸易需\n求，正在为2027年的农产品行情提供新的支撑。\n摩根大通认为，未来大宗商品市场将出现明显分化：能源市场面临供应增加带来的价格压力，贵金\n属需要等待新的上涨催化剂，基本金属仍有进一步调整空间，而农产品的供应风险可能被市场低\n估。\n一、全球大宗商品资金创纪录流出，机构正在主动降低风险敞口\n先看整体数据。\n截至11月27日，全球大宗商品市场持仓总估值约为1.7万亿美元，周环比下降2%，减少约300亿美\n元。\n其中，天然气和黄金市场的持仓下降最为明显，而农产品市场持仓增加50亿美元，对整体下降形成\n了一定对冲。\n如果只看持仓规模，还不足以说明机构究竟是在主动撤资，还是因为价格下跌导致持仓估值缩水。",
+        "text": "摩根大通：大宗商品市场正在发生巨变，创纪录资金撤离，\n黄金、铜、原油集体遭遇看跌平仓\n来源：摩根大通全球大宗商品持仓与资金流报告  |\n特别声明：以下内容仅供行业交流与学习参考之用，不构成任何投资建议或商业决策依据。市场存在不确定性，投资\n决策请基于个人判断与风险承受能力。\n最近一段时间，大宗商品市场出现了一个值得关注的变化：不仅黄金、白银、铜等热门品种价格承\n压，连机构投资者的持仓也在快速下降。\n这究竟意味着什么？是大宗商品牛市已经结束，还是前期积累的大量获利盘正在集中撤退？\n摩根大通最新发布的全球大宗商品持仓与资金流报告，给出了一个值得重视的信号：全球大宗\n商品市场正在经历一轮明显的资金撤离，看跌性平仓已经开始，年内累计资金流出更是创下历\n史纪录。\n截至11月27日，摩根大通跟踪的全球大宗商品市场持仓总估值降至1.7万亿美元，单周减少约300亿\n美元，降幅达到2%。\n更值得注意的是，按照期货合约变化计算，当周大宗商品市场净流出资金达到256亿美元，而2026\n年以来累计资金流出已经达到2470亿美元，创下历史最高纪录。\n从具体品种来看，黄金、白银和铜是本轮资金撤离的主要对象，原油和天然气持仓也在下降。\n不过，市场并不是所有品种都在走弱。农产品市场持仓出现回升，低库存、天气风险和潜在贸易需\n求，正在为2027年的农产品行情提供新的支撑。\n摩根大通认为，未来大宗商品市场将出现明显分化：能源市场面临供应增加带来的价格压力，贵金\n属需要等待新的上涨催化剂，基本金属仍有进一步调整空间，而农产品的供应风险可能被市场低\n估。\n一、全球大宗商品资金创纪录流出，机构正在主动降低风险敞口\n先看整体数据。\n截至11月27日，全球大宗商品市场持仓总估值约为1.7万亿美元，周环比下降2%，减少约300亿美\n元。\n其中，天然气和黄金市场的持仓下降最为明显，而农产品市场持仓增加50亿美元，对整体下降形成\n了一定对冲。\n如果只看持仓规模，还不足以说明机构究竟是在主动撤资，还是因为价格下跌导致持仓估值缩水。",
         "number": 2
        },
        {
@@ -3417,7 +3417,7 @@
        },
        {
         "page": 8,
-        "text": "综合摩根大通这份报告，最值得关注的并不是单周资金流出了多少，而是全球大宗商品市场的投资\n逻辑正在发生变化。\n此前推动大宗商品上涨的部分资金正在撤离，黄金、白银和铜等热门品种都出现了明显的看跌性平\n仓。\n但资金撤离并不意味着所有商品都失去了上涨机会。不同品种的供需结构正在出现越来越明显的分\n化。\n黄金： 短期资金撤离明显，但摩根大通仍预计2027年第四季度金价有望回升至4500美元。\n白银： 受到贵金属整体资金流出的影响，但中期仍有望跟随黄金反弹，目标指向50美元中段。\n原油： 供应增长和市场过剩是主要压力，摩根大通预计2027年下半年布伦特油价将回落至每桶60美\n元高位。\n铜： 美国市场去库存可能消除此前积累的部分价格溢价，2027年上半年仍有调整压力，价格预计趋\n向11000美元/吨。\n铝： 印尼供应过剩预期仍是主要压力，铜价回落可能减轻部分成本端压力。\n农产品： 低库存、厄尔尼诺天气风险、化肥供应链以及潜在贸易需求，可能推动2027年上半年价格\n上涨。\n如果用一句话概括摩根大通的核心观点：\n2026年末，大宗商品市场正在经历一轮历史级别的资金撤离，但2027年的投资机会可能不在\n于追逐过去涨幅最大的品种，而在于寻找那些库存偏低、供应弹性不足、风险尚未被市场充分\n定价的商品。\n黄金和铜需要消化前期积累的仓位，原油需要面对供应增加，而农产品可能正在酝酿新的供应驱动\n行情。\n这或许才是这份报告真正值得关注的地方。\n微信扫码加入『<账号>的研报圈』\n公众号：<账号>读研报",
+        "text": "综合摩根大通这份报告，最值得关注的并不是单周资金流出了多少，而是全球大宗商品市场的投资\n逻辑正在发生变化。\n此前推动大宗商品上涨的部分资金正在撤离，黄金、白银和铜等热门品种都出现了明显的看跌性平\n仓。\n但资金撤离并不意味着所有商品都失去了上涨机会。不同品种的供需结构正在出现越来越明显的分\n化。\n黄金： 短期资金撤离明显，但摩根大通仍预计2027年第四季度金价有望回升至4500美元。\n白银： 受到贵金属整体资金流出的影响，但中期仍有望跟随黄金反弹，目标指向50美元中段。\n原油： 供应增长和市场过剩是主要压力，摩根大通预计2027年下半年布伦特油价将回落至每桶60美\n元高位。\n铜： 美国市场去库存可能消除此前积累的部分价格溢价，2027年上半年仍有调整压力，价格预计趋\n向11000美元/吨。\n铝： 印尼供应过剩预期仍是主要压力，铜价回落可能减轻部分成本端压力。\n农产品： 低库存、厄尔尼诺天气风险、化肥供应链以及潜在贸易需求，可能推动2027年上半年价格\n上涨。\n如果用一句话概括摩根大通的核心观点：\n2026年末，大宗商品市场正在经历一轮历史级别的资金撤离，但2027年的投资机会可能不在\n于追逐过去涨幅最大的品种，而在于寻找那些库存偏低、供应弹性不足、风险尚未被市场充分\n定价的商品。\n黄金和铜需要消化前期积累的仓位，原油需要面对供应增加，而农产品可能正在酝酿新的供应驱动\n行情。\n这或许才是这份报告真正值得关注的地方。",
         "number": 8
        }
       ],
