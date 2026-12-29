@@ -99,6 +99,12 @@ DB 实时角色校验）、`storage/pg.py`（PgClient 是上下文管理器，�
   ※ 接口一旦拒绝账号(401/403/405), tools/zsxq/pause.py 记下暂停, 采集/下载/手动操作全部不再发请求;
     cookie 更新、暂停到期或 python -m workflows.reports.fetch --resume 后恢复
   → 逐个附件同步入库、去重，按新 report_id 持久登记待解析任务；启动补抓检查最近一轮完成回执
+  ※ 转发渠道叠在每页上的顶部广告、右下署名、页面正中的斜排署名不是研报内容：下载后即从文件上去掉(tools/zsxq/overlays.py，只按位置和长相识别，
+    渠道的措辞只在 .env 的 ZSXQ_WORDING，仓库里不写名字；斜排署名按模板匹配找，模板 output/models/diagonal_mark.png 是部署资产、不进仓库，
+    python -m tools.zsxq.diagonal 重做)，版面解析读图前再把标记处遮白；
+    清理前先把原文件留一份在下载目录旁的 originals/(config.yaml zsxq.keep_originals / zsxq.originals_dir)，机主定时移到别的盘；
+    存量文件 python -m workflows.reports.clean_files(--source 从原件目录读)、已入库结果 clean_results(默认预演，--apply 才改写)。
+    见 docs/ops/report_marks.md
 北京时间 23:30 至次日 08:00 → 后台提取标题/机构/行业，核对正文观点与预测出处 (窗口定义在 core/offpeak.py)
   (offpeak_processing.workers 个任务并行, 当前 32——2026-12-24 由 10 调高，自建模型可同时接 128 路请求；后台模型调用的限流/连接/服务端错误在窗口内退避重试)
   → 约九成 PDF 是图片型：分析前先做版面解析(DocLayout-YOLO Universal 按页分块排序; 文本层出字, 视觉模型只读没有文本层的块;
@@ -159,6 +165,7 @@ vLLM 只认 `chat_template_kwargs` 里的思考开关，由全局 `llm.thinking_
 | LLM 提取词表漂移 | market/region 必须词表约束+旧值归一化映射 |
 | LLM 输出语言漂移（英文原版→英文输出） | prompt 显式约束「所有文本字段一律简体中文，原文英文必须翻译」 |
 | 中文版研报与原版重复 | 下载/入库层过滤 `is_chinese_translated`（保留英文原版，无原版时中文版顶上） |
+| 改写已入库的研报文件 | 文件大小是两处身份依据（下载记录判「是否已下过」、`fin.report_parse.file_size` 判「解析是否作数」），改写后必须同步登记新大小；清理解析结果用 `replace_pages`，不要用会刷新 `created_at` 的 `save_parse`（结构化文档会集体被判过期重做） |
 | 地区敏感词 | 文档一律用代号 **TW / HK**（如 TW股/HK股），不用全称 |
 | zip 对齐错配 | 多源数据按键(dict)匹配，绝不按位置 zip（range_trading 回测曾全错） |
 | 走平均线换复权基准后信号翻转 | 斜率/均线贴合比较使用按ATR缩放的微小数值容差；覆盖前复权展示与首因子回测基准的一致性，不能把1ULP误差当趋势 |
@@ -204,6 +211,7 @@ vLLM 只认 `chat_template_kwargs` 里的思考开关，由全局 `llm.thinking_
 | 股票看板与趋势筛票 | [docs/frontend/stock_dashboard.md](docs/frontend/stock_dashboard.md) | 60F/日K趋势回调与阴跌砸坑反弹/独立截止/全池快照/可解释条件；不宣称已验证收益 |
 | 量化策略与回测 | [docs/agents/quant_backtesting.md](docs/agents/quant_backtesting.md) | 注册策略/真实限价/T+1资金组合/2026样本内研究/固定名单偏差与实际已知名单对照 |
 | 研报中心与早报 | [docs/frontend/reports.md](docs/frontend/reports.md) | 研报解析与去重、出处核对、AI 分析弹窗、07:30 观点邮件；版面解析与结构化 v1.1（金标评测 `python -m evals.report_structure_eval`） |
+| 研报转发水印与广告去除 | [docs/ops/report_marks.md](docs/ops/report_marks.md) | 三处标记按位置/长相/模板识别、下载即清、读图前遮白；措辞在 .env；存量文件(--source 从原件读)与已入库结果的清理命令（默认预演） |
 | 运行观测 | [docs/frontend/monitor.md](docs/frontend/monitor.md) | 后台采集阶段/跨进程任务历史/日志筛选脱敏/Agent监控，仅管理员 |
 | 前端框架 | [docs/frontend/framework_theme.md](docs/frontend/framework_theme.md) | 品牌/日间主题/桌面入口 |
 | 模型体系 | [docs/agents/llm_models.md](docs/agents/llm_models.md) | 用途路由/两个模型的坑 |

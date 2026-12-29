@@ -212,6 +212,14 @@ def extracted_attachments():
         )
 
 
+def pdf_files():
+    """Every report read from a PDF file, with where the file is, newest first."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT report_id, file_path FROM fin.report_meta "
+            f"WHERE {_REPORT_SOURCE} AND file_path ~* '\\.pdf$' ORDER BY report_id DESC")
+
+
 def file_name_source(report_id):
     """What the file-name pass reads: the name and the fields it fills in."""
     with PgClient(read_only=True) as pg:
@@ -244,3 +252,21 @@ def save_file_meta(report_id, fields):
             (fields["title"], fields["org_name"], fields["target"], fields["industry"],
              fields["region"], fields["market"], int(report_id)),
         )
+
+
+def analyses_matching(marks):
+    """Reports whose stored analysis, or the institution or author it was given, carries
+    text matching ``marks``, oldest first."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT report_id, analysis_json, org_name, author FROM fin.report_meta "
+            "WHERE analysis_json ~ %s OR org_name ~ %s OR author ~ %s ORDER BY report_id",
+            (marks, marks, marks))
+
+
+def save_analysis(report_id, analysis_json, org_name, author):
+    """Replace a report's stored analysis and the institution and author it was given."""
+    with PgClient() as pg:
+        return pg.execute(
+            "UPDATE fin.report_meta SET analysis_json=%s, org_name=%s, author=%s WHERE report_id=%s",
+            (analysis_json, org_name, author, report_id))

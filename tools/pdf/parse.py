@@ -89,10 +89,12 @@ class Parsed:
         return "\n".join(out)
 
 
-def parse_pdf(path, detect, *, readers=None, done=(), on_page=None) -> Parsed | None:
+def parse_pdf(path, detect, *, readers=None, done=(), on_page=None, cover=None) -> Parsed | None:
     """Parse every page outside ``done``, handing each to ``on_page`` as it completes so a
     caller can keep progress across an interrupted run. ``detect`` maps a rendered page
-    and its zoom to regions (tools.pdf.layout.detect_image). None when the file cannot open."""
+    and its zoom to regions (tools.pdf.layout.detect_image). ``cover`` gives the rectangles
+    of a page, as PyMuPDF has it open, that are to be blanked before anything reads the
+    page: where a forwarding channel printed its marks. None when the file cannot open."""
     import fitz
 
     readers = readers or {}
@@ -105,20 +107,24 @@ def parse_pdf(path, detect, *, readers=None, done=(), on_page=None) -> Parsed | 
         logger.warning(f"PDF 无法打开 {path}: {e}")
         return None
     todo = [number for number in range(count) if number + 1 not in set(done)]
-    detected, heights = [], []
+    detected, covered, heights = [], [], []
     for number in todo:
         # Reopened per page: MuPDF is locked only while it works, never across a model call.
         with FITZ_LOCK, fitz.open(path) as doc:
+            blanked = cover(doc[number]) if cover else []
+            _blank_out(doc[number], blanked)
             pix = doc[number].get_pixmap(dpi=DPI)
             zoom, height = pix.width / doc[number].rect.width, doc[number].rect.height
         image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         detected.append(detect(image, zoom))
+        covered.append(blanked)
         heights.append(height)
     running = _running(detected, heights)
     parsed = Parsed([], count)
-    for regions, number in zip(detected, todo):
+    for regions, blanked, number in zip(detected, covered, todo):
         with FITZ_LOCK, fitz.open(path) as doc:
-            work = _page(doc[number], regions, running.pop(0), stamps, textless[number])
+            _blank_out(doc[number], blanked)
+            work = _page(doc[number], regions, running.pop(0), stamps, textless[number], blanked)
         _fill(work, readers)
         _unrepeat(work)
         for order, block in enumerate(work["blocks"], 1):
@@ -131,7 +137,21 @@ def parse_pdf(path, detect, *, readers=None, done=(), on_page=None) -> Parsed | 
     return parsed
 
 
-def _page(page, regions, repeated, stamps, textless) -> dict:
+def _blank_out(page, rects) -> None:
+    """Cover rectangles of an open page in white. Nothing is saved: it is what the next
+    rendering of the page shows, there for the detector and for whoever reads a crop."""
+    import fitz
+    for rect in rects:
+        page.draw_rect(rect, color=None, fill=(1, 1, 1), width=0)
+
+
+def _covered(box, rects) -> bool:
+    """Whether the middle of a box lies in one of the rectangles."""
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(r[0] <= x <= r[2] and r[1] <= y <= r[3] for r in rects)
+
+
+def _page(page, regions, repeated, stamps, textless, blank=()) -> dict:
     """Blocks of one page in reading order plus the crops a reader is needed for. The first
     page keeps what repeats elsewhere: its header and title are the document's own."""
     # A line found outside every block is page furniture when it sits in the strip of a header or a footer.
@@ -139,7 +159,7 @@ def _page(page, regions, repeated, stamps, textless) -> dict:
              if r.kind in FURNITURE and (page.number or r.kind != "header")]
     keep = [r for r, again in zip(regions, repeated) if not again or page.number == 0]
     regions = _containers(reading_order(_merge(keep)), textless)
-    lines = _lines(page, stamps)
+    lines = [line for line in _lines(page, stamps) if not _covered(line[0], blank)]
     owners = _owners(regions, lines)
     stray = [line for line, owner in zip(lines, owners) if owner is None and not _furniture(line, bands)]
     if stray:

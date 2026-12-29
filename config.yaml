@@ -57,6 +57,9 @@ zsxq:
   download_since: "2026-10-01T00:00:00.000+0800"
                                    # Files listed before this are neither downloaded nor retried: the owner moves files
                                    # that old to other storage and has yet to decide about them. Empty takes everything.
+  keep_originals: true              # Every download is kept as it was downloaded, in "originals" beside the download
+                                    # directory, before its marks are taken off; the owner moves them to other storage.
+  # originals_dir: "D:/alpharadar_originals"   # Where to keep them instead; empty is the folder beside the downloads.
 
 # Collection times in Asia/Shanghai.
 zsxq_schedule:

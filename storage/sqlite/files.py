@@ -52,7 +52,8 @@ class FilesDatabase(BaseDatabase):
 
         # A database created before a column existed gets it here.
         present = {row[1] for row in self.cursor.execute("PRAGMA table_info(files)")}
-        for column, definition in (("fail_count", "INTEGER DEFAULT 0"), ("last_error", "TEXT")):
+        for column, definition in (("fail_count", "INTEGER DEFAULT 0"), ("last_error", "TEXT"),
+                                   ("local_size", "INTEGER")):
             if column not in present:
                 self.cursor.execute(f"ALTER TABLE files ADD COLUMN {column} {definition}")
         # How often a file has been asked for again on one day, see set_ask_again
@@ -121,8 +122,10 @@ class FilesDatabase(BaseDatabase):
             due.append(row[:5])
         return due[:limit]
 
-    def update_status(self, file_id: int, status: str, local_path: str = None, error: str = None):
-        """Update the download status; a failure keeps its reason"""
+    def update_status(self, file_id: int, status: str, local_path: str = None, error: str = None,
+                      local_size: int = None):
+        """Update the download status; a failure keeps its reason. ``local_size`` is the
+        size the file has on disk when it is not the size it was listed at."""
         if status == 'failed':
             self.cursor.execute('''
                 UPDATE files SET download_status='failed',
@@ -136,9 +139,9 @@ class FilesDatabase(BaseDatabase):
         if local_path:
             self.cursor.execute('''
                 UPDATE files
-                SET download_status = ?, local_path = ?, download_time = CURRENT_TIMESTAMP
+                SET download_status = ?, local_path = ?, download_time = CURRENT_TIMESTAMP, local_size = ?
                 WHERE file_id = ?
-            ''', (status, local_path, file_id))
+            ''', (status, local_path, local_size, file_id))
         else:
             self.cursor.execute('''
                 UPDATE files
@@ -159,6 +162,25 @@ class FilesDatabase(BaseDatabase):
         ''', (reason, day, day, file_id, day, limit))
         self.conn.commit()
         return self.cursor.rowcount > 0
+
+    def listed_size(self, path: str, on_disk: int) -> Optional[int]:
+        """The size the file at ``path`` was listed at, when a completed record holds it
+        at ``on_disk`` as the size it has now; None when no record does."""
+        self.cursor.execute('''
+            SELECT size FROM files
+            WHERE local_path = ? AND local_size = ? AND download_status = 'completed'
+            LIMIT 1
+        ''', (path, on_disk))
+        row = self.cursor.fetchone()
+        return row[0] if row else None
+
+    def note_local_size(self, path: str, local_size: int):
+        """Say of every completed record holding the file at ``path`` what size it is on
+        disk, after a change made to the file itself."""
+        self.cursor.execute(
+            "UPDATE files SET local_size = ? WHERE local_path = ? AND download_status = 'completed'",
+            (local_size, path))
+        self.conn.commit()
 
     def count_by_status(self, status: str) -> int:
         """Number of files in one download status"""

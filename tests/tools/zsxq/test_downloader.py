@@ -481,3 +481,98 @@ def test_the_download_of_a_day_is_counted_by_when_it_ended(downloader_):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     assert db.downloaded_since(now) == 0
     assert db.downloaded_since(now - timedelta(hours=25)) == 1
+
+
+def _shorten(path, apply=False):
+    """Stand-in for taking the marks off: what is left of the file is shorter than it was."""
+    with open(path, "r+b") as f:
+        f.truncate(60)
+    return {"pages": 1, "changed": 2, "advertisement": 1, "name": 1, "diagonal": 0, "wording": 0}
+
+
+def test_a_cleaned_download_is_still_known_for_its_file(downloader_, monkeypatch):
+    db = downloader_.db
+    db.add_file(1, None, "a.pdf", 100)
+    db.add_file(2, None, "a.pdf", 100)            # the same file listed a second time
+    db.commit()
+    original = downloader_.download_file
+
+    def download(info):
+        _write(downloader_._local_path(1, "a.pdf", 100), 100)
+        return None
+
+    monkeypatch.setattr(downloader_, "download_file", download)
+    monkeypatch.setattr(downloader, "clean_pdf", _shorten)
+    assert downloader_.download_pending(max_files=1) == {"total": 1, "success": 1, "failed": 0}
+    path = db.get_file_by_id(1)["local_path"]
+    assert (db.get_file_by_id(1)["size"], db.get_file_by_id(1)["local_size"]) == (100, 60)
+    assert downloader_.requeue_replaced() == 0    # shorter on disk, but not another file under the name
+    monkeypatch.setattr(downloader_, "download_file", original)
+    monkeypatch.setattr(downloader_, "get_download_url", lambda file_id: pytest.fail("asked for a file it has"))
+    assert downloader_.download_pending(max_files=1) == {"total": 1, "success": 1, "failed": 0}
+    assert (db.get_file_by_id(2)["local_path"], db.get_file_by_id(2)["local_size"]) == (path, 60)
+    assert downloader_._local_path(3, "a.pdf", 200).endswith("3_a.pdf")     # another file of that name
+
+
+def test_another_file_under_the_name_is_still_seen_after_a_cleaned_download(downloader_):
+    db = downloader_.db
+    db.add_file(1, None, "a.pdf", 100)
+    db.commit()
+    path = _write(downloader_._local_path(1, "a.pdf", 100), 100)
+    _shorten(path)
+    db.update_status(1, "completed", path, local_size=downloader_._rewritten(path, 100))
+    assert db.get_file_by_id(1)["local_size"] == 60 and downloader_.requeue_replaced() == 0
+    _write(path, 80)                              # a same-name download wrote over it
+    assert downloader_.requeue_replaced() == 1
+
+
+def test_cleaning_is_for_pdfs_and_keeps_the_download_when_it_cannot_be_done(downloader_, monkeypatch):
+    pdf = _write(os.path.join(downloader_.download_dir, "a.pdf"), 30)
+    docx = _write(os.path.join(downloader_.download_dir, "a.docx"), 30)
+    asked = []
+
+    def clean(path, apply=False):
+        asked.append(path)
+        raise ValueError("not a PDF")
+
+    monkeypatch.setattr(downloader, "clean_pdf", clean)
+    downloader_._clean(docx)
+    downloader_._clean(pdf)
+    assert asked == [pdf] and os.path.getsize(pdf) == 30
+
+
+def test_the_file_as_it_was_downloaded_is_kept_beside_the_cleaned_one(downloader_, monkeypatch):
+    pdf = _write(os.path.join(downloader_.download_dir, "a.pdf"), 100)
+    monkeypatch.setattr(downloader, "clean_pdf", _shorten)
+    downloader_._clean(pdf)
+    kept = os.path.join(downloader_.originals_dir, "a.pdf")
+    assert os.path.getsize(pdf) == 60 and os.path.getsize(kept) == 100      # the cleaned one to download, the original beside
+
+
+def test_no_original_is_kept_for_a_file_nothing_was_taken_off_of_and_the_file_is_cleaned_when_it_cannot_be_kept(downloader_, monkeypatch):
+    plain = _write(os.path.join(downloader_.download_dir, "b.pdf"), 100)
+    monkeypatch.setattr(downloader, "clean_pdf", lambda path, apply=False: {"changed": 0})
+    downloader_._clean(plain)
+    assert os.listdir(downloader_.originals_dir) == []                     # nothing was done to it: it is the original
+    marked = _write(os.path.join(downloader_.download_dir, "c.pdf"), 100)
+    monkeypatch.setattr(downloader, "clean_pdf", _shorten)
+
+    def no_room(one, other):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(downloader.shutil, "copy2", no_room)
+    downloader_._clean(marked)
+    assert os.path.getsize(marked) == 60                                   # cleaned all the same: nobody is to see the marks
+
+
+def test_a_download_that_carried_marks_is_said_by_kind_and_one_that_carried_none_is_not(downloader_, monkeypatch):
+    pdf = _write(os.path.join(downloader_.download_dir, "a.pdf"), 30)
+    plain = _write(os.path.join(downloader_.download_dir, "b.pdf"), 30)
+    marks = {pdf: {"changed": 2, "advertisement": 1, "name": 1, "diagonal": 1, "wording": 1}, plain: {"changed": 0}}
+    monkeypatch.setattr(downloader, "clean_pdf", lambda path, apply=False: marks[path])
+    lines = []
+    monkeypatch.setattr(downloader_, "log", lines.append)
+    downloader_._clean(pdf)
+    downloader_._clean(plain)
+    assert len(lines) == 1 and "广告 1 页" in lines[0] and "署名 1 页" in lines[0] and "斜排署名 1 页" in lines[0]
+    assert "文字层 1 页" in lines[0]

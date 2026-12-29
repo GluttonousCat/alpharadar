@@ -52,6 +52,7 @@ docs/
 | 改研报展示、附件去重、观点归属与原文核对、预测表头校验、存量升级或每日 07:30 研报邮件 | [frontend/reports.md](frontend/reports.md) |
 | 换 LLM 模型 | [agents/llm_models.md](agents/llm_models.md) |
 | 处理扫描件 PDF | [frontend/reports.md](frontend/reports.md)（版面解析与视觉 OCR 后台队列） |
+| 去掉研报上的转发广告与署名（下载即清、读图前遮白、存量文件与入库结果的清理命令） | [ops/report_marks.md](ops/report_marks.md) |
 | 加/改产业链Beta、个股Alpha Skill | [agents/chain_beta_skill.md](agents/chain_beta_skill.md) |
 | 改年报披露项提取 (items/sections) | [agents/profile_extraction_handoff.md](agents/profile_extraction_handoff.md) |
 | 实现年报存储/向量召回 | [agents/annual_storage.md](agents/annual_storage.md) |

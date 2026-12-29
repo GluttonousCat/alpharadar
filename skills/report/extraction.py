@@ -21,6 +21,8 @@ _OVERVIEW_FIELDS = (
     "market", "ts_codes", "symbols", "company_names", "commodities", "report_type",
     "org_name", "author", "publish_date", "tags",
 )
+# The line a short cover signs itself with: an account's name at the end of the page.
+_SIGNATURE = re.compile(r"(?:^|\n)公众号[：:]\s*([^\s\n][^\n]{0,39})\s*$")
 SPEAKERS = {
     "broker": "券商", "management": "公司管理层", "survey": "调查受访者",
     "third_party": "第三方", "unknown": "归属待核实",
@@ -408,20 +410,40 @@ def _parse_object(raw):
     return data
 
 
+def _account(text):
+    """The name a page signs itself with, when it closes with an account's signature line."""
+    found = _SIGNATURE.search(text or "")
+    return found[1].strip() if found else None
+
+
+def _unsigned(text):
+    """The text of a page without the signature line it ends with."""
+    return _SIGNATURE.sub("", text).rstrip()
+
+
+def _without_account(fields, account):
+    """The account that forwards a report is neither the institution nor the author of
+    what it forwards: its name is left out of both rather than passed off as either."""
+    if not account:
+        return fields
+    return {key: ("" if key in ("org_name", "author") and account in value else value)
+            for key, value in fields.items()}
+
+
 def analyze_document(document, title, llm, *, streaming=False):
     """Yield progress and one verified analysis; unchecked model text stays internal."""
     document, disclosures_from = cut_disclosures(document)
     batches = extraction_batches(document)
     if not batches:
         raise InvalidExtraction("研报没有可分析的正文")
-    # The feed's short, signed commentary covers differ from the distribution
-    # watermark on broker originals. Match only an actual first page.
+    # A short first page ending with a 公众号 signature line is third-party
+    # commentary, not a broker original, whatever the account. Match only an
+    # actual first page.
     first = document.segments[0]
-    signed_cover = first.page == 1 and len(first.text) < 500 and bool(
-        re.search(r"(?:^|\n)公众号[：:]\s*<账号>读研报\s*$", first.text)
-    )
+    signed_cover = first.page == 1 and len(first.text) < 500 and bool(_SIGNATURE.search(first.text))
     material = "commentary" if signed_cover else "unknown"
-    material_source = ({"segment": first.number, "page": 1, "quote": first.text.strip()[-360:]}
+    account = _account(first.text) if signed_cover else None
+    material_source = ({"segment": first.number, "page": 1, "quote": _unsigned(first.text.strip())[-360:]}
                        if signed_cover else None)
     parts, forecasts, evidence = [], [], []
     forecast_excerpts = []
@@ -442,6 +464,7 @@ def analyze_document(document, title, llm, *, streaming=False):
                 kind = item.get("type")
                 if kind in ("original", "commentary") and source["segment"] == first.number and first.page in (None, 1):
                     material, material_source = kind, source
+                    account = account or (_account(source["quote"]) if kind == "commentary" else None)
 
         rating = clean_text(data.get("rating"), 12)
         if material == "original" and rating and rating != "无":
@@ -511,6 +534,7 @@ def analyze_document(document, title, llm, *, streaming=False):
         prompt = REPORT_REDUCE_PROMPT.format(title=title, parts=json.dumps(parts, ensure_ascii=False))
         raw = "".join(llm.stream(prompt)) if streaming else llm.invoke(prompt)
         combined = _overview(_parse_object(raw))
+    combined = _without_account(combined, account)
 
     analyzed = [segment for batch in batches for segment in batch]
     missing = sorted(set(document.missing_pages) | (

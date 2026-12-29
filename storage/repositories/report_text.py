@@ -74,3 +74,34 @@ def report_body(report_id):
             "SELECT title, content_text FROM fin.report_meta WHERE report_id=%s",
             (report_id,),
         )
+
+
+def bodies_matching(marks):
+    """Reports whose stored body carries text matching ``marks``, oldest first."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT report_id, content_text FROM fin.report_meta WHERE content_text ~ %s ORDER BY report_id",
+            (marks,))
+
+
+def translations_matching(marks):
+    """Reports whose stored translation carries text matching ``marks``, oldest first."""
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT report_id, content_text_cn FROM fin.report_meta WHERE content_text_cn ~ %s ORDER BY report_id",
+            (marks,))
+
+
+def save_body(report_id, text):
+    """Replace a report's stored body; its state is not touched."""
+    with PgClient() as pg:
+        return pg.execute(
+            "UPDATE fin.report_meta SET content_text=%s, content_chars=%s WHERE report_id=%s",
+            (text, len(text), report_id))
+
+
+def save_translation_again(report_id, text):
+    """Replace a report's stored translation; its state is not touched."""
+    with PgClient() as pg:
+        return pg.execute(
+            "UPDATE fin.report_meta SET content_text_cn=%s WHERE report_id=%s", (text, report_id))

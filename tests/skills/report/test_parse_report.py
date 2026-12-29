@@ -32,8 +32,8 @@ def _arrange(monkeypatch, tmp_path, *, kept=None, body="old body", outcome="pars
     spy = Mock()
     spy.parsed = Parsed(pages or [_page(1), _page(2)], 2)
 
-    def parse_pdf(path, detect, *, readers, done, on_page):
-        spy(path=path, detect=detect, readers=readers, done=done)
+    def parse_pdf(path, detect, *, readers, done, on_page, cover=None):
+        spy(path=path, detect=detect, readers=readers, done=done, cover=cover)
         for page in spy.parsed.pages if outcome != "nothing" else []:
             if page["page"] not in done:
                 if read_page:
@@ -82,6 +82,8 @@ def test_a_parse_of_another_file_is_made_again(monkeypatch, tmp_path):
                                                   "file_size": path.stat().st_size + 1}
     assert parse.parse_report(7) is True
     assert spy.call_args.kwargs["done"] == set()
+    # The page is read with wherever the forwarding channel printed its marks blanked.
+    assert spy.call_args.kwargs["cover"] is parse.covered
 
 
 def test_a_parse_stored_by_another_version_of_the_parser_is_made_again(monkeypatch, tmp_path):

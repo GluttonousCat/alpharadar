@@ -369,7 +369,7 @@ curl -X POST "http://localhost:9001/crawl/latest" -H "Content-Type: application/
 | 6 | 同步水位按 `total` 累加 | `scripts/sync_zxsq_to_pg.py` | 有 `continue` 跳过时会死循环 | 按实际最大主键推进 |
 | 7 | 话题附件不入库 | `storage/sqlite/topics.py` | 话题 JSON 里的 `talk.files` 丢失 | 新增 `topic_files` 表 + `import_topic_files` |
 | 8 | 短内容/无文本话题误入库 | `scripts/sync_zxsq_to_pg.py` | 70+ 条 `content_chars=0` 垃圾数据 | 准入过滤（正文 ≥30 字） |
-| 9 | 扫描件的水印文字层被当成正文 | `tools/pdf/text.py`、`skills/report/document.py`、`tools/finance/report_extractor.py` | 每页只有「知识星球：<账号>的研报圈」的扫描件不进 OCR，分析拿到的全是水印；35 篇被标 `failed`（22 篇）或存了无效分析（13 篇） | 新增 `has_body_text`：忽略跨页重复的行，任一页自有文字不足 100 字即视为无正文，三处入口统一走 OCR |
+| 9 | 扫描件的水印文字层被当成正文 | `tools/pdf/text.py`、`skills/report/document.py`、`tools/finance/report_extractor.py` | 每页只有「转发渠道的署名」的扫描件不进 OCR，分析拿到的全是水印；35 篇被标 `failed`（22 篇）或存了无效分析（13 篇） | 新增 `has_body_text`：忽略跨页重复的行，任一页自有文字不足 100 字即视为无正文，三处入口统一走 OCR |
 | 10 | 磁盘文件名只用清洗后的原名 | `tools/zsxq/downloader.py` | 清洗会丢标点，不同附件同名时后下载的覆盖先下载的；27 条记录的磁盘文件已是另一份文档 | 同名但大小不同时存为 `{file_id}_{原名}`；每轮开始把文件已被替换的完成记录重新标失败，由重试重下 |
 | 11 | 下载失败 6 次即永久放弃 | `storage/sqlite/files.py`、`tools/zsxq/downloader.py`、`workflows/reports/fetch.py` | 重试先重置为 pending 再排到积压末尾，实际轮不到；失败原因不落日志；60 篇被放弃 | 按时间退避（1 小时起逐次翻倍，7 天封顶）直接重试；失败原因写进记录的 `last_error` 和 `tools.log`；`fail_count` 补进建表语句，旧库自动补列 |
 | 12 | 接口随机答「内部错误」的文件被当成失败，排进慢速重试 | `tools/zsxq/downloader.py`、`storage/sqlite/files.py` | 2026-12-06 起取下载链接约 21% 这样报错，与文件大小、新旧、编号和请求疏密都无关，同一文件再问一次 86% 能拿到地址；新文件在等时每小时只重试 1 个，失败件从 12-08 的 1 个积到 12-25 的 244 个 | 「内部错误」不记在文件头上：留在待下载里，下一轮先再问，当天至多再问 2 次，之后才按时间退避；其余回答照旧算失败。每轮仍只问一个文件、间隔不变，连续 3 个文件拿不到地址休 6 小时的保护不变。用例见 `tests/tools/zsxq/test_downloader.py` |

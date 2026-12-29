@@ -9,6 +9,7 @@ from core.observability import task_progress
 from core.offpeak import OffPeakEnded
 from tools.finance import report_analysis, report_parse, report_text
 from tools.pdf.parse import PAGE_MARK, PARSE_VERSION, Parsed, numbered, separated
+from tools.zsxq.overlays import covered
 
 logger = get_logger(__name__)
 # What a reader answers when its image carries no text.
@@ -59,7 +60,9 @@ def parse_report(report_id) -> bool:
     # A page with a block no reader could recover is not done: it is read again.
     done = {page["page"] for page in pages if not _missing([page])}
     try:
-        parsed = parse_pdf(path, detect_image, readers=_readers(usage), done=done, on_page=keep)
+        # Where the forwarding channel printed its marks is blanked before the page is
+        # read, whether or not the file itself was cleaned of them.
+        parsed = parse_pdf(path, detect_image, readers=_readers(usage), done=done, on_page=keep, cover=covered)
     except LayoutUnavailable as e:
         logger.info(f"研报 #{report_id} 未做版面解析: {e}")
         return False

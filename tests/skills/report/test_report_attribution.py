@@ -6,14 +6,14 @@ from skills.report.normalization import prepare_extraction
 
 
 def test_commentary_forecasts_remain_readable_without_entering_broker_series():
-    cover = "券商年报解读\n公众号：<账号>读研报"
+    cover = "券商年报解读\n公众号：某某读研报"
     quote = "材料转述，公司预计2027年每股收益为3.5元。"
     doc = Document([Segment(1, 1, cover), Segment(2, 2, quote)], "pdf_text", 2)
 
     class LLM:
         def invoke(self, _):
             return json.dumps({
-                "market": "A股", "ts_codes": ["600519.SH"],
+                "market": "A股", "ts_codes": ["600519.SH"], "org_name": "某某读研报", "author": "分析师甲",
                 "material": {"type": "original", "source": {"segment": 1, "quote": cover}},
                 "forecasts": [{
                     "symbol": "600519.SH", "metric": "eps", "period": "2027E",
@@ -26,12 +26,14 @@ def test_commentary_forecasts_remain_readable_without_entering_broker_series():
     assert summary["material_type"] == "commentary"
     assert summary["forecast_count"] == 1 and not broker_forecasts
     stored = json.loads(fields["analysis_json"])
-    assert stored["material_source"]["quote"] == cover
+    assert stored["material_source"]["quote"] == "券商年报解读"        # the signature line is left out of the quote
+    assert summary["org_name"] == "" and "org_name" not in fields     # the account is not made the institution
+    assert fields["author"] == "分析师甲"
     assert stored["forecasts"][0]["source"] == {"segment": 2, "page": 2, "quote": quote}
 
 
 def test_material_attribution_needs_a_matching_first_page_quote():
-    doc = Document([Segment(1, 2, "BofA GLOBAL RESEARCH\n知识星球：示例研报群")], "pdf_ocr", 3, (1, 3))
+    doc = Document([Segment(1, 2, "BofA GLOBAL RESEARCH\n示例平台：示例研报群")], "pdf_ocr", 3, (1, 3))
 
     class LLM:
         def invoke(self, _):

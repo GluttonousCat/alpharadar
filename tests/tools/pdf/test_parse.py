@@ -13,7 +13,7 @@ from tools.pdf.layout import Region
 from tools.pdf.parse import _keys, _lines, _stamps, parse_pdf
 
 HEADER, TITLE = "North America Equity Research", "Company Note"
-STAMP, OVERLAY = "知识星球：示例研报圈", "微信：示例"
+STAMP, OVERLAY = "示例平台：示例研报圈", "微信：示例"
 
 
 def _left(number):
@@ -119,6 +119,28 @@ def test_stamps_and_repeated_overlays_are_not_content(tmp_path):
     # A stamp outside every block, and an overlay in the top margin the detector labels as text.
     parsed = parse_pdf(str(path), _by_page(lambda n: [*_note_regions(n), Region("text", 0.4, (250, 5, 350, 18))]))
     assert STAMP not in parsed.text and OVERLAY not in parsed.text and parsed.missing == 0
+
+
+def test_covered_rectangles_are_blank_in_whatever_reads_the_page(tmp_path):
+    path = tmp_path / "ad.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((54, 100), "Body of the note", fontsize=10)
+    page.draw_rect(fitz.Rect(252, 20, 355, 32), color=None, fill=(1, 0.9, 0))
+    page.insert_text((254, 30), "PROMO", fontsize=8)            # printed in the text layer as well
+    doc.save(str(path))
+    seen = []
+
+    def detect(image, zoom):
+        seen.append(image)
+        return []
+
+    plain = parse_pdf(str(path), detect)
+    parsed = parse_pdf(str(path), detect, cover=lambda page: [fitz.Rect(249, 5, 358, 35)])
+    zoom = seen[0].width / 612
+    centre = (int(300 * zoom), int(26 * zoom))
+    assert seen[0].getpixel(centre) != (255, 255, 255) and seen[1].getpixel(centre) == (255, 255, 255)
+    assert "PROMO" in plain.text and "PROMO" not in parsed.text and "Body of the note" in parsed.text
 
 
 def test_lines_drop_a_stamp_printed_over_the_text(tmp_path):

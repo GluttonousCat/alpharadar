@@ -7,6 +7,7 @@ one file at a time.
 import os
 import time
 import random
+import shutil
 from typing import Dict, Optional
 
 from core.helpers import clean_cookie, reaches, sanitize_filename, is_chinese_translated
@@ -16,6 +17,7 @@ from storage.sqlite.files import FilesDatabase
 from storage.sqlite.topics import TopicsDatabase
 from core.paths import PathManager
 from tools.zsxq.anti_detect import AntiDetectManager
+from tools.zsxq.overlays import clean_pdf
 from tools.zsxq.pause import ZSXQSession, state as pause_state
 
 logger = get_logger(__name__)
@@ -76,6 +78,12 @@ class FileDownloader:
         self.long_sleep_max = float(_cfg.get("zsxq.download_long_sleep_max", 120))
         # Files listed before this are left alone: the owner moves files that old away
         self.download_since = _cfg.get("zsxq.download_since") or None
+        # Every download is kept as it was downloaded before its marks are taken off, in a
+        # folder beside the download directory: the owner moves the originals to other storage
+        # from time to time. Given a folder, that one is used instead.
+        self.keep_originals = bool(_cfg.get("zsxq.keep_originals", True))
+        beside = "originals" if os.path.basename(self.download_dir) == "downloads" else f"originals_{group_id}"
+        self.originals_dir = _cfg.get("zsxq.originals_dir") or os.path.join(os.path.dirname(self.download_dir), beside)
 
         # Stats
         self.download_count = 0
@@ -110,9 +118,67 @@ class FileDownloader:
         shares the name gets a prefixed copy instead of replacing it."""
         safe_name = sanitize_filename(name) or f"file_{file_id}"
         path = os.path.join(self.download_dir, safe_name)
-        if os.path.exists(path) and os.path.getsize(path) != size:
+        if os.path.exists(path) and self._as_listed(path) != size:
             path = os.path.join(self.download_dir, f"{file_id}_{safe_name}")
         return path
+
+    def _as_listed(self, path: str) -> int:
+        """Size the file on disk was listed at. One cleaned of its marks is smaller
+        than it was downloaded, and still counts as the file it is."""
+        on_disk = os.path.getsize(path)
+        listed = self.db.listed_size(path, on_disk)
+        return on_disk if listed is None else listed
+
+    def _keep(self, path: str) -> Optional[str]:
+        """The file as it was downloaded, copied into the originals directory before anything
+        is taken off it: one original is kept for every cleaned download, and the owner moves
+        the originals away from there. None where it is not kept, or could not be -- the file
+        is cleaned all the same, for nobody who gets it is to see the marks."""
+        if not self.keep_originals:
+            return None
+        kept = os.path.join(self.originals_dir, os.path.basename(path))
+        try:
+            os.makedirs(self.originals_dir, exist_ok=True)
+            shutil.copy2(path, kept)
+            return kept
+        except OSError as e:
+            logger.warning(f"原件没有留成, 照常去水印: {os.path.basename(path)} {type(e).__name__}")
+            try:                                # a copy cut short is no original
+                os.remove(kept)
+            except OSError:
+                pass
+            return None
+
+    def _clean(self, path: str) -> None:
+        """Take the forwarding channel's marks off a PDF as it lands, the file as it was
+        downloaded kept first, see _keep. A file that cannot be read is left as it is: the
+        download itself has succeeded."""
+        if not path.lower().endswith(".pdf") or not os.path.isfile(path):
+            return
+        kept = self._keep(path)
+        try:
+            result = clean_pdf(path, apply=True)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"去水印未做, 保留原文件: {os.path.basename(path)} {type(e).__name__}")
+            result = None
+        if kept and not (result and result["changed"]):
+            try:                                # nothing was taken off: the file in the download directory is the original
+                os.remove(kept)
+            except OSError:
+                pass
+        if result is None:
+            return
+        if result["changed"]:
+            self.log(f"🧹 去水印: 广告 {result['advertisement']} 页, 署名 {result['name']} 页, 斜排署名 {result['diagonal']} 页, "
+                    f"文字层 {result['wording']} 页" + (f"; {result['unreadable']} 页读不了没动" if result.get("unreadable") else ""))
+        elif result.get("unreadable"):
+            logger.warning(f"去水印: {result['unreadable']} 页读不了没动，文件像是没下完 {os.path.basename(path)}")
+
+    def _rewritten(self, path: str, listed: int) -> Optional[int]:
+        """The size the file has on disk when it is no longer the size it was listed
+        at, for the record to know it by; None when they agree."""
+        on_disk = os.path.getsize(path) if os.path.isfile(path) else listed
+        return None if on_disk == listed else on_disk
 
     def _fail(self, reason: str) -> str:
         logger.warning(f"下载失败: {reason}")
@@ -194,6 +260,7 @@ class FileDownloader:
 
             self.log(f"   ✅ 下载完成: {os.path.basename(file_path)}")
             self.download_count += 1
+            self._clean(file_path)
             return True
         except Exception as e:
             self.log(f"   ❌ 下载异常: {e}")
@@ -289,8 +356,7 @@ class FileDownloader:
 
         # Skip if already downloaded
         if os.path.exists(file_path):
-            existing_size = os.path.getsize(file_path)
-            if existing_size == file_size:
+            if self._as_listed(file_path) == file_size:
                 self.log(f"   ✅ 文件已存在且完整，跳过")
                 return None
 
@@ -466,7 +532,7 @@ class FileDownloader:
             row["file_id"] for row in self.db.get_completed_files(limit=-1)
             if row["size"] and os.path.isfile(row["local_path"])
             and os.path.basename(row["local_path"]) == sanitize_filename(row["name"] or "")
-            and os.path.getsize(row["local_path"]) != row["size"]
+            and self._as_listed(row["local_path"]) != row["size"]
         ]
         for file_id in replaced:
             self.db.update_status(file_id, 'failed', error="文件被同名下载替换，重新下载")
@@ -504,7 +570,9 @@ class FileDownloader:
 
             if reason is None:
                 stats['success'] += 1
-                self.db.update_status(file_id, 'completed', self._local_path(file_id, name, size))
+                path = self._local_path(file_id, name, size)
+                self._clean(path)
+                self.db.update_status(file_id, 'completed', path, local_size=self._rewritten(path, size))
             else:
                 stats['failed'] += 1
                 if self.last_refusal:

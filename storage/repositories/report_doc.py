@@ -90,3 +90,39 @@ def load_facts(report_id=None, subject=None, metric=None):
             "FROM fin.report_fact" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY report_id DESC",
             tuple(params),
         )
+
+
+def docs_matching(marks):
+    """Structured documents whose text matches ``marks``, oldest first."""
+    ensure_report_structure_schema()
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT report_id, doc FROM fin.report_doc WHERE doc::text ~ %s ORDER BY report_id", (marks,))
+
+
+def save_document(report_id, doc):
+    """Replace the document of a report; its facts and the time it was read stay as they are."""
+    ensure_report_structure_schema()
+    with PgClient() as pg:
+        return pg.execute("UPDATE fin.report_doc SET doc=%s WHERE report_id=%s",
+                          (psycopg2.extras.Json(doc), report_id))
+
+
+def metrics_matching(marks):
+    """The names of metrics, as they were read into numeric facts, that match ``marks``:
+    the report and the name, once each."""
+    ensure_report_structure_schema()
+    with PgClient(read_only=True) as pg:
+        return pg.fetch_all(
+            "SELECT DISTINCT report_id, dims->>'metric_raw' AS metric_raw FROM fin.report_fact "
+            "WHERE dims->>'metric_raw' ~ %s ORDER BY report_id", (marks,))
+
+
+def rename_metric(report_id, old, new):
+    """Give every fact of a report that was read under ``old`` the name ``new`` instead;
+    how many facts that were."""
+    ensure_report_structure_schema()
+    with PgClient() as pg:
+        return pg.execute(
+            "UPDATE fin.report_fact SET dims=jsonb_set(dims, '{metric_raw}', to_jsonb(%s::text)) "
+            "WHERE report_id=%s AND dims->>'metric_raw'=%s", (new, report_id, old))
