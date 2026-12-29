@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.config import get_config
 from workflows.runtime.lifecycle import lifespan
+from api.compression import JSONGZipMiddleware
 from api.middleware import AuthMiddleware
 from api import router
 from api.agent_api import agent_router
@@ -47,6 +48,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(JSONGZipMiddleware, minimum_size=1024)
 
 app.include_router(router)
 app.include_router(chains_router)
