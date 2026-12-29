@@ -8,6 +8,7 @@ import ScreenVersionBadge from './ScreenVersionBadge'
 import { isRetiredScreen } from './screenVersion'
 import IndustryLabel from './IndustryLabel'
 import IntradayFollowUp from './IntradayFollowUp'
+import { thresholdLabel } from './thresholdLabel'
 import IntradayConfirmations from './IntradayConfirmations'
 import IntradayHalfHour from './IntradayHalfHour'
 import HalfProbeList from './HalfProbeList'
@@ -89,10 +90,10 @@ function BreadthNote({ value }) {
   </details>
 }
 
-function observationLabel(row) {
+function observationLabel(row, sameDay) {
   if (row.watch_status === 'unknown') return '首次达标时间待核验'
   if (!row.new_today) return '延续观察'
-  if (!row.watch_since) return '今日新结构'
+  if (!row.watch_since) return sameDay ? '今日新结构' : '本轮新结构'
   const clock = row.watch_since.slice(11, 16)
   return row.watch_status === 'new_structure' ? `${clock} 新结构达标` : `${clock} 转入观察`
 }
@@ -103,6 +104,9 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
   const [published, setReport] = useState(null)
   const retired = isRetiredScreen(published?.strategy_version) || isRetiredScreen(published?.config?.release_label)
   const report = retired ? null : published
+  const today = shanghaiClock.format(new Date()).slice(0, 10)
+  const sameDay = !report?.historical_replay && report?.as_of?.slice(0, 10) === today
+  const newLabel = sameDay ? '今日新增观察' : '本轮新增观察'
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -135,6 +139,7 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
     }, { pauseWhenHidden: true, onError: (error) => setError(error.message) })
   }, [revision])
   const candidates = report?.data || EMPTY
+  const threshold = report && thresholdLabel(report.threshold, { number: report.minimum_score })
   const scores = useMemo(() => new Map(candidates.map((stock) => [stock.ts_code, stock.score])), [candidates])
   const views = useMemo(() => intradayViews(report, { query, industries, kind, stage, filter }),
     [report, query, industries, kind, stage, filter])
@@ -197,7 +202,7 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
       </p>}
       {view === 'followup' && (report.followup_status === 'source_unavailable'
         ? <div className="trend-placeholder">本轮没有可用的历史跟踪来源。</div>
-        : <IntradayFollowUp rows={views.followup.rows} industries={industries} searching={Boolean(query.trim())} />)}
+        : <IntradayFollowUp sameDay={sameDay} rows={views.followup.rows} industries={industries} searching={Boolean(query.trim())} />)}
       {view === 'watches' && (views.watches.rows
         ? <HourlyWatches key={`${report.run_id}:${query.trim().toUpperCase()}`} rows={views.watches.rows} runId={report.run_id} version={report.hourly_watch_version} industries={industries} scores={scores} searching={Boolean(query.trim())} replay={report.historical_replay} />
         : <div className="trend-placeholder">本轮没有 60F 量价启动观察记录。</div>)}
@@ -212,15 +217,15 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
       <div className="tracking-stats intraday-stats">
         <div><span>采集范围</span><strong>{report.universe}<small>只</small></strong><p>{report.config?.universe_scope === 'sh_sz_non_st' ? '沪深 A 股 · 排除 ST 与退市' : '当前已保存的非ST股票池'}</p></div>
         <div><span>截至本轮数据齐全</span><strong>{coverage}<small>只</small></strong><p>{report.collection_failed} 只获取不完整，未据此推荐</p></div>
-        <div><span>盘中观察候选 · ＞{report.minimum_score}分</span><strong>{candidates.length}<small>只</small></strong><p>{report.pullback_risk_limit_pct != null && report.pullback_risk_limit_pct !== report.max_entry_risk_pct
+        <div><span>盘中观察候选 · {threshold}</span><strong>{candidates.length}<small>只</small></strong><p>{report.pullback_risk_limit_pct != null && report.pullback_risk_limit_pct !== report.max_entry_risk_pct
           ? `结构风险上限 · 趋势回调 ${report.pullback_risk_limit_pct}% / 底部反转 ${report.max_entry_risk_pct}%`
           : report.max_entry_risk_pct != null ? `结构风险上限 ${report.max_entry_risk_pct}%` : '按本轮 60F 结构风险筛选'}</p></div>
-        <div><span>今日新增观察</span><strong>{candidates.filter((r) => r.new_today).length}<small>只</small></strong><p>今日新出现或本日转入观察的结构</p></div>
+        <div><span>{sameDay ? newLabel : `${newLabel}（${report.as_of.slice(5, 10)}）`}</span><strong>{candidates.filter((r) => r.new_today).length}<small>只</small></strong><p>{sameDay ? '今日新出现或本日转入观察的结构' : '本轮新出现或转入观察的结构'}</p></div>
       </div>
-      <div className="intraday-filters"><select aria-label="盘中机会类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">全部机会</option><option value="trend_pullback">趋势回调</option><option value="base_rebound">底部反转</option></select><select aria-label="盘中观察阶段" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">全部观察</option><option value="new">今日新增观察</option><option value="continued">其他观察</option></select><span>{rows.length}只 · 免费网页行情快照，非实时推送</span></div>
+      <div className="intraday-filters"><select aria-label="盘中机会类型" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">全部机会</option><option value="trend_pullback">趋势回调</option><option value="base_rebound">底部反转</option></select><select aria-label="盘中观察阶段" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">全部观察</option><option value="new">{newLabel}</option><option value="continued">其他观察</option></select><span>{rows.length}只 · 免费网页行情快照，非实时推送</span></div>
       <div className="trend-workspace">
-        <div className="trend-stock-panel"><div className="trend-list-heading">评分 ＞{report.minimum_score} · 从高到低</div><div className="trend-stock-list">
-          {rows.map((r) => <div key={r.ts_code} className={`trend-stock-row ${r.ts_code === code ? 'selected' : ''}`}><button className="trend-stock-select" onClick={() => setCode(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board}</small><OpportunityBadge value={r} /><small>{observationLabel(r)}{r.trend60.age_bars != null && ` · 第${r.trend60.age_bars}根`}</small></span><span><b>{r.score.toFixed(2)}<small>/ {report.score_scale || 80}分</small></b><small>风险 {r.risk_pct.toFixed(2)}%</small><IntradayHalfHour value={r.confirmation_30f} /></span></button></div>)}
+        <div className="trend-stock-panel"><div className="trend-list-heading">{threshold} · 从高到低</div><div className="trend-stock-list">
+          {rows.map((r) => <div key={r.ts_code} className={`trend-stock-row ${r.ts_code === code ? 'selected' : ''}`}><button className="trend-stock-select" onClick={() => setCode(r.ts_code)}><span><span className="stock-name-line"><b>{r.name}</b><IndustryLabel code={r.ts_code} industries={industries} /></span><small>{r.ts_code} · {r.board}</small><OpportunityBadge value={r} /><small>{observationLabel(r, sameDay)}{r.trend60.age_bars != null && ` · 第${r.trend60.age_bars}根`}</small></span><span><b>{r.score.toFixed(2)}<small>/ {report.score_scale || 80}分</small></b><small>风险 {r.risk_pct.toFixed(2)}%</small><IntradayHalfHour value={r.confirmation_30f} /></span></button></div>)}
           {!rows.length && <div className="intraday-empty">没有符合本次条件的观察候选。</div>}
         </div></div>
         <div className="trend-detail-panel">

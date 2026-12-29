@@ -84,8 +84,8 @@ export function createEpisodeDetails(read) {
   }
 }
 
-export function thresholdText(rule) {
-  if (!rule?.operator || !rule.label) return '门限待核实'
+export function thresholdText(rule, { requireOperator = true } = {}) {
+  if (!rule?.label || (requireOperator && !rule.operator)) return '门限待核实'
   return [rule.label, rule.relation].filter(Boolean).join(' · ')
 }
 

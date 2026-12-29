@@ -17,6 +17,7 @@ import IndustryLabel from './IndustryLabel'
 import StockLookup from './StockLookup.jsx'
 import { lookupRelation, normalizeLookupTerm } from './stockLookup.js'
 import { stockSearchText, meetsDisplayScore, MIN_DISPLAY_SCORE, stockEmptyState, marketJobStage } from './stockList'
+import { thresholdLabel } from './thresholdLabel'
 import { opportunityFor } from './opportunities'
 import './dashboard.css'
 
@@ -488,7 +489,12 @@ export default function StockDashboard({ user }) {
           {showOpportunityFilter && <p className="trend-list-note">机会 = 趋势回调 ∪ 底部反转；两类按各自规则分别记录，计数可能重叠，不作简单相加。</p>}
           {freshMode && <p className="trend-list-note">{meta.parent_context_version ? '先看日K母趋势，再看60F局部触发；观察标记不等于入场确认。' : riskMode ? '底部反转与趋势回调分别观察；以结构失效距离衡量风险，首次与后续回调保留细分。' : '观察阴跌 / 深坑后的早期反转；观察标记不代表已经确认底部。'}</p>}
           <div className="trend-tabs" role="group" aria-label="名单类型">{[['candidate', releaseMode ? '次日候选' : (riskMode || meta.parent_context_version) ? '机会' : freshMode ? '反转' : '候选'], ...(freshMode || releaseMode ? [['entry', '入场']] : []), ...(earlyMode ? [['first', '首阳']] : []), ...(meta.config.track_swing_context ? [['resume', '再起']] : []), ['observe', releaseMode ? '盘后观察' : '观察'], ['star', '自选'], ['all', '全部达标']].map(([key, label]) => <button key={key} className={mode === key ? 'active' : ''} aria-pressed={mode === key} onClick={() => changeListMode(key)}>{label} {key === 'star' ? stars.length : lists[key].length}</button>)}</div>
-          <div className="trend-list-heading"><span><ScreenVersionBadge version={snapshot.version} /> <span>筛选后 {rows.length} 只 · 展示 {displayRows.length} 只 · {meta.config.selection_mode === 'resonance' ? `＞${meta.tracking_min_score}` : `≥${MIN_DISPLAY_SCORE}`}分</span></span></div>
+          <div className="trend-list-heading" title="展示门槛用于本名单前端筛选，与跟踪池纳入规则不同">
+            <span><ScreenVersionBadge version={snapshot.version} /> <span>
+              筛选后 {rows.length} 只 · 展示 {displayRows.length} 只 · 本名单展示门槛 {MIN_DISPLAY_SCORE} 分
+              {meta.config.selection_mode === 'resonance' && <> · 跟踪池{meta.threshold?.label && '门槛 '}{thresholdLabel(meta.threshold, { number: meta.tracking_min_score })}</>}
+            </span></span>
+          </div>
           <div className="trend-stock-list" ref={listRef} onKeyDown={onListKeyDown} aria-busy={query !== deferredQuery} title="选中股票后可用 ↑/↓ 切换">
             {rows.slice(0, visibleCount).map((r) => <StockRow key={r.ts_code} row={r} selected={code === r.ts_code} starred={stars.includes(r.ts_code)}
               industries={industries} onSelect={selectStock} onToggleStar={toggleStar} />)}
