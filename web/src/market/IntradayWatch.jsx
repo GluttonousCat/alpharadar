@@ -114,7 +114,6 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
   const [kind, setKind] = useState('')
   const [stage, setStage] = useState('new')
   const [chart, setChart] = useState(null)
-  const [chartError, setChartError] = useState('')
   const [timeframe, setTimeframe] = useState('60F')
   const [reset, setReset] = useState(0)
   const [focus, setFocus] = useState(0)
@@ -150,14 +149,18 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
   useEffect(() => {
     if (!identity) return
     const controller = new AbortController()
-    setChartError('')
+    setChart(null)
     platformApi.marketIntradayChart(code, report.run_id, timeframe, { signal: controller.signal }).then((r) => {
+      if (r.run_id && r.run_id !== report.run_id) throw new Error('盘中观察轮次不一致，请重新读取')
       if (!controller.signal.aborted) setChart({ identity, value: r })
-    }).catch((e) => { if (!controller.signal.aborted) setChartError(e.message) })
+    }).catch((e) => { if (!controller.signal.aborted) setChart({ identity, error: e.message }) })
     return () => controller.abort()
   }, [identity, code, report?.run_id, timeframe])
   const detail = chart?.identity === identity ? chart.value : null
+  const chartError = chart?.identity === identity ? chart.error : ''
   const cutoff = report?.as_of?.replace('T', ' ').slice(0, 16)
+  const closedBars = detail?.row?.today_bars?.map(bar => ({ time: bar.bar_end.slice(11, 16), bar }))
+    ?? (report?.slots ?? SLOTS.filter(time => time <= cutoff?.slice(11))).map(time => ({ time }))
   const coverage = `${report?.collected?.toLocaleString('zh-CN') ?? '—'} / ${report?.universe?.toLocaleString('zh-CN') ?? '—'}`
   const job = published?.schedule
   const working = ['collecting', 'scanning'].includes(job?.status)
@@ -230,8 +233,15 @@ export default function IntradayWatch({ industries, query, onQueryChange, action
         </div></div>
         <div className="trend-detail-panel">
           {selected ? <><header className="intraday-selected"><div><h3>{selected.name} <small>{selected.ts_code}</small><IndustryLabel code={selected.ts_code} industries={industries} /></h3><p>{selected.parent_trend_label} · {selected.local_trigger_label}</p></div><OpportunityBadge value={selected} /></header>
-            <div className="intraday-two-bars">{selected.today_bars.map((r) => <div key={r.bar_end}><span>{r.bar_end.slice(11, 16)} · 已收盘</span><strong className={r.close >= r.open ? 'up' : 'down'}>{r.close.toFixed(2)}</strong><small>开 {r.open.toFixed(2)} · 高 {r.high.toFixed(2)} · 低 {r.low.toFixed(2)}</small></div>)}<div><span>60F结构参考</span><strong>{selected.stop_price.toFixed(2)}</strong><small>风险距离 {selected.risk_pct.toFixed(2)}% · 非成交指令</small></div></div>
-            <p className="intraday-reason">{selected.reason}</p>
+            <div className="intraday-two-bars">
+              {closedBars.map(({ time, bar }) => <div key={time}>
+                <span>{time} · 已收盘</span>
+                <strong className={bar && (bar.close >= bar.open ? 'up' : 'down')}>{bar ? bar.close.toFixed(2) : '—'}</strong>
+                <small>开 {bar?.open.toFixed(2) ?? '——'} · 高 {bar?.high.toFixed(2) ?? '——'} · 低 {bar?.low.toFixed(2) ?? '——'}</small>
+              </div>)}
+              <div><span>60F结构参考</span><strong>{selected.stop_price.toFixed(2)}</strong><small>风险距离 {selected.risk_pct.toFixed(2)}% · 非成交指令</small></div>
+            </div>
+            <p className="intraday-reason" aria-live="polite">{chartError || (detail ? detail.row?.reason ?? '暂无筛选解释' : '正在读取筛选解释…')}</p>
             <IntradayHalfHour value={selected.confirmation_30f} detail />
             <div className="trend-chart-toolbar"><ChartPeriods value={timeframe} onChange={setTimeframe} periods={['30F', '60F', '1D']} label="盘中图表周期" /><button className="trend-chart-reset" onClick={() => setReset((v) => v + 1)}>查看最近</button><button className="trend-chart-reset" onClick={() => setFocus((v) => v + 1)}>定位结构起点</button><span>拖动平移 · 滚轮缩放 · 触屏双指缩放</span></div>
             <p className="intraday-chart-note">{timeframe === '1D' ? '近5年完整日K背景' : `${timeframe} 截至 ${String(report.as_of).replace('T', ' ').slice(0, 16)}`} · 前复权 · {timeframe === '30F' ? '金色标记对应 60F 结构出现时收盘的第二根半小时线。' : '金色标记对应 60F 结构起点。'}</p>

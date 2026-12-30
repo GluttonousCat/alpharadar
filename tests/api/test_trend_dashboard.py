@@ -1,4 +1,7 @@
+from copy import deepcopy
+
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 import pytest
 from api.market_api import market_router
@@ -32,6 +35,28 @@ def test_dashboard_filter_is_optional_and_validated_before_read(monkeypatch):
     assert c.get(path, params={"min_numeric_score": 72}).json()["metadata"] == {"total": 3}
     assert c.get(path, params={"min_numeric_score": -1}).status_code == 422
     assert floors == [None, 72]
+
+
+def test_dashboard_projects_only_unused_fields_and_preserves_csv(monkeypatch):
+    row = {
+        "ts_code": "600000.SH", "name": "样本", "board": "主板", "score": 72,
+        "evidence": [{"at": f"2026-12-{day:02} 15:00:00", "close": 10.25,
+                      "volume_ratio": 1.3, "passed": True} for day in range(1, 11)],
+        "startup": {"evidence": "保留结构证据"}, "trend60": {"age_bars": 3},
+        "screen_events": [{"state": "候选"}], "observed_at": "2026-12-29 15:00:00",
+        "metrics": {"adx": 21.7}, "reason": "筛选解释", "auction_limit": None,
+        "stop_price": 9.75, "risk_pct": 2.5, "eligible": False,
+    }
+    snapshot = {"metadata": {"total": 2}, "data": [row, {"ts_code": "600001.SH", "score": "72"}]}
+    original = deepcopy(snapshot)
+    monkeypatch.setattr("api.market_api.dashboard", lambda **kw: snapshot)
+    response = client().get("/api/v1/market/dashboard?min_numeric_score=72")
+    assert response.status_code == 200
+    assert snapshot == original
+    for key in ("evidence", "screen_events", "observed_at", "auction_limit"):
+        del original["data"][0][key]
+    assert response.content == JSONResponse(original).body
+    assert len(response.content) < .45 * len(JSONResponse(snapshot).body)
 
 
 def test_stock_chart_is_pinned_to_requested_snapshot(monkeypatch):

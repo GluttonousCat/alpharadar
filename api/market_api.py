@@ -63,10 +63,20 @@ async def market_limit_board(trade_date: date | None = None):
         raise HTTPException(404, str(error)) from error
 
 
+def _project_list(report, excluded):
+    """Strip only top-level row fields, leaving shared snapshots intact."""
+    return {**report, "data": [
+        {key: value for key, value in row.items() if key not in excluded}
+        for row in report["data"]
+    ]}
+
+
 @market_router.get("/intraday")
 async def market_intraday():
     result = await asyncio.to_thread(intraday_dashboard)
-    return result or {"data": [], "as_of": None, "note": "尚未发布盘中观察结果，等待离线采集与扫描完成"}
+    if not result:
+        return {"data": [], "as_of": None, "note": "尚未发布盘中观察结果，等待离线采集与扫描完成"}
+    return _project_list(result, {"evidence", "observed_at", "today_bars", "reason"})
 
 
 @market_router.get("/half-probes/{code}")
@@ -170,7 +180,7 @@ async def trend_dashboard(min_numeric_score: int | None = Query(
         raise HTTPException(503, _MISSING_SNAPSHOT)
     logger.info("行情看板快照读取 min_score=%s rows=%d elapsed_ms=%.1f",
                 min_numeric_score, len(result["data"]), (perf_counter() - started) * 1000)
-    return result
+    return _project_list(result, {"evidence", "screen_events", "observed_at", "auction_limit"})
 
 
 @market_router.get("/dashboard/{code}")

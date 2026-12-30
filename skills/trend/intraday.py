@@ -134,7 +134,7 @@ def chart(code, run_id=None, timeframe="60F"):
         raise ValueError("仅支持日K、60F与30F")
     # Read the requested archive even while the next session is being published.
     report = intraday_report(run_id)
-    if not report:
+    if not report or (run_id and report.get("run_id", run_id) != run_id):
         raise LookupError("该股票不在已发布盘中观察名单中")
     candidate = next((r for r in report["data"] if r["ts_code"] == code), None)
     confirmation = next((r for r in report.get("base_confirmations", ()) if r["ts_code"] == code), None)
@@ -143,7 +143,10 @@ def chart(code, run_id=None, timeframe="60F"):
         raise LookupError("该股票不在已发布盘中观察名单中")
     marker = (candidate.get("trend60") or {}).get("origin") if candidate else (
         confirmation["confirmed_at"] if confirmation else watch["at"])
-    return chart_at_snapshot(code, report, timeframe, marker)
+    detail = chart_at_snapshot(code, report, timeframe, marker)
+    if candidate is not None:
+        detail["row"] = {key: candidate[key] for key in ("today_bars", "reason") if key in candidate}
+    return detail
 
 
 def chart_at_snapshot(code, report, timeframe="60F", origin=None):
