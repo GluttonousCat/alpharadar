@@ -1,7 +1,7 @@
 # 投研解读 Agent（Interpret Agent）设计文档
 
 > Alpha Finance Radar · content/ + tools/cninfo + .agents/skills/interpret-skill
-> 更新：2026-09-10
+> 更新：2026-12-31
 
 ## 一、系统设计
 
@@ -9,7 +9,7 @@
 
 平台数据资产的**内容出口 Agent**：输入「股票 + 体裁」→ 编排多源数据（数据画像 /
 年报原文 / 研报观点 / 十大股东）→ 确定性配图 → LLM 成文 → 发布级解读产物
-（公众号 md / PPT）。是内容管线（content_pipeline.md）的 Agent 化定稿，
+（公众号 md）。是内容管线（content_pipeline.md）的 Agent 化定稿，
 新增**年报原文维度**——把巨潮爬来的年报 PDF 变成解读语料。
 
 ### 1.2 编排流（管线即 Agent）
@@ -25,7 +25,7 @@
   ├─ ④ 成文 (agent LLM): 六模块 prompt + {digest} + {annual_report} 素材包
   │     模块一(公司速览)/模块五(风险) 吸收年报语料, 其余模块不变
   │
-  └─ ⑤ 产物: output/articles/*.md; 可选联动 PPT (pptgen 桥)
+  └─ ⑤ 产物: output/articles/*.md
         单源失败降级: 无年报 PDF → 素材包标注"无年报语料", 文章照出
 ```
 
@@ -37,7 +37,7 @@
 
 | 入口 | 形态 | 说明 |
 |------|------|------|
-| CLI | `python -m skills.content interpret 中芯国际 [--annual-year 2025] [--ppt]` | 主入口, 断点友好 |
+| CLI | `python -m skills.content interpret 中芯国际 [--annual-year 2025]` | 主入口, 断点友好 |
 | ZCode 会话 | `.agents/skills/interpret-skill` (SKILL.md 驱动) | 对齐 beta/alpha-skill 模式, 会话内直接说"给XX做解读" |
 | 对话 Agent | MCP `write_article` (写类, 沙盒默认排除, 需显式放开) | 聊天页触发, 复用既有工具 |
 
@@ -76,8 +76,8 @@ fin.cninfo_announcement (年报→半年报候选链, 有文本层优先)
 
 ## 二、需求优化
 
-- 体裁矩阵：股票解读（本 Agent 主线）/ 主题综述（write_topic_article 已有）/
-  PPT（联动可选）——同一数据底座三种出口
+- 体裁矩阵：股票解读（本 Agent 主线）/ 主题综述（write_topic_article 已有）——
+  同一数据底座两种出口
 - 年报年度选择：默认最新已披露年报（cninfo 表内可用的最大 report_year），
   `--annual-year` 显式指定
 - 解读不含量化信号（历史用户决策；原量化子系统已于 2026-11 下线，待新系统重建）
@@ -100,7 +100,6 @@ fin.cninfo_announcement (年报→半年报候选链, 有文本层优先)
 ```bash
 python -m skills.content interpret 中芯国际                    # 最新年报语料 + 六模块 + 五图
 python -m skills.content interpret 中芯国际 --annual-year 2024 # 指定年报年度
-python -m skills.content interpret 中芯国际 --ppt              # 解读完联动出 PPT
 python -m skills.content interpret 中芯国际 --no-annual        # 纯画像模式(=article)
 ```
 

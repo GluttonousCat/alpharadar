@@ -33,7 +33,7 @@ skills/      领域技能 (每技能一目录, 专业知识放 prompt):
              trend(release_screen 正式筛选展示；episodes 连续入选合轮；chart_history 五年日K；tracking 交易日跟踪；盘中观察、盘后候选、模拟成交分别标注；见 docs/frontend/stock_dashboard.md) /
              fin_query(Text-to-SQL) / report(skill无SQL编排/normalization纯规范化/parse版面解析/structure结构化v1.1/ocr后台队列/analysis短事务及提交后续接) /
              beta_alpha(产业链Beta+个股Alpha: chains种子链/analysis；回归在tests/skills/beta_alpha) /
-             content(内容资产管线: 画像/公众号文章/PPT/年报解读) /
+             content(内容资产管线: 画像/公众号文章/年报解读) /
              research(研究生产线: 证据→十章草稿→成稿, 任务分派见 docs/research/tasks/)
 workflows/   常驻服务、数据流程与自检，按职责分包
              runtime/：lifecycle 组合依赖、operations 注入后台接口、scheduled_task 统一启停，另有独立哨兵
@@ -219,7 +219,7 @@ vLLM 只认 `chat_template_kwargs` 里的思考开关，由全局 `llm.thinking_
 | Agent 对话循环 | [docs/agents/agent_loop.md](docs/agents/agent_loop.md) | LLM 自主决策+工具循环/多轮追问/累计口径知识/沙盒；新入口 `/api/v1/agent/stream`；另有 `/api/v1/agent/runs`（创建+订阅，断线不中止）；沙盒参数与五域定义在 config.yaml `agent:` 段；运行记录落 PG agent schema（run/run_event/span/blob/session，见该文档第六至十节），轨迹文件已由 `agent.trajectory.enabled` 关闭；回放评测 `python -m evals.run_replay` |
 | dsh 客户端接入 | [docs/agents/dsh_client.md](docs/agents/dsh_client.md) | 外部 harness(dsh/Claude Desktop)连 MCP server；stdio 握手冒烟 workflows.diagnostics.smoke_mcp_stdio |
 | 研究生产线 | [docs/research/tasks/T00_总纲_契约与分工.md](docs/research/tasks/T00_总纲_契约与分工.md) | 三Agent流水线(证据→草稿→成稿)/并行任务分派/契约 skills/research/contracts.py；方法论源 docs/research/company_industry_guide.md |
-| 内容资产管线 | [docs/agents/content_pipeline.md](docs/agents/content_pipeline.md) | 上市公司画像/公众号文章/pptgen出片；`python -m skills.content` |
+| 内容资产管线 | [docs/agents/content_pipeline.md](docs/agents/content_pipeline.md) | 上市公司画像/公众号文章；`python -m skills.content` |
 | 年报存储设计 | [docs/agents/annual_storage.md](docs/agents/annual_storage.md) | 阶段一已实现：fin.annual_doc/annual_parse/annual_section 三表，`python -m workflows.annual.ingest` 入库（先 `--all --dry-run` 预检）；Agent 用 get_annual_document / search_annual_sections 读；向量召回待 embedding 选型 |
 | Beta/Alpha Skill | [docs/agents/chain_beta_skill.md](docs/agents/chain_beta_skill.md) | 产业链种子链/三源映射/环节指数/预期差四象限；链模板规范见 `skills/beta_alpha/chains/_template.yaml`，入口 `python -m skills.beta_alpha.skills.beta\|alpha` |
 | 安全 | [docs/ops/security.md](docs/ops/security.md) | 分层防护/事件审计/加固清单 |

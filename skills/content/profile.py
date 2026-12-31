@@ -9,10 +9,9 @@ verify_forecasts / detect_financial_risk / search_reports) —
 zero duplicated capability implementations; a single failed section does not
 take down the whole profile (recorded in failed_sections).
 
-The output feeds three consumers:
+The output feeds two consumers:
 - Chat: returned directly by the build_company_profile tool
 - WeChat article: content/article.py (profile -> LLM writes the article)
-- PPT: content/ppt.py (profile -> pptgen task book -> slides)
 """
 from __future__ import annotations
 

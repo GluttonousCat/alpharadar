@@ -6,8 +6,6 @@ Content pipeline CLI
     python -m skills.content article --stock 中际旭创             # WeChat article (profile mode)
     python -m skills.content article --topic 光模块               # WeChat article (report-summary mode)
     python -m skills.content interpret 中芯国际                   # investment interpretation (annual-corpus enhanced)
-    python -m skills.content interpret 中芯国际 --ppt             # interpretation + PPT in one go
-    python -m skills.content ppt 中际旭创                         # profile -> pptgen slides
 """
 from __future__ import annotations
 
@@ -17,7 +15,7 @@ import sys
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="内容管线: 画像/公众号文章/PPT")
+    p = argparse.ArgumentParser(description="内容管线: 画像/公众号文章")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("profile", help="上市公司画像 (纯数据组装)")
@@ -30,19 +28,12 @@ def main() -> int:
     sa.add_argument("--years", type=int, default=5)
 
     si = sub.add_parser("interpret",
-                        help="投研解读 (画像+年报语料+六模块+五图, 可联动PPT)")
+                        help="投研解读 (画像+年报语料+六模块+五图)")
     si.add_argument("stock")
     si.add_argument("--years", type=int, default=5)
     si.add_argument("--annual-year", type=int, default=0,
                     help="指定年报年度 (缺省最新已下载)")
     si.add_argument("--no-annual", action="store_true", help="不用年报语料")
-    si.add_argument("--ppt", action="store_true", help="解读后联动 PPT 出片")
-
-    st = sub.add_parser("ppt", help="画像 PPT (走 ../pptgen)")
-    st.add_argument("stock")
-    st.add_argument("--out", default="")
-    st.add_argument("--task-book-only", action="store_true",
-                    help="只生成任务书不出片")
 
     args = p.parse_args()
     if args.cmd == "profile":
@@ -70,21 +61,7 @@ def main() -> int:
         print(json.dumps({k: v for k, v in res.items() if k != "preview"},
                          ensure_ascii=False, indent=1))
         print("\n---- 预览 ----\n", res["preview"])
-        if args.ppt:
-            from skills.content.ppt import generate_profile_ppt
-            p = generate_profile_ppt(args.stock)
-            print(json.dumps({k: p[k] for k in ("ok", "pptx", "error")
-                              if k in p}, ensure_ascii=False, indent=1))
-            return 0 if p.get("ok") else 1
         return 0
-    if args.cmd == "ppt":
-        from skills.content.ppt import generate_profile_ppt, make_task_book
-        res = (make_task_book(args.stock) if args.task_book_only
-               else generate_profile_ppt(args.stock, args.out))
-        print(json.dumps(res if args.task_book_only else
-                         {k: res[k] for k in ("ok", "pptx", "task_book", "error")},
-                         ensure_ascii=False, indent=1))
-        return 0 if res.get("ok", True) else 1
     return 1
 
 
