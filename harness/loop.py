@@ -677,7 +677,8 @@ async def _run_paths(text: str, session_id: Optional[str], sse: SseFormatter,
 # ---------- One-shot invocation (non-streaming, for debugging/testing) ----------
 def run_agent(text: str, session_id: Optional[str] = None,
               fast_lane: Optional[bool] = None) -> Dict[str, Any]:
-    """Synchronous entry: collects all events, returns {answer, tool_events} (fast_lane defaults to config)."""
+    """Synchronous entry: collects all events, returns {answer, tool_events, tables, error}
+    (fast_lane defaults to config). tables holds what the user sees charted, in order."""
     events: List[Dict[str, Any]] = []
 
     def _collect(event: str, data: Any) -> str:
@@ -702,8 +703,17 @@ def run_agent(text: str, session_id: Optional[str] = None,
         tool_events = [{"tool": e.get("tool", "query_financials"), "ok": True,
                         "rows": e.get("rows", 0), "elapsed_ms": 0}
                        for e in events if e["event"] == "data"]
+    # A data event follows the tool_call it belongs to; the fast lane has none, so no args
+    tables, args = [], {}
+    for e in events:
+        if e["event"] == "tool_call":
+            args = e.get("args") or {}
+        elif e["event"] == "data":
+            tables.append({"tool": e.get("tool"), "args": args, "columns": e.get("columns") or [],
+                           "data": e.get("data") or [], "sql": e.get("sql")})
     return {"answer": answer,
             "tool_events": tool_events,
+            "tables": tables,
             "error": next((e.get("message") for e in events
                            if e["event"] == "error"), None)}
 

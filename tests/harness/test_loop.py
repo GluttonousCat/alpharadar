@@ -442,3 +442,34 @@ def test_run_agent_keeps_only_the_replaced_answer(monkeypatch):
 
     monkeypatch.setattr(loop_mod, "run_agent_stream", stream)
     assert loop_mod.run_agent("问题")["answer"] == "新"
+
+
+def test_run_agent_returns_the_tables_the_user_sees(monkeypatch):
+    from harness import loop as loop_mod
+
+    rows = [{"stock_name": "甲", "value": 1.0}]
+    columns = ["stock_name", "value"]
+
+    async def agent_lane(text, session_id, sse, fast_lane=None):
+        sse("tool_call", {"tool": "resolve_stock", "args": {"name": "甲"}})
+        sse("tool_call", {"tool": "query_financials", "args": {"metrics": ["毛利率"]}})
+        sse("data", {"tool": "query_financials", "data": rows, "columns": columns, "rows": 1})
+        yield ""
+
+    async def fast(text, session_id, sse, fast_lane=None):
+        sse("data", {"tool": "query_financials", "data": rows, "columns": columns, "sql": "SELECT 1", "rows": 1})
+        yield ""
+
+    async def silent(text, session_id, sse, fast_lane=None):
+        sse("delta", {"text": "常识回答"})
+        yield ""
+
+    monkeypatch.setattr(loop_mod, "run_agent_stream", agent_lane)
+    assert loop_mod.run_agent("问题")["tables"] == [
+        {"tool": "query_financials", "args": {"metrics": ["毛利率"]}, "columns": columns, "data": rows, "sql": None}]
+    monkeypatch.setattr(loop_mod, "run_agent_stream", fast)
+    result = loop_mod.run_agent("问题")
+    assert result["tables"][0]["args"] == {} and result["tables"][0]["sql"] == "SELECT 1"
+    assert result["tool_events"][0]["tool"] == "query_financials"
+    monkeypatch.setattr(loop_mod, "run_agent_stream", silent)
+    assert loop_mod.run_agent("问题")["tables"] == []
