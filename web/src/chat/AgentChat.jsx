@@ -239,7 +239,7 @@ const ChatMessage = memo(function ChatMessage({ m, index, streaming, busy, copie
             {m.error && <div className="chat-error" role="alert">{m.error}<button disabled={busy} onClick={() => onRetry(retryText)}>重试</button></div>}
             {m.notice && <div className="chat-notice">{m.notice}</div>}
             {!streaming && m.text && <div className="chat-actions">
-              <button onClick={() => onCopy(m.text, index)}>{copied ? '已复制' : '复制回答'}</button>
+              <button className={copied ? 'is-copied' : undefined} onClick={() => onCopy(m.text, index)}>{copied ? '已复制' : '复制回答'}</button>
               <button disabled={busy || !retryText} onClick={() => onRetry(retryText)}>重新生成</button>
               <button disabled={!retryText} onClick={() => onEdit(retryText)}>编辑追问</button>
             </div>}
@@ -822,6 +822,7 @@ export default function AgentChat({ user }) {
       </div>
 
       <div className="chat-inputbar">
+        {empty && <div className="chat-masthead" aria-hidden="true">Alpha Radar</div>}
         {!empty && (!atBottom || returnOffset !== null) && <div className="chat-jumps">
           {returnOffset !== null && <button type="button" className="chat-jump" onClick={returnToReadingPosition}>回到原位置</button>}
           {!atBottom && <button type="button" className="chat-jump" onClick={() => {
