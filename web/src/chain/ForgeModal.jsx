@@ -1,8 +1,67 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformApi } from '../platformApi'
 import useDialog from '../components/useDialog'
-import { reviewTemplate } from './templateReview'
+import { parseTemplatePreview, previewTemplateTarget, reviewTemplate } from './templateReview'
 import { acceptEvent, beginAttempt } from '../reports/streamRecovery'
+
+const UNKNOWN_TARGET = '未识别出唯一的 chain_id，保存可能覆盖已有模板'
+const SHARED_SCOPE = '所有账号共享此模板。保存后立即生效。同一标识会整份替换。'
+
+function TargetNotice({ target, catalogError }) {
+  if (target.kind === 'replace') return <>与现有共享模板「{target.previous}」重复，保存将整份替换（原有 {target.count ?? '未知'} 个环节）</>
+  if (target.kind === 'add') return '目录中未找到相同标识，保存将新增'
+  if (target.kind === 'unknown') return UNKNOWN_TARGET
+  return catalogError ? '暂时无法核对目录，保存前将重新核对共享模板标识。' : '正在核对共享模板目录…'
+}
+
+function DraftPreview({ preview, hasDraft, target, catalogError, report, rounds, region }) {
+  return <section id="forge-preview" className="forge-preview" ref={region} aria-labelledby="forge-preview-heading" tabIndex={0}>
+    <h3 id="forge-preview-heading">结构化草稿预览</h3>
+    {preview.ok ? <dl className="forge-template-fields">
+        <dt>名称</dt><dd>{preview.name}</dd>
+        <dt>标识</dt><dd><code>{preview.id || '未填写'}</code></dd>
+        <dt>说明</dt><dd>{preview.desc || '未填写'}</dd>
+        <dt>驱动因素</dt><dd>{preview.drivers.join('、') || '未填写'}</dd>
+    </dl> : <p>{hasDraft ? '无法解析结构化预览，请在高级编辑中核对' : '生成草稿后，这里会显示模板名称、标识和环节。也可在高级编辑中粘贴 YAML。'}</p>}
+    {hasDraft && <p className="forge-target" data-kind={target.kind} role="status"><TargetNotice target={target} catalogError={catalogError} /></p>}
+    {preview.ok && <>
+      <h4>环节清单（{preview.nodes.length} 个环节）</h4>
+      <ol className="forge-nodes">
+        {preview.nodes.map((node, index) => <li key={`${node.id}:${index}`}>
+          <strong>{node.name}</strong> <code>{node.id}</code>
+          <div>关键词：{node.keywords.join('、') || '未填写'}</div>
+          <div>申万二级词：{node.sw_l2.join('、') || '未填写'}</div>
+        </li>)}
+      </ol>
+    </>}
+    {hasDraft && <>
+      <h4>预计成员覆盖</h4>
+      <p>成员名单在分析时按主营构成、申万二级行业和研报三源映射得出。模板本身不含成员名单。</p>
+      {report ? <div className="forge-report">
+        <div className="forge-report-head">
+          依据主营构成披露估算{rounds > 1 ? ' · 已自动修正一轮' : ''}
+        </div>
+        {report.nodes.map((n) => (
+          <div key={n.id} className="forge-report-node">
+            <span className={`forge-node-name ${n.total_stocks === 0 ? 'miss' : ''}`}>
+              {n.name} <em>预计可匹配 {n.total_stocks} 只</em>
+            </span>
+            {n.keywords.map((kw) => (
+              <span key={kw.keyword} className={`kw-chip ${kw.stocks === 0 ? 'miss' : 'hit'}`}
+                title={kw.samples?.length ? `样例: ${kw.samples.join(' / ')}` : ''}>
+                {kw.keyword} {kw.stocks} 只
+              </span>
+            ))}
+          </div>
+        ))}
+      </div> : <p>当前草稿暂无校验报告，无法估算关键词命中数量。</p>}
+    </>}
+    <div className="forge-scope">
+      <h4>共享范围</h4>
+      <p>{SHARED_SCOPE}</p>
+    </div>
+  </section>
+}
 
 // New-chain modal: dual channels — LLM-generated draft (editable) / hand-written YAML; server validates before saving
 export default function ForgeModal({ visible, onClose, onCreated }) {
@@ -18,22 +77,60 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
   const [review, setReview] = useState(null)
   const [confirm, setConfirm] = useState('')
   const [accepted, setAccepted] = useState(false)
+  const [catalog, setCatalog] = useState(null)
+  const [catalogError, setCatalogError] = useState(false)
+  const catalogRequest = useRef(null)
   const forgeRef = useRef(null)
   const decision = useRef(null)
   const draft = useRef(null)
+  const previewRegion = useRef(null)
+  const advanced = useRef(null)
   const wasReviewing = useRef(false)
   const dialog = useDialog(visible, requestClose)
+  const hasDraft = Boolean(yamlText.trim())
+  const preview = useMemo(() => parseTemplatePreview(yamlText), [yamlText])
+  const target = useMemo(() => previewTemplateTarget(yamlText, catalog), [yamlText, catalog])
+  const previewFailed = hasDraft && !preview.ok
+
+  useEffect(() => {
+    if (!visible) return
+    const controller = new AbortController()
+    catalogRequest.current = controller
+    // A dialog that closes before the effect settles does not need a directory read.
+    queueMicrotask(async () => {
+      try {
+        if (controller.signal.aborted) return
+        const { chains } = await platformApi.chains({ signal: controller.signal })
+        if (controller.signal.aborted) return
+        if (Array.isArray(chains)) {
+          setCatalog(chains)
+          setCatalogError(false)
+        } else setCatalogError(true)
+      } catch {
+        if (!controller.signal.aborted) setCatalogError(true)
+      }
+    })
+    return () => controller.abort()
+  }, [visible])
 
   useEffect(() => () => {
     forgeRef.current?.handle.abort()
     forgeRef.current = null
   }, [])
   useLayoutEffect(() => {
+    if (previewFailed && advanced.current) advanced.current.open = true
+  }, [previewFailed])
+  useLayoutEffect(() => {
     if (!visible) return
     if (confirm || review) decision.current?.focus()
-    else if (wasReviewing.current) draft.current?.focus()
+    else if (wasReviewing.current) focusDraft()
     wasReviewing.current = Boolean(confirm || review)
   }, [confirm, review, visible])
+
+  function focusDraft(options) {
+    const target = advanced.current?.open ? draft.current : previewRegion.current
+    target?.focus(options)
+  }
 
   function requestClose() {
     if (saving) return
@@ -54,7 +151,7 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
     if (!attempt) return
     forgeRef.current?.handle.abort()
     forgeRef.current = attempt
-    if (generationError) draft.current?.focus({ preventScroll: true })
+    if (generationError) focusDraft({ preventScroll: true })
     setConfirm(''); setBusy(true); setErr(''); setGenerationError(''); setStages([])
     // The validation report belongs to the old YAML until replacement data arrives.
     function receive(ev) {
@@ -89,6 +186,9 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
       // needs a fresh decision, even when the draft itself hasn't changed.
       const { chains } = await platformApi.chains()
       if (!Array.isArray(chains)) throw new Error('无法核对共享模板目录，请重试。')
+      catalogRequest.current?.abort()
+      setCatalog(chains)
+      setCatalogError(false)
       const next = reviewTemplate(yamlText, chains)
       if (!review || JSON.stringify(review) !== JSON.stringify(next)) {
         if (review) setErr('目录已更新，请重新核对保存目标。')
@@ -136,37 +236,22 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
             ))}
           </div>
         )}
-        <label htmlFor="chain-yaml">模板草稿 · YAML</label>
-        <textarea
-          id="chain-yaml"
-          ref={draft}
-          className="forge-yaml"
-          value={yamlText}
-          readOnly={busy || saving || Boolean(confirm || review)}
-          onChange={(e) => { setYamlText(e.target.value); setReport(null); setErr('') }}
-          spellCheck={false}
-          placeholder="输入主题生成草稿，或在这里粘贴 YAML 模板。"
-        />
-        {report && (
-          <div className="forge-report">
-            <div className="forge-report-head">
-              主营构成披露中命中的股票数{rounds > 1 ? ' · 已自动修正一轮' : ''}
-            </div>
-            {report.nodes.map((n) => (
-              <div key={n.id} className="forge-report-node">
-                <span className={`forge-node-name ${n.total_stocks === 0 ? 'miss' : ''}`}>
-                  {n.name} <em>{n.total_stocks}只</em>
-                </span>
-                {n.keywords.map((kw) => (
-                  <span key={kw.keyword} className={`kw-chip ${kw.stocks === 0 ? 'miss' : 'hit'}`}
-                    title={kw.samples?.length ? `样例: ${kw.samples.join(' / ')}` : ''}>
-                    {kw.keyword} {kw.stocks}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
+        <DraftPreview preview={preview} hasDraft={hasDraft} target={target} catalogError={catalogError}
+          report={report} rounds={rounds} region={previewRegion} />
+        <details className="forge-advanced" ref={advanced}>
+          <summary tabIndex={0}>高级编辑 · YAML</summary>
+          <label htmlFor="chain-yaml">模板草稿 · YAML</label>
+          <textarea
+            id="chain-yaml"
+            ref={draft}
+            className="forge-yaml"
+            value={yamlText}
+            readOnly={busy || saving || Boolean(confirm || review)}
+            onChange={(e) => { setYamlText(e.target.value); setReport(null); setErr('') }}
+            spellCheck={false}
+            placeholder="输入主题生成草稿，或在这里粘贴 YAML 模板。"
+          />
+        </details>
       </div>
       {generationError && !confirm && !review && <div className="chain-error stream-retry" role="alert">
         <span>{generationError}</span>
@@ -181,11 +266,16 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
         </button>
       </div> : review ? <div className="forge-actions">
         <div className="forge-review" role="status" ref={decision} tabIndex={-1}>
-          {review.kind === 'replace' ? <strong>将替换共享模板「{review.previous}」{review.count != null && `（原有 ${review.count} 个环节）`}</strong>
-            : review.kind === 'add' ? <strong>目录中未找到相同标识，将新增共享模板</strong>
-              : <strong>未识别出唯一的 chain_id，保存可能覆盖已有模板</strong>}
-          {review.id && <span>草稿标识 <code>{review.id}</code>{review.name && ` · ${review.name}`}</span>}
-          <span>所有账号都将使用这份模板。同一标识会整份替换，保存后立即生效。</span>
+          {review.kind === 'replace' ? <>
+            <strong>将替换共享模板「{review.previous}」（<code>{review.id}</code>）</strong>
+            <span>原有 {review.count ?? '未知'} 个环节，草稿 {preview.ok ? preview.nodes.length : '未知'} 个环节。</span>
+            <span>无法逐环节比对现有模板，此处只显示环节数变化。</span>
+            {review.name && <span>草稿名称「{review.name}」</span>}
+          </> : review.kind === 'add' ? <>
+            <strong>将新增共享模板「{review.name || (preview.ok && preview.name) || '名称未识别'}」（<code>{review.id}</code>）</strong>
+            {preview.ok && <span>草稿包含 {preview.nodes.length} 个环节。</span>}
+          </> : <strong>{UNKNOWN_TARGET}</strong>}
+          <span>{SHARED_SCOPE}</span>
           {review.kind !== 'add' && <label className="forge-accept">
             <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} disabled={saving} />
             我已核对草稿，允许替换同标识的共享模板
@@ -196,7 +286,6 @@ export default function ForgeModal({ visible, onClose, onCreated }) {
           {saving ? '保存中…' : review.kind === 'replace' ? '确认替换并分析' : review.kind === 'add' ? '确认新增并分析' : '接受覆盖风险并保存'}
         </button>
       </div> : <div className="forge-actions">
-        <span>模板由所有账号共享。保存前请核对模板标识。</span>
         <button className="btn" onClick={save} disabled={busy || saving || !yamlText.trim()}>
           {saving ? '核对中…' : '核对并保存'}
         </button>

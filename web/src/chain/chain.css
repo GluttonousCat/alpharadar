@@ -151,6 +151,24 @@ table.grid.chain-member-table td:is(:nth-child(4), :nth-child(6)) { min-width: 1
   flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border-strong);
   border-radius: 10px; padding: 9px 12px; color: var(--text); font-size: 13.5px;
 }
+.forge-preview {
+  display: grid; gap: 8px; margin-block: 14px 12px; padding: 14px;
+  background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  color: var(--text-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.forge-preview :is(h3, h4, p, dl, dd, ol) { margin: 0; }
+.forge-preview h3 { font-size: 16px; }
+.forge-preview :is(h3, h4, strong, code) { color: var(--text); }
+.forge-preview code, .forge-review code { font-family: var(--font-mono); }
+.forge-template-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+.forge-template-fields dt { color: var(--text-dim); }
+.forge-nodes { display: grid; gap: 8px; padding-inline-start: 22px; }
+.forge-nodes li { padding: 4px 0 8px; border-bottom: 1px solid var(--border); }
+.forge-target { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.forge-target:is([data-kind="replace"], [data-kind="unknown"]) { color: var(--gold); }
+.forge-scope { border-top: 1px solid var(--border); padding-top: 8px; }
+.forge-advanced { border: 1px solid var(--border); border-radius: var(--r-md); padding: 0 10px 4px; }
+.forge-advanced summary { cursor: pointer; min-height: 44px; padding-block: 11px; color: var(--text); }
 .forge-yaml {
   width: 100%; min-height: clamp(150px, 36dvh, 340px); resize: vertical;
   background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-md);
@@ -174,9 +192,9 @@ table.grid.chain-member-table td:is(:nth-child(4), :nth-child(6)) { min-width: 1
 .kw-chip.miss { background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .forge-actions { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 10px; font-size: 13px; line-height: 1.6; }
 .forge-actions > span { margin-right: auto; color: var(--text-2); }
-.forge-review { display: grid; flex: 1 1 340px; gap: 4px; color: var(--text-2); }
+.forge-review { display: grid; flex: 1 1 340px; min-width: 0; gap: 4px; color: var(--text-2); overflow-wrap: anywhere; }
 .forge-review strong { color: var(--gold); }
-.forge-review code { font-family: var(--font-mono); color: var(--text); }
+.forge-review code { color: var(--text); }
 .chain-page dialog label.forge-accept { display: flex; align-items: center; gap: 8px; margin: 2px 0; cursor: pointer; }
 .forge-accept input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--action); }
 @container chain (max-width: 680px) {
